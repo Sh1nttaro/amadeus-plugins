@@ -15,5 +15,15 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="portrait-controls" class="portrait-controls" aria-label="Управление голосом">
+      <button id="portrait-mic" class="portrait-button off" type="button" title="Микрофон: включить прослушивание" aria-label="Включить микрофон" aria-pressed="false">
+        <span class="portrait-halo" aria-hidden="true"></span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="body"><rect x="7" y="2.5" width="6" height="10" rx="3" fill="currentColor" stroke="none"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/></g><line class="slash" x1="3" y1="3" x2="17" y2="17"/></svg>
+        <span class="portrait-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button id="portrait-speaker" class="portrait-button off" type="button" title="Звук голоса: включить" aria-label="Включить голос модели" aria-pressed="false">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="body"><path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor"/><path class="wave w1" d="M13 7.5a3.5 3.5 0 0 1 0 5"/><path class="wave w2" d="M15.3 5.3a6.6 6.6 0 0 1 0 9.4"/></g><line class="slash" x1="3" y1="3" x2="17" y2="17"/></svg>
+      </button>
+    </div>
   </body>
 </html>

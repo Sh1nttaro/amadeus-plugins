@@ -40,7 +40,7 @@ body {
 }
 
 #shape {
-  stroke: var(--accent);
+  stroke: var(--border, var(--accent));
   stroke-opacity: 0.39;
   stroke-width: 1;
   stroke-linejoin: round;
@@ -191,3 +191,53 @@ body {
 .bubble.orb-only .hint { display: none; }
 .bubble.orb-only .content { inset: 0; align-items: center; justify-content: center; gap: 0; }
 .bubble.orb-only .orb { width: 120px; height: 120px; }
+
+/* Compact subtitle card: keep the configured size and scrollable transcript, without the orb or tail. */
+.bubble.subtitle-only .frame { display: none; }
+.bubble.subtitle-only .content {
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 1px solid var(--border, var(--accent));
+  border-radius: 13px;
+  background: var(--subtitle-bg, rgba(33, 30, 42, .94));
+  box-shadow: 0 5px 18px rgba(0, 0, 0, .28);
+  justify-content: center;
+  gap: 5px;
+}
+.bubble.subtitle-only .header { justify-content: center; gap: 0; }
+.bubble.subtitle-only.subtitle-speaking .header { display: none; }
+.bubble.subtitle-only .orb,
+.bubble.subtitle-only .caption,
+.bubble.subtitle-only .hint { display: none; }
+.bubble.subtitle-only .heading { min-width: 0; text-align: center; }
+.bubble.subtitle-only .status { font-size: 12px; }
+.bubble.subtitle-only .progress {
+  align-self: center;
+  width: 29px;
+  height: 8px;
+  overflow: visible;
+  background: transparent;
+}
+.bubble.subtitle-only .progress span {
+  position: relative;
+  top: 1px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 10px 0 var(--accent), 20px 0 var(--accent);
+  animation: subtitle-dots 1.2s ease-in-out infinite;
+}
+@keyframes subtitle-dots {
+  0%, 80%, 100% { opacity: .32; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.bubble.subtitle-only .activity { text-align: center; }
+.bubble.subtitle-only .text {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding-right: 6px;
+  text-align: center;
+}
