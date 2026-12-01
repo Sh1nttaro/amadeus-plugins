@@ -4927,6 +4927,12 @@ function layout() {
     content.style.top = content.style.left = content.style.right = content.style.bottom = "";
     return;
   }
+  if (bubble.classList.contains("subtitle-only")) {
+    content.style.top = content.style.left = content.style.right = content.style.bottom = "0";
+    const header = content.getBoundingClientRect().height - textLine.getBoundingClientRect().height;
+    textLine.style.maxHeight = `${Math.max(48, height - 28 - header)}px`;
+    return;
+  }
   content.style.top = "14px";
   content.style.bottom = "auto";
   content.style.left = right ? "20px" : "36px";
@@ -4986,11 +4992,14 @@ function render(speech) {
   const orbCfg = style.orb && typeof style.orb === "object" ? style.orb[phase.startsWith("tool_") ? "tool" : phase] || {} : {};
   const colors = /^#[0-9a-f]{6}$/i.test(orbCfg.color || "") ? [orbCfg.color, lighterHex(orbCfg.color)] : null;
   bubble.classList.toggle("orb-only", style.mode === "orb");
+  bubble.classList.toggle("subtitle-only", style.mode === "subtitles");
   bubble.style.setProperty("--accent", (colors || STATE_COLORS[phase])[0]);
+  bubble.style.setProperty("--border", /^#[0-9a-f]{6}$/i.test(style.borderColor || "") ? style.borderColor : (colors || STATE_COLORS[phase])[0]);
   bubble.style.setProperty("--font", `"${style.fontFamily}", "Segoe UI", sans-serif`);
   bubble.style.setProperty("--color", style.fontColor);
   bubble.style.setProperty("--muted", withAlpha(style.fontColor, 0.65));
   const alpha = Math.max(0, Math.min(1, style.opacity));
+  bubble.style.setProperty("--subtitle-bg", withAlpha(style.backgroundColor, alpha));
   fillTop.setAttribute("stop-color", lighten(style.backgroundColor, 1.18));
   fillTop.setAttribute("stop-opacity", String(alpha));
   fillBase.setAttribute("stop-color", style.backgroundColor);
@@ -5001,9 +5010,10 @@ function render(speech) {
   const status = speech.status.trim().slice(0, 240);
   activity.textContent = status && !sameText(status, LABELS[phase]) ? status : "";
   activity.hidden = !activity.textContent;
-  progress.hidden = speech.final;
   final = speech.final;
   const next = speech.text.trim();
+  bubble.classList.toggle("subtitle-speaking", style.mode === "subtitles" && !!next);
+  progress.hidden = speech.final || style.mode === "subtitles" && !!next;
   // A different (not continued) answer starts following the tail again.
   if (!next.startsWith(answer.slice(0, 40))) followTail = true;
   answer = next;

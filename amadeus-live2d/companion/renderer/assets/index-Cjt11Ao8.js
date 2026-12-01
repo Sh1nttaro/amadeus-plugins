@@ -27935,6 +27935,22 @@ class Stage {
     this.frameHandle = 0;
     this.frameTimer = 0;
     this.hidden = false;
+    this.portrait = { on: false, size: 220, x: -1, y: -1, drag: null };
+    this.portraitRing = document.createElement("div");
+    this.portraitRing.className = "portrait-ring";
+    document.getElementById("root").append(this.portraitRing);
+    this.portraitControls = document.getElementById("portrait-controls");
+    this.portraitMic = document.getElementById("portrait-mic");
+    this.portraitSpeaker = document.getElementById("portrait-speaker");
+    this.portraitVoiceState = "idle";
+    this.portraitMic.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.voice.toggle();
+    });
+    this.portraitSpeaker.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.api.toggleVoiceMute();
+    });
     this.resting = false;
     this.contextLost = false;
     this.cursorTimer = 0;
@@ -27963,14 +27979,37 @@ class Stage {
       this.paint();
     };
     this.onPointerDown = (event) => {
+      if (this.portrait.on) {
+        if (event.button !== 0 || !this.inPortrait(event.clientX, event.clientY)) return;
+        this.canvas.setPointerCapture(event.pointerId);
+        this.portrait.drag = { dx: this.portrait.x - event.screenX, dy: this.portrait.y - event.screenY };
+        return;
+      }
       if ((event.button !== 0 && event.button !== 2) || !this.behavior) return;
       this.canvas.setPointerCapture(event.pointerId);
       this.behavior.grabAt({ x: event.screenX, y: event.screenY });
     };
     this.onPointerMove = (event) => {
+      if (this.portrait.on) {
+        if (this.portrait.drag) {
+          this.portrait.x = event.screenX + this.portrait.drag.dx;
+          this.portrait.y = event.screenY + this.portrait.drag.dy;
+          this.clampPortraitPosition();
+          this.lastPosition = { x: NaN, y: NaN };
+        }
+        return;
+      }
       this.behavior?.dragTo({ x: event.screenX, y: event.screenY });
     };
     this.onPointerUp = (event) => {
+      if (this.portrait.on) {
+        if (this.portrait.drag) {
+          this.portrait.drag = null;
+          this.canvas.releasePointerCapture(event.pointerId);
+          this.api.savePortrait({ x: this.portrait.x, y: this.portrait.y, size: this.portrait.size });
+        }
+        return;
+      }
       if ((event.button !== 0 && event.button !== 2) || !this.behavior) return;
       this.canvas.releasePointerCapture(event.pointerId);
       const cursor = { x: event.screenX, y: event.screenY };
@@ -27988,6 +28027,16 @@ class Stage {
     };
     this.onContextMenu = (event) => {
       event.preventDefault();
+    };
+    this.onPortraitWheel = (event) => {
+      if (!this.portrait.on || !this.inPortrait(event.clientX, event.clientY)) return;
+      event.preventDefault();
+      this.portrait.size = clamp(Math.round(this.portrait.size * (event.deltaY > 0 ? 0.92 : 1.08)), 120, 520);
+      this.layout();
+      this.clampPortraitPosition();
+      this.lastPosition = { x: NaN, y: NaN };
+      this.applyPortraitView();
+      this.api.savePortrait({ x: this.portrait.x, y: this.portrait.y, size: this.portrait.size });
     };
     // Frames only while she can be seen; at rest half of them are not even asked for.
     this.schedule = (resting) => {
@@ -28015,15 +28064,17 @@ class Stage {
       if (this.pending < (resting ? IDLE_FRAME : ACTIVE_FRAME) - 2e-3) return;
       const step = Math.min(this.pending, 0.1);
       this.pending = 0;
-      behavior.update(step, this.cursor, this.cursorSpeed, this.hovering);
-      const walking = behavior.mode === "walk";
+      if (!this.portrait.on) behavior.update(step, this.cursor, this.cursorSpeed, this.hovering);
+      const walking = !this.portrait.on && behavior.mode === "walk";
       const wave = Math.sin(behavior.walkPhase * Math.PI * 2);
       character.setFacing(behavior.facing);
       character.sway = walking ? wave * 5 : 0;
       this.look(behavior, character);
       const { width, height } = this.size;
       const bob = walking ? -Math.abs(wave) * 5 : 0;
-      const position = { x: Math.round(behavior.feet.x - width / 2), y: Math.round(behavior.feet.y - height * 0.99 + bob) };
+      const position = this.portrait.on
+        ? { x: Math.round(this.portrait.x), y: Math.round(this.portrait.y) }
+        : { x: Math.round(behavior.feet.x - width / 2), y: Math.round(behavior.feet.y - height * 0.99 + bob) };
       if (position.x !== this.lastPosition.x || position.y !== this.lastPosition.y) {
         this.api.move(position.x - this.props.pad.x, position.y - this.props.pad.top);
         this.lastPosition = position;
@@ -28035,17 +28086,118 @@ class Stage {
     };
     this.voice = new Voice(api, () => this.settings, (state, note) => {
       this.pushToTalk = state !== "idle";
+      this.portraitVoiceState = state;
       this.api.voiceRecording(state === "listening");
       this.onVoice(state, note);
+      this.updatePortraitControls();
     });
     const options = { alpha: true, premultipliedAlpha: true, antialias: false };
     const gl = canvas.getContext("webgl2", options) ?? canvas.getContext("webgl", options);
     if (!gl) throw new Error("WebGL is not available");
     this.gl = gl;
   }
+  inPortrait(x, y) {
+    if (!this.portrait.on) return false;
+    return Math.hypot(x - this.size.width / 2, y - this.size.height / 2) <= this.portrait.size / 2;
+  }
+  clampPortraitPosition() {
+    const area = this.displays.find((d) => this.portrait.x >= d.workArea.x - this.portrait.size && this.portrait.x < d.workArea.x + d.workArea.width)?.workArea ?? this.displays[0]?.workArea;
+    if (!area) return;
+    this.portrait.x = clamp(this.portrait.x, area.x + 4, area.x + area.width - this.portrait.size - 4);
+    this.portrait.y = clamp(this.portrait.y, area.y + 4, area.y + area.height - this.portrait.size - 4);
+  }
+  applyPortraitView() {
+    const character = this.character;
+    if (!character || !this.portrait.on) return;
+    const figure = character.figure, lm = this.props.landmarks;
+    const height = figure.maxY - figure.minY;
+    const eyes = lm?.eyes ?? { x: (figure.minX + figure.maxX) / 2, y: figure.maxY - height * 0.14 };
+    const unit = lm?.unit || height * 0.07;
+    const cropHeight = Math.max(height * 0.42, unit * 6);
+    const scale = 2 / cropHeight;
+    character.scaleToView = scale;
+    character.applyMatrix(0.18 - scale * eyes.y, eyes.x);
+  }
+  setPortrait(enabled) {
+    if (this.portrait.on === enabled) return;
+    if (enabled) {
+      this.portrait.on = true;
+      if (this.portrait.x < 0 || this.portrait.y < 0) {
+        const area = this.displays[0]?.workArea ?? { x: 0, y: 0, width: 1920, height: 1080 };
+        this.portrait.x = area.x + area.width - this.portrait.size - 28;
+        this.portrait.y = area.y + area.height - this.portrait.size - 44;
+      }
+      this.clampPortraitPosition();
+      if (this.behavior) {
+        this.behavior.mode = "idle";
+        this.behavior.feet = { x: this.portrait.x + this.portrait.size / 2, y: this.portrait.y + this.portrait.size * 0.99 };
+      }
+      this.layout();
+    } else {
+      const x = this.portrait.x, y = this.portrait.y;
+      this.portrait.on = false;
+      this.portrait.drag = null;
+      this.canvas.style.clipPath = "";
+      this.portraitRing.style.display = "none";
+      if (this.character) this.character.fit(FIGURE_HEIGHT, FEET_Y);
+      this.layout();
+      if (this.behavior) this.behavior.feet = { x: x + this.size.width / 2, y: y + this.size.height * 0.99 };
+    }
+    this.applyPortraitView();
+    this.updatePortraitControls();
+    this.lastPosition = { x: NaN, y: NaN };
+    this.schedule(false);
+  }
+  updatePortraitControls() {
+    const show = this.portrait.on && !this.hidden;
+    this.portraitControls.style.display = show ? "block" : "none";
+    if (!show) return;
+    const center = this.portrait.size / 2;
+    const radius = center + 4;
+    const put = (element, degrees) => {
+      const angle = degrees * Math.PI / 180;
+      const left = Math.round(center + Math.sin(angle) * radius);
+      const top = Math.round(center + Math.cos(angle) * radius);
+      const position = `${left},${top}`;
+      if (element.dataset.position !== position) {
+        element.dataset.position = position;
+        element.style.left = `${left}px`;
+        element.style.top = `${top}px`;
+      }
+    };
+    put(this.portraitMic, -38);
+    put(this.portraitSpeaker, 38);
+    const recording = !!this.voice?.recordingNow;
+    const listening = this.portraitVoiceState === "listening";
+    const busy = this.portraitVoiceState === "sending";
+    this.portraitMic.classList.toggle("off", !recording);
+    this.portraitMic.classList.toggle("active", recording);
+    this.portraitMic.classList.toggle("is-listening", listening);
+    this.portraitMic.classList.toggle("is-busy", busy);
+    this.portraitMic.title = busy ? "Распознаю запись…" : recording ? "Отправить запись" : "Микрофон: сказать агенту";
+    this.portraitMic.setAttribute("aria-label", busy ? "Распознаю запись" : recording ? "Отправить запись" : "Сказать агенту через микрофон");
+    this.portraitMic.setAttribute("aria-pressed", recording ? "true" : "false");
+    const voice = this.settings?.voiceReplies || {};
+    const muted = !voice.enabled || !!voice.muted;
+    this.portraitSpeaker.classList.toggle("off", muted);
+    this.portraitSpeaker.classList.toggle("active", !muted);
+    this.portraitSpeaker.classList.toggle("speaking", !muted && this.voice?.pumping >= 0);
+    this.portraitSpeaker.title = muted ? "Включить голос модели" : "Выключить голос модели";
+    this.portraitSpeaker.setAttribute("aria-label", muted ? "Включить голос модели" : "Выключить голос модели");
+    this.portraitSpeaker.setAttribute("aria-pressed", muted ? "false" : "true");
+  }
+  overPortraitControls(x, y) {
+    if (!this.portrait.on) return false;
+    for (const element of [this.portraitMic, this.portraitSpeaker]) {
+      const bounds = element.getBoundingClientRect();
+      if (x >= bounds.left - 3 && x <= bounds.right + 3 && y >= bounds.top - 3 && y <= bounds.bottom + 3) return true;
+    }
+    return false;
+  }
   async start() {
     this.displays = await this.api.displays();
     this.resizeCanvas();
+    this.canvas.addEventListener("wheel", this.onPortraitWheel, { passive: false });
     this.unsubscribe.push(
       this.api.onDisplays((displays) => {
         this.displays = displays;
@@ -28106,6 +28258,8 @@ class Stage {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("contextmenu", this.onContextMenu);
+    this.canvas.removeEventListener("wheel", this.onPortraitWheel);
+    this.portraitRing.remove();
     for (const off of this.unsubscribe) off();
     this.props.dispose();
     this.character?.dispose();
@@ -28120,6 +28274,7 @@ class Stage {
   }
   async applySettings(settings) {
     this.settings = settings;
+    this.updatePortraitControls();
     const hidden = settings.hidden === true;
     if (hidden !== this.hidden) {
       this.hidden = hidden;
@@ -28141,6 +28296,15 @@ class Stage {
         this.behavior?.setEnabled(name, enabled);
       }
     }
+    const portraitSettings = settings.portrait || {};
+    const nextPortraitSize = clamp(Number(portraitSettings.size) || 220, 120, 520);
+    this.portrait.x = Number.isFinite(portraitSettings.x) ? portraitSettings.x : this.portrait.x;
+    this.portrait.y = Number.isFinite(portraitSettings.y) ? portraitSettings.y : this.portrait.y;
+    if (nextPortraitSize !== this.portrait.size) {
+      this.portrait.size = nextPortraitSize;
+      if (this.portrait.on) { this.layout(); this.applyPortraitView(); }
+    }
+    if (!!portraitSettings.enabled !== this.portrait.on) this.setPortrait(!!portraitSettings.enabled);
     if (settings.props && settings.propsFor === this.modelId) this.setProps(settings.props);
     const scale = clamp(Number(settings.modelScale) || 1, 0.5, 2);
     if (Math.abs(scale - this.scaleTarget) > 1e-4) this.askScale(scale);
@@ -28175,6 +28339,7 @@ class Stage {
       this.character = character;
       this.props.setCharacter(character);
       await this.placeCharacter();
+      this.applyPortraitView();
       this.api.setVisible(true);
       void this.ensurePreview(modelId);
       this.onError("");
@@ -28228,7 +28393,31 @@ class Stage {
   /** Size the window around the figure at the current scale, keeping its feet where they were. */
   layout() {
     const character = this.character;
-    if (!character) return;
+    if (!character) {
+      if (this.portrait.on) {
+        const size = Math.round(this.portrait.size);
+        this.size = { width: size, height: size };
+        this.props.pad = { x: 0, top: 0 };
+        this.api.resize(size, size, 0, 0);
+        this.resizeCanvas();
+      }
+      return;
+    }
+    if (this.portrait.on) {
+      const size = Math.round(this.portrait.size);
+      this.size = { width: size, height: size };
+      this.props.pad = { x: 0, top: 0 };
+      this.api.resize(size, size, 0, 0);
+      this.resizeCanvas();
+      this.canvas.style.clipPath = `circle(${size / 2 - 7}px at ${size / 2}px ${size / 2}px)`;
+      this.portraitRing.style.display = "block";
+      this.portraitRing.style.width = `${size - 8}px`;
+      this.portraitRing.style.height = `${size - 8}px`;
+      this.props.back.style.display = this.props.front.style.display = "none";
+      this.behavior?.setSize(size, size);
+      return;
+    }
+    this.props.back.style.display = this.props.front.style.display = "block";
     const height = Math.round(BASE_HEIGHT * this.scale);
     const width = Math.round(clamp(height * (FIGURE_HEIGHT / 2) * character.aspect * 1.25, 140, 900));
     this.size = { width, height };
@@ -28252,6 +28441,10 @@ class Stage {
     behavior.setDisplays(this.displays);
     for (const [name, enabled] of Object.entries(this.behaviors)) behavior.setEnabled(name, enabled);
     behavior.mode = "fall";
+    if (this.portrait.on) {
+      behavior.mode = "idle";
+      behavior.feet = { x: this.portrait.x + this.portrait.size / 2, y: this.portrait.y + this.portrait.size * 0.99 };
+    }
     this.behavior = behavior;
     this.layout();
   }
@@ -28404,8 +28597,11 @@ class Stage {
   /** Is the cursor over a visible pixel of the figure? Read right after drawing, same frame. */
   hitTest(position) {
     const local = { x: this.cursor.x - position.x, y: this.cursor.y - position.y };
+    this.updatePortraitControls();
+    const overControl = this.portrait.on && this.overPortraitControls(local.x, local.y);
     let hovering = false;
-    if (local.x >= 0 && local.y >= 0 && local.x < this.size.width && local.y < this.size.height) {
+    if (this.portrait.on) hovering = this.inPortrait(local.x, local.y) || overControl;
+    else if (local.x >= 0 && local.y >= 0 && local.x < this.size.width && local.y < this.size.height) {
       const ratio = this.canvas.width / this.size.width;
       const px = Math.floor(local.x * ratio);
       const py = this.canvas.height - Math.floor(local.y * ratio) - 1;
@@ -28413,12 +28609,12 @@ class Stage {
       hovering = this.pixel[3] > ALPHA_HIT;
     }
     this.hovering = hovering;
-    const interactive = hovering || this.behavior?.mode === "drag" || this.props.over(local.x + this.props.pad.x, local.y + this.props.pad.top);
+    const interactive = hovering || (!this.portrait.on && (this.behavior?.mode === "drag" || this.props.over(local.x + this.props.pad.x, local.y + this.props.pad.top)));
     if (interactive !== this.interactive) {
       this.interactive = interactive;
       this.api.setInteractive(interactive);
-      this.canvas.style.cursor = interactive ? "grab" : "default";
     }
+    this.canvas.style.cursor = overControl ? "pointer" : interactive ? "grab" : "default";
   }
 }
 const TOAST_MS = 6e3;

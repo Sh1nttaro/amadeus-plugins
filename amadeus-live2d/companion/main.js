@@ -28,7 +28,6 @@ const MODELS_DIR = path.join(__dirname, 'models');
 const PRELOAD = path.join(__dirname, 'preload', 'index.js');
 const SCHEME = 'amadeus-model';
 const MODEL_ID = /^(?!\.+$)[A-Za-z0-9._-]+$/;                 // not "." / "..": those are the folder itself and its parent
-const LIVE2D_BUBBLE_SIZE = { width: 330, height: 300 };
 // How far the bubble reaches into the character window (the figure is narrower than its window).
 const LIVE2D_BUBBLE_OVERLAP = 0.2;
 const LIVE2D_ORB_SIZE = { width: 200, height: 200 };
@@ -79,11 +78,14 @@ function gpuFailed(reason) {
 
 let character = null;
 let bubble = null;
+let bubbleReady = false;
+let pendingBubbleSpeech = null;
+let pendingBubbleSide = 'right';
 let menu = null;
 let activeModelId = '';
 let behaviors = { wander: true, perch: true, cursor: true };
 let hidden = false;
-let voiceReplies = { enabled: false, voice: 'sveta', speed: 1, engine: 'edge', edgeVoice: 'en-US-AvaMultilingualNeural', edgeRate: 10, edgePitch: 15 };
+let voiceReplies = { enabled: false, muted: false, voice: 'sveta', speed: 1, engine: 'edge', edgeVoice: 'en-US-AvaMultilingualNeural', edgeRate: 10, edgePitch: 15 };
 function voiceExtras(src, dst) {                                // engine and the Edge voice settings
   if (src.engine === 'edge' || src.engine === 'kokoro') dst.engine = src.engine;
   if (typeof src.edgeVoice === 'string' && /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(src.edgeVoice)) dst.edgeVoice = src.edgeVoice;
@@ -94,12 +96,13 @@ const VOICE_NAME = /^[a-z0-9_-]{1,40}$/;
 let sttUrl = '';                                                 // the user's own OpenAI-compatible Whisper server ('' = recognise here)
 const STT_URL = /^https?:\/\/[^\s]{3,300}$/;
 let modelScale = 1.0;
+let portrait = { enabled: false, size: 220, x: -1, y: -1 };
 let hotkeys = { microphoneToggle: 'CTRL+ALT+M', curtainToggle: 'CTRL+ALT+H', radioEnabled: false, pushToTalk: 'MOUSE4' };
 let voiceDevices = { inputDeviceId: '', outputDeviceId: '', inputVolume: 100, outputVolume: 70 };
 // How the LLM answer is displayed next to the character: 'bubble' = rectangular speech
 // bubble with text, 'orb' = just the animated orb+dots (no text).
 // hideAfter: seconds the finished answer stays on screen (0 = until the next answer).
-let speechBubble = { enabled: true, mode: 'bubble', backgroundColor: '#211e2a', opacity: 0.94, fontColor: '#f5f3fa', fontSize: 14, hideAfter: 10, orb: {} };
+let speechBubble = { enabled: true, mode: 'bubble', backgroundColor: '#211e2a', borderColor: '#b5a3f5', opacity: 0.94, fontColor: '#f5f3fa', fontSize: 14, width: 330, height: 300, hideAfter: 10, orb: {} };
 function clampHideAfter(v) { return Math.min(600, Math.max(0, Math.round(v))); }
 // Per-agent-state orb look shared with the Orbs settings tab:
 // { [state]: { color?: '#rrggbb', display?: 'both' | 'orb' | 'dots', shape?: string } }.
@@ -143,12 +146,18 @@ function loadPersisted() {
       }
       if (data.voiceReplies && typeof data.voiceReplies === 'object') {
         if (typeof data.voiceReplies.enabled === 'boolean') voiceReplies.enabled = data.voiceReplies.enabled;
+        if (typeof data.voiceReplies.muted === 'boolean') voiceReplies.muted = data.voiceReplies.muted;
         if (typeof data.voiceReplies.voice === 'string' && VOICE_NAME.test(data.voiceReplies.voice)) voiceReplies.voice = data.voiceReplies.voice;
         if (typeof data.voiceReplies.speed === 'number' && isFinite(data.voiceReplies.speed)) voiceReplies.speed = data.voiceReplies.speed;
         voiceExtras(data.voiceReplies, voiceReplies);
       }
       if (typeof data.sttUrl === 'string' && STT_URL.test(data.sttUrl)) sttUrl = data.sttUrl;
       if (typeof data.modelScale === 'number' && isFinite(data.modelScale) && data.modelScale >= 0.2 && data.modelScale <= 3) modelScale = data.modelScale;
+      if (data.portrait && typeof data.portrait === 'object') {
+        if (typeof data.portrait.enabled === 'boolean') portrait.enabled = data.portrait.enabled;
+        if (typeof data.portrait.size === 'number' && isFinite(data.portrait.size)) portrait.size = Math.min(520, Math.max(120, Math.round(data.portrait.size)));
+        for (const k of ['x', 'y']) if (typeof data.portrait[k] === 'number' && isFinite(data.portrait[k])) portrait[k] = Math.round(data.portrait[k]);
+      }
       if (data.hotkeys && typeof data.hotkeys === 'object') {
         if (typeof data.hotkeys.radioEnabled === 'boolean') hotkeys.radioEnabled = data.hotkeys.radioEnabled;
       }
@@ -158,20 +167,23 @@ function loadPersisted() {
       }
       if (data.speechBubble && typeof data.speechBubble === 'object') {
         if (typeof data.speechBubble.enabled === 'boolean') speechBubble.enabled = data.speechBubble.enabled;
-        if (data.speechBubble.mode === 'orb' || data.speechBubble.mode === 'bubble') speechBubble.mode = data.speechBubble.mode;
+        if (data.speechBubble.mode === 'orb' || data.speechBubble.mode === 'bubble' || data.speechBubble.mode === 'subtitles') speechBubble.mode = data.speechBubble.mode;
         if (typeof data.speechBubble.backgroundColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.speechBubble.backgroundColor)) speechBubble.backgroundColor = data.speechBubble.backgroundColor;
+        if (typeof data.speechBubble.borderColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.speechBubble.borderColor)) speechBubble.borderColor = data.speechBubble.borderColor;
         if (typeof data.speechBubble.fontColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(data.speechBubble.fontColor)) speechBubble.fontColor = data.speechBubble.fontColor;
         if (typeof data.speechBubble.opacity === 'number' && isFinite(data.speechBubble.opacity)) speechBubble.opacity = Math.min(1, Math.max(0.3, data.speechBubble.opacity));
         if (data.speechBubble.orb !== undefined) speechBubble.orb = sanitizeOrbLook(data.speechBubble.orb);
         if (typeof data.speechBubble.hideAfter === 'number' && isFinite(data.speechBubble.hideAfter)) speechBubble.hideAfter = clampHideAfter(data.speechBubble.hideAfter);
         if (typeof data.speechBubble.fontSize === 'number' && isFinite(data.speechBubble.fontSize)) speechBubble.fontSize = Math.min(32, Math.max(10, data.speechBubble.fontSize));
+        if (typeof data.speechBubble.width === 'number' && isFinite(data.speechBubble.width)) speechBubble.width = Math.min(620, Math.max(260, Math.round(data.speechBubble.width)));
+        if (typeof data.speechBubble.height === 'number' && isFinite(data.speechBubble.height)) speechBubble.height = Math.min(520, Math.max(180, Math.round(data.speechBubble.height)));
       }
     }
   } catch {}
 }
 function persist() {
   try {
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ activeModelId, hidden, behaviors, voiceReplies, modelScale, hotkeys, voiceDevices, speechBubble, sttUrl }, null, 2));
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ activeModelId, hidden, behaviors, voiceReplies, modelScale, portrait, hotkeys, voiceDevices, speechBubble, sttUrl }, null, 2));
   } catch {}
 }
 loadPersisted();
@@ -287,7 +299,7 @@ function dlog(_s) {}
 // ---- what she says: the sentences wait here, the character window asks for the next one when it is ready.
 const toCharacter = (...a) => { if (character && !character.isDestroyed() && !character.webContents.isDestroyed()) character.webContents.send(...a); };
 const speech = new Speech({ onStop: (epoch) => toCharacter('voice:stop', epoch), onKick: (epoch) => toCharacter('voice:kick', epoch) });
-const aloud = () => voiceReplies.enabled && !hidden;              // a hidden live2D must not read answers on top of the 3D companion
+const aloud = () => voiceReplies.enabled && !voiceReplies.muted && !hidden; // a hidden live2D must not read answers on top of the 3D companion
 let voiceError = null;                                           // { engine, error, at }: the last sentence that could not be said
 /** Only the chosen engine, never another voice; a sentence that fails is skipped. */
 async function synthesize(text) {
@@ -416,6 +428,7 @@ function settings() {
     activeModelId,
     hidden,
     modelScale,
+    portrait: { ...portrait },
     voiceReplies: { ...voiceReplies },
     catalogState: { models },
     props: propsView(),
@@ -429,7 +442,7 @@ function settings() {
 
 /** The settings page's view. */
 function publicSettings() {
-  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: kokoroVoices(), modelScale, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, sttUrl, voiceError, rendering: software ? 'cpu' : 'gpu' };
+  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: kokoroVoices(), modelScale, portrait: { ...portrait }, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, sttUrl, voiceError, rendering: software ? 'cpu' : 'gpu' };
 }
 // Apply a partial settings patch { hidden?, behaviors?: { wander?, perch?, cursor? } }.
 // Returns the new state; forwards behaviors to the renderer via link:settings.
@@ -456,6 +469,11 @@ function applySettingsPatch(patch) {
       if (!voiceReplies.enabled) speech.hush();
       changed = true;
     }
+    if (typeof patch.voiceReplies.muted === 'boolean' && patch.voiceReplies.muted !== voiceReplies.muted) {
+      voiceReplies.muted = patch.voiceReplies.muted;
+      if (voiceReplies.muted) speech.hush();
+      changed = true;
+    }
     if (typeof patch.voiceReplies.voice === 'string' && kokoroVoices().includes(patch.voiceReplies.voice) && patch.voiceReplies.voice !== voiceReplies.voice) {
       voiceReplies.voice = patch.voiceReplies.voice;
       changed = true;
@@ -476,6 +494,17 @@ function applySettingsPatch(patch) {
     modelScale = patch.scale;
     changed = true;
   }
+  if (patch.portrait && typeof patch.portrait === 'object') {
+    if (typeof patch.portrait.enabled === 'boolean' && patch.portrait.enabled !== portrait.enabled) { portrait.enabled = patch.portrait.enabled; changed = true; }
+    if (typeof patch.portrait.size === 'number' && isFinite(patch.portrait.size)) {
+      const size = Math.min(520, Math.max(120, Math.round(patch.portrait.size)));
+      if (size !== portrait.size) { portrait.size = size; changed = true; }
+    }
+    for (const k of ['x', 'y']) if (typeof patch.portrait[k] === 'number' && isFinite(patch.portrait[k])) {
+      const value = Math.round(patch.portrait[k]);
+      if (value !== portrait[k]) { portrait[k] = value; changed = true; }
+    }
+  }
   if (typeof patch.radioEnabled === 'boolean' && patch.radioEnabled !== hotkeys.radioEnabled) {
     hotkeys.radioEnabled = patch.radioEnabled;
     changed = true;
@@ -494,11 +523,11 @@ function applySettingsPatch(patch) {
       if (!speechBubble.enabled && bubble && !bubble.isDestroyed()) bubble.hide();
       changed = true;
     }
-    if ((patch.speechBubble.mode === 'orb' || patch.speechBubble.mode === 'bubble') && patch.speechBubble.mode !== speechBubble.mode) {
+    if ((patch.speechBubble.mode === 'orb' || patch.speechBubble.mode === 'bubble' || patch.speechBubble.mode === 'subtitles') && patch.speechBubble.mode !== speechBubble.mode) {
       speechBubble.mode = patch.speechBubble.mode;
       changed = true;
     }
-    for (const k of ['backgroundColor', 'fontColor']) {
+    for (const k of ['backgroundColor', 'borderColor', 'fontColor']) {
       if (typeof patch.speechBubble[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(patch.speechBubble[k]) && patch.speechBubble[k] !== speechBubble[k]) {
         speechBubble[k] = patch.speechBubble[k];
         changed = true;
@@ -512,6 +541,11 @@ function applySettingsPatch(patch) {
       const s = Math.min(32, Math.max(10, Math.round(patch.speechBubble.fontSize)));
       if (s !== speechBubble.fontSize) { speechBubble.fontSize = s; changed = true; }
     }
+    for (const [key, min, max] of [['width', 260, 620], ['height', 180, 520]]) {
+      if (typeof patch.speechBubble[key] !== 'number' || !isFinite(patch.speechBubble[key])) continue;
+      const value = Math.min(max, Math.max(min, Math.round(patch.speechBubble[key])));
+      if (value !== speechBubble[key]) { speechBubble[key] = value; changed = true; }
+    }
     if (typeof patch.speechBubble.hideAfter === 'number' && isFinite(patch.speechBubble.hideAfter)) {
       const h = clampHideAfter(patch.speechBubble.hideAfter);
       if (h !== speechBubble.hideAfter) { speechBubble.hideAfter = h; changed = true; }
@@ -524,6 +558,7 @@ function applySettingsPatch(patch) {
   if (changed) {
     persist();
     toCharacter('link:settings', settings());
+    if (bubble && !bubble.isDestroyed() && bubble.isVisible()) placeBubble();
   }
   return publicSettings();
 }
@@ -796,7 +831,7 @@ function rendererAlive(timeoutMs = 4000) {
 
 /** Anchor the speech bubble beside the character's head (tail points at it). */
 function bubbleSize() {
-  return speechBubble.mode === 'orb' ? LIVE2D_ORB_SIZE : LIVE2D_BUBBLE_SIZE;
+  return speechBubble.mode === 'orb' ? LIVE2D_ORB_SIZE : { width: speechBubble.width, height: speechBubble.height };
 }
 
 /** The style object bubble.js render() expects on every speech (mirrors the renderer's DEFAULT_STYLE). */
@@ -806,6 +841,7 @@ function bubbleStyle() {
     fontSize: speechBubble.fontSize,
     fontColor: speechBubble.fontColor,
     backgroundColor: speechBubble.backgroundColor,
+    borderColor: speechBubble.borderColor,
     opacity: speechBubble.opacity,
     mode: speechBubble.mode,
     hideAfter: speechBubble.hideAfter,
@@ -830,7 +866,21 @@ function placeBubble() {
   const fits = left >= work.x + 8;
   const x = fits ? left : Math.min(bounds.x + bounds.width - overlap, work.x + work.width - size.width - 8);
   bubble.setBounds({ x: Math.round(x), y: Math.round(Math.min(top, work.y + work.height - size.height)), ...size });
-  bubble.webContents.send('bubble:side', fits ? 'right' : 'left');
+  sendBubbleSide(fits ? 'right' : 'left');
+}
+
+function sendBubbleSide(side) {
+  pendingBubbleSide = side;
+  if (bubbleReady && bubble && !bubble.isDestroyed()) bubble.webContents.send('bubble:side', side);
+}
+
+function sendBubbleSpeech(speech) {
+  if (!bubbleReady || !bubble || bubble.isDestroyed()) {
+    pendingBubbleSpeech = speech;
+    return;
+  }
+  pendingBubbleSpeech = null;
+  bubble.webContents.send('bubble:speech', speech);
 }
 
 /** Anchor the right-click quick menu to the character (near the right-click point). */
@@ -904,10 +954,14 @@ function reviveCharacter(reason) {
 }
 
 function createBubbleWindow() {
+  bubbleReady = false;
+  pendingBubbleSpeech = null;
+  pendingBubbleSide = 'right';
   const work = screen.getPrimaryDisplay().workArea;
+  const initialSize = bubbleSize();
   bubble = new BrowserWindow({
-    ...LIVE2D_BUBBLE_SIZE,
-    x: work.x + work.width - LIVE2D_BUBBLE_SIZE.width, y: work.y + work.height - LIVE2D_BUBBLE_SIZE.height,
+    ...initialSize,
+    x: work.x + work.width - initialSize.width, y: work.y + work.height - initialSize.height,
     transparent: true, frame: false, resizable: false, hasShadow: false,
     alwaysOnTop: true, skipTaskbar: true, focusable: false, show: false,
     backgroundColor: '#00000000',
@@ -916,7 +970,19 @@ function createBubbleWindow() {
   bubble.setIgnoreMouseEvents(true, { forward: true });
   // A hidden bubble never gets mouseleave, so drop back to click-through here.
   const made = bubble;
-  bubble.on('hide', () => { if (!made.isDestroyed()) made.setIgnoreMouseEvents(true, { forward: true }); });
+  bubble.on('hide', () => {
+    pendingBubbleSpeech = null;
+    if (!made.isDestroyed()) made.setIgnoreMouseEvents(true, { forward: true });
+  });
+  bubble.webContents.on('did-finish-load', () => {
+    if (made !== bubble || made.isDestroyed()) return;
+    bubbleReady = true;
+    made.webContents.send('bubble:side', pendingBubbleSide);
+    if (pendingBubbleSpeech && made.isVisible()) {
+      made.webContents.send('bubble:speech', pendingBubbleSpeech);
+      pendingBubbleSpeech = null;
+    }
+  });
   bubble.loadFile(path.join(RENDERER_DIR, 'bubble.html'));
 }
 
@@ -947,6 +1013,12 @@ function registerIpc() {
     character.setBounds({ x: Math.round(x), y: Math.round(y), width: b.width, height: b.height });
     if (menu && !menu.isDestroyed() && menu.isVisible()) placeMenu();
     if (bubble && !bubble.isDestroyed() && bubble.isVisible()) placeBubble();
+  });
+  ipcMain.on('portrait:save', (_e, position) => {
+    if (!position || typeof position !== 'object') return;
+    for (const k of ['x', 'y']) if (Number.isFinite(position[k])) portrait[k] = Math.round(position[k]);
+    if (Number.isFinite(position.size)) portrait.size = Math.min(520, Math.max(120, Math.round(position.size)));
+    persist();
   });
   ipcMain.on('window:resize', (_e, w, h, padX = 0, padTop = 0) => {
     if (character && Number.isFinite(w) && Number.isFinite(h) && Number.isFinite(padX) && Number.isFinite(padTop)) {
@@ -992,6 +1064,17 @@ function registerIpc() {
     return text ? await synthesize(text) : null;
   });
   ipcMain.on('voice:hush', () => speech.hush());
+  ipcMain.on('voice:mute-toggle', () => {
+    if (!voiceReplies.enabled || voiceReplies.muted) {
+      voiceReplies.enabled = true;
+      voiceReplies.muted = false;
+    } else {
+      voiceReplies.muted = true;
+      speech.hush();
+    }
+    persist();
+    toCharacter('link:settings', settings());
+  });
   ipcMain.on('voice:recording', (_e, on) => {
     recording = on === true;
     if (menu && !menu.isDestroyed()) menu.webContents.send('menu:recording', recording);
@@ -1066,7 +1149,7 @@ function speakMessage(body) {
   } else if (speechBubble.enabled && (text || status) && character && character.isVisible()) {
     lastBubblePhase = phase;
     placeBubble();
-    bubble.webContents.send('bubble:speech', { text, final, phase, status, style: bubbleStyle() });
+    sendBubbleSpeech({ text, final, phase, status, style: bubbleStyle() });
     if (!bubble.isVisible()) bubble.showInactive();
   } else {
     bubble.hide();

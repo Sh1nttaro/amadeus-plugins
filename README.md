@@ -1,6 +1,6 @@
 # amadeus-plugins — плагины для DeepSeek Harness
 
-Пять плагинов для [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH):
+Плагины для [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH):
 
 | Плагин | Что делает | Нужна папка runtime |
 |---|---|---|
@@ -9,6 +9,7 @@
 | `amadeus-orb` | анимированный орб состояния агента в шапке чата | нет |
 | [`amadeus-providers`](amadeus-providers/README.md) | свои провайдеры моделей (OpenAI-/Anthropic-/Gemini-совместимые) | нет |
 | [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | нет |
+| `amadeus-desktop-use` | инструменты рабочего стола и отдельный видимый указатель агента | нет |
 
 Плагины несут только код. Всё тяжёлое — Electron для окон персонажей, окружения Python, модели
 голоса и распознавания речи (~5 ГБ) — ставится одним скриптом в общую папку runtime
@@ -82,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 ```powershell
 $repo = 'W:\plugins-dsh'
 $profileDir = "$env:USERPROFILE\.dsh\profiles\desktop"
-$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-providers', 'amadeus-harness'
+$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-providers', 'amadeus-harness', 'amadeus-desktop-use'
 
 New-Item -ItemType Directory -Force "$profileDir\plugins", "$profileDir\node_modules" | Out-Null
 foreach ($p in $plugins) {
@@ -104,11 +105,12 @@ foreach ($p in $plugins) {
     "amadeus-live2d": "link:./plugins/amadeus-live2d",
     "amadeus-orb": "link:./plugins/amadeus-orb",
     "amadeus-providers": "link:./plugins/amadeus-providers",
-    "amadeus-harness": "link:./plugins/amadeus-harness"
+    "amadeus-harness": "link:./plugins/amadeus-harness",
+    "amadeus-desktop-use": "link:./plugins/amadeus-desktop-use"
   },
   "dsh": {
     "profile": {
-      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-providers", "amadeus-harness"]
+      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-providers", "amadeus-harness", "amadeus-desktop-use"]
     }
   }
 }
@@ -130,6 +132,7 @@ foreach ($p in $plugins) {
 - **Озвучка** (live3D: настройки → «Озвучка ответов») — «▶ Сказать фразу» звучит голосом
   Silero.
 - **orb** — орб в шапке чата меняется: думает / вызывает инструмент / отвечает.
+- **desktop-use** — отдельный прозрачный указатель агента и инструменты снимка экрана, перемещения, клика, прокрутки и ввода.
 - **providers / harness** — страница «Провайдеры» в настройках и харнесы в выборе модели чата.
 
 ## Обновление

@@ -1,0 +1,4 @@
+# amadeus-desktop-use bundle patch: inserts this plugin into the profile layer stack.
+- insert:
+    - id: amadeus-desktop-use
+      name: 'amadeus-desktop-use'
