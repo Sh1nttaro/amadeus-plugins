@@ -638,6 +638,19 @@ function apply(ctx) {
 
     webServer.register({
       kind: 'exact',
+      path: '/amadeus-live2d/speak',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end(); return; }
+        const body = await readJson(req);
+        const text = typeof body.text === 'string' ? body.text.trim().slice(0, 500) : '';
+        if (!text) { sendJson(res, 200, { ok: false, error: 'Нет текста.' }); return; }
+        try { await http('/speak', { text }); sendJson(res, 200, { ok: true }); }
+        catch (e) { sendJson(res, 200, { ok: false, error: e.message }); }
+      },
+    });
+
+    webServer.register({
+      kind: 'exact',
       path: '/amadeus-live2d/speak-log',
       handler: (req, res) => {
         sendJson(res, 200, { log: speakLog, now: Date.now() });

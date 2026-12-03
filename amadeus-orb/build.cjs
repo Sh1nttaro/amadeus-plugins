@@ -39,7 +39,7 @@ const client = `window.__ModuleLoader__.load({
 			if (!document.getElementById("amadeus-orb-css")) {
 				var style = document.createElement("style");
 				style.id = "amadeus-orb-css";
-				style.textContent = ".agent-visual{position:relative;display:inline-block;flex-shrink:0;vertical-align:middle}.agent-visual-badge{position:absolute;right:-2px;bottom:-2px;display:block;overflow:hidden;border:1px solid color-mix(in srgb,var(--agent-state-color) 45%,transparent);border-radius:50%;background:var(--surface,#1a1a1e)}.agent-visual-badge{transition:transform .3s ease,background-color .3s,border-color .3s}[data-display=orb] .agent-visual-badge{visibility:hidden}[data-display=dots] .agent-visual>:not(.agent-visual-badge){visibility:hidden}[data-display=dots] .agent-visual-badge{border-color:transparent;background-color:transparent;transform:translate(-66%,-66%) scale(2.2);filter:brightness(1.7) saturate(1.2)}";
+				style.textContent = ".agent-visual{position:relative;display:inline-block;flex-shrink:0;vertical-align:middle}.agent-visual-badge{position:absolute;right:-2px;bottom:-2px;display:block;overflow:hidden;border:1px solid color-mix(in srgb,var(--agent-state-color) 45%,transparent);border-radius:50%;background:var(--dsw-alias-bg-base,var(--surface,#1a1a1e))}.agent-visual-badge{transition:transform .3s ease,background-color .3s,border-color .3s}[data-display=orb] .agent-visual-badge{visibility:hidden}[data-display=dots] .agent-visual>:not(.agent-visual-badge){visibility:hidden}[data-display=dots] .agent-visual-badge{border-color:transparent;background-color:transparent;transform:translate(-66%,-66%) scale(2.2);filter:brightness(1.7) saturate(1.2)}[data-theme=light][data-display=dots] .agent-visual-badge{filter:brightness(.8) saturate(1.25)}";
 				document.head.appendChild(style);
 			}
 
@@ -48,6 +48,39 @@ const client = `window.__ModuleLoader__.load({
 			host.id = "amadeus-web-orb";
 			host.style.cssText = "position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:1;pointer-events:none;width:112px;height:112px;display:none;align-items:center;justify-content:center";
 			document.body.appendChild(host);
+
+			// Theme-aware badge: the dots disc must match the page background, and in a
+			// light theme the dots must darken instead of brighten (otherwise they vanish).
+			function orbTheme() {
+				try {
+					var scheme = "";
+					try { scheme = (getComputedStyle(document.documentElement).colorScheme || "").toLowerCase(); } catch (e2) {}
+					if (scheme.indexOf("dark") >= 0 && scheme.indexOf("light") < 0) return "dark";
+					if (scheme.indexOf("light") >= 0 && scheme.indexOf("dark") < 0) return "light";
+					var probe = document.createElement("span");
+					probe.style.cssText = "position:absolute;left:-9999px;top:0;width:1px;height:1px;background:var(--dsw-alias-bg-base,#1a1a1e)";
+					document.body.appendChild(probe);
+					var color = getComputedStyle(probe).backgroundColor || "";
+					document.body.removeChild(probe);
+					var parts = (color.match(/[0-9.]+/g) || []).map(parseFloat);
+					if (parts.length < 3) return "dark";
+					var scale = parts[0] <= 1 && parts[1] <= 1 && parts[2] <= 1 ? 255 : 1;
+					var lum = (0.2126 * parts[0] * scale + 0.7152 * parts[1] * scale + 0.0722 * parts[2] * scale) / 255;
+					return lum > 0.6 ? "light" : "dark";
+				} catch (e) { return "dark"; }
+			}
+			function syncOrbTheme() {
+				try {
+					var next = orbTheme();
+					if (host.dataset.theme !== next) host.dataset.theme = next;
+				} catch (e) {}
+			}
+			syncOrbTheme();
+			try {
+				var themeObserver = new MutationObserver(syncOrbTheme);
+				themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-skin"] });
+				themeObserver.observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-skin"] });
+			} catch (e) {}
 
 			var controller = visual.mount(host, { state: "idle", size: SIZE });
 

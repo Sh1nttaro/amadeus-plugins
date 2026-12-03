@@ -4700,6 +4700,15 @@ function lighterHex(color) {
   const [r, g, b] = rgb(color).map((channel) => Math.round(channel + (255 - channel) * 0.25));
   return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
 }
+// Disc behind the dots: follow the bubble background (a theme/background setting)
+// instead of a fixed dark chip, nudged slightly for separation from the body.
+function discColor(color) {
+  const [r, g, b] = rgb(color);
+  const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const factor = luminance > 0.6 ? 0.92 : 1.22;
+  const clamp = (value) => Math.max(0, Math.min(255, Math.round(value * factor)));
+  return `rgb(${clamp(r)}, ${clamp(g)}, ${clamp(b)})`;
+}
 function withAlpha(color, alpha) {
   const [r, g, b] = rgb(color);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
@@ -4767,6 +4776,7 @@ function createOrb(element) {
   let badgeShape = "orb";
   // Per-state look from the Orbs settings: colors, "both" | "orb" | "dots", dots shape.
   let look = { colors: null, display: "both" };
+  let badgeDisc = "#242424";
   const palette = () => look.colors || STATE_COLORS[state];
   const isTool = () => state === "tool" || state.startsWith("tool_");
   function badgePoints() {
@@ -4843,7 +4853,7 @@ function createOrb(element) {
     context.save();
     context.beginPath();
     context.arc(badge.x, badge.y, BADGE_SIZE, 0, Math.PI * 2);
-    context.fillStyle = "#242424";
+    context.fillStyle = badgeDisc;
     context.fill();
     context.lineWidth = 1;
     context.strokeStyle = `rgba(${main[0]}, ${main[1]}, ${main[2]}, 0.45)`;
@@ -4873,6 +4883,7 @@ function createOrb(element) {
     setState(next, options) {
       state = next in STATE_COLORS ? next : "idle";
       look = { colors: options && options.colors || null, display: options && options.display || "both" };
+      badgeDisc = discColor(options && options.badgeBg || "#242424");
       // Only morph when the figure actually changes: re-targeting on every streamed
       // chunk restarted the morph and the dots never caught up with the orb.
       const shape = options && options.shape || (BADGE_SHAPES[state] ?? "orb");
@@ -5006,7 +5017,7 @@ function render(speech) {
   fillBase.setAttribute("stop-opacity", String(alpha));
   textLine.style.fontSize = `${style.fontSize}px`;
   statusLine.textContent = LABELS[phase];
-  orb.setState(phase, { colors, display: orbCfg.display, shape: orbCfg.shape });
+  orb.setState(phase, { colors, display: orbCfg.display, shape: orbCfg.shape, badgeBg: /^#[0-9a-f]{6}$/i.test(style.backgroundColor || "") ? style.backgroundColor : "#242424" });
   const status = speech.status.trim().slice(0, 240);
   activity.textContent = status && !sameText(status, LABELS[phase]) ? status : "";
   activity.hidden = !activity.textContent;
