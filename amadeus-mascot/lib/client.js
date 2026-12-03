@@ -1,0 +1,2220 @@
+window.__ModuleLoader__.load({
+	id: "amadeus-mascot",
+	factory: (require) => {
+		var module = { exports: {} };
+		var exports = module.exports;
+		Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+		var react = require("react");
+		var jsx = react.createElement;
+		// Badges are real react-spinners components, so the header layer needs its
+		// own React root. The host may not expose react-dom (older builds): the
+		// legacy CSS dots then stay as a fallback.
+		var reactDom = null;
+		try { reactDom = require("react-dom"); } catch (error) { reactDom = null; }
+
+		// ---------------------------------------------------------------------
+		// Constants
+		// ---------------------------------------------------------------------
+
+		var HOST_ID = "amadeus-mascot-host";
+		var CSS_ID = "amadeus-mascot-css";
+		var STORE_KEY = "amadeus-mascot.v1";
+		var ROUTE_BASE = "/amadeus-mascot/expression/";
+		var VENDOR_BASE = "/amadeus-mascot/vendor/";
+
+		// The expression SVGs are drawn with this ink colour; swapping it at the
+		// string level is how one asset covers every theme and palette.
+		var SOURCE_BODY = "#0a0a0c";
+
+		var SHAPES = [
+			["cercle", "Круг"], ["galet", "Камень"], ["squircle", "Скруглённый квадрат"],
+			["capsule", "Капсула"], ["triangle", "Треугольник"], ["hexagone", "Шестиугольник"],
+			["nuage", "Облако"], ["goutte", "Капля"],
+		];
+
+		var EXPRESSIONS = [
+			["neutre", "Спокойный"], ["attentif", "Внимательный"], ["surpris", "Удивлённый"],
+			["excite", "Возбуждённый"], ["heureux", "Радостный"], ["hilare", "Хохочущий"],
+			["colere", "Сердитый"], ["triste", "Грустный"], ["effraye", "Испуганный"],
+			["mefiant", "Настороженный"], ["confus", "Смущённый"], ["curieux", "Любопытный"],
+			["fier", "Гордый"], ["timide", "Застенчивый"], ["blase", "Равнодушный"],
+			["somnolent", "Сонный"],
+		];
+
+		var MOODS = [
+			["idle", "Простой"], ["thinking", "Думает"], ["tool", "Инструмент"],
+			["speaking", "Говорит"], ["wait", "Ждёт ответа"], ["done", "Готово"],
+			["error", "Ошибка"], ["sleepy", "Давно без дела"],
+		];
+
+		// Different from bloub on purpose: bloub has no error state and its map is
+		// hard-coded. Here every mood is assigned in the settings section.
+		var DEFAULT_MAP = {
+			idle: "neutre", thinking: "attentif", tool: "excite", speaking: "heureux",
+			wait: "curieux", done: "fier", error: "effraye", sleepy: "somnolent",
+		};
+
+		var DEFAULTS = { mode: "dots", shape: "cercle", color: "", size: 112 };
+		// Where each decorative layer sits relative to its CSS anchor, measured in
+		// fractions of the mascot size so the position survives the size slider.
+		var OFFSET_SLOTS = ["ring", "badge", "icon"];
+		var OFFSET_LIMIT = 2;
+		var DEFAULT_OFFSETS = { ring: { x: 0, y: 0 }, badge: { x: 0, y: 0 }, icon: { x: 0, y: 0 } };
+		// Per-project layer style. Empty colour means "inherit the mascot ink",
+		// opacity multiplies the whole layer (ring/badge/icon) in header and preview.
+		var FX_SLOTS = [
+			{ id: "ring", name: "ldrs", note: "кольцо" },
+			{ id: "badge", name: "react-spinners", note: "бейдж" },
+			{ id: "icon", name: "react-useanimations", note: "иконка" },
+		];
+		var DEFAULT_FX = {
+			ring: { color: "", opacity: 1, size: 1 },
+			badge: { color: "", opacity: 1, size: 1 },
+			icon: { color: "", opacity: 1, size: 1 },
+		};
+		var SLEEPY_AFTER_MS = 3 * 60 * 1000;
+
+		// Decorative overlays on top of the expression, three independent slots per
+		// mood: a ring around the mascot (ldrs custom elements), a corner badge
+		// (react-spinners) and a Lottie icon (react-useanimations).
+		//
+		// >>> generated: catalogs
+		var RINGS = [
+			["none", "Нет"],
+			["bouncy", "Bouncy"],
+			["bouncy-arc", "Bouncy Arc"],
+			["cardio", "Cardio"],
+			["chaotic-orbit", "Chaotic Orbit"],
+			["dot-pulse", "Пульс"],
+			["dot-spinner", "Dot Spinner"],
+			["dot-stream", "Поток"],
+			["dot-wave", "Волна"],
+			["grid", "Сетка"],
+			["hatch", "Hatch"],
+			["helix", "Helix"],
+			["hourglass", "Hourglass"],
+			["infinity", "Infinity"],
+			["jelly", "Jelly"],
+			["jelly-triangle", "Jelly Triangle"],
+			["leapfrog", "Leapfrog"],
+			["line-spinner", "Линия"],
+			["line-wobble", "Line Wobble"],
+			["metronome", "Metronome"],
+			["mirage", "Mirage"],
+			["miyagi", "Miyagi"],
+			["momentum", "Momentum"],
+			["newtons-cradle", "Newtons Cradle"],
+			["orbit", "Orbit"],
+			["ping", "Ping"],
+			["pinwheel", "Pinwheel"],
+			["pulsar", "Пульсар"],
+			["quantum", "Quantum"],
+			["reuleaux", "Reuleaux"],
+			["ring", "Кольцо"],
+			["ring-2", "Ring 2"],
+			["ripples", "Ripples"],
+			["spiral", "Spiral"],
+			["square", "Square"],
+			["squircle", "Squircle"],
+			["superballs", "Superballs"],
+			["tail-chase", "Tail Chase"],
+			["tailspin", "Tailspin"],
+			["treadmill", "Treadmill"],
+			["trefoil", "Trefoil"],
+			["trio", "Трио"],
+			["waveform", "Waveform"],
+			["wobble", "Wobble"],
+			["zoomies", "Zoomies"],
+		];
+		var BADGES = [
+			["none", "Нет"],
+			["bar", "Bar"],
+			["beat", "Beat"],
+			["bounce", "Bounce"],
+			["circle", "Circle"],
+			["climbing-box", "Climbing Box"],
+			["clip", "Клип"],
+			["clock", "Clock"],
+			["dot", "Точки"],
+			["fade", "Fade"],
+			["grid", "Grid"],
+			["hash", "Hash"],
+			["moon", "Moon"],
+			["pacman", "Pacman"],
+			["propagate", "Propagate"],
+			["puff", "Puff"],
+			["pulse", "Пульс"],
+			["ring", "Ring"],
+			["rise", "Rise"],
+			["rotate", "Rotate"],
+			["scale", "Scale"],
+			["skew", "Skew"],
+			["square", "Square"],
+			["sync", "Sync"],
+		];
+		var BADGE_COMPONENTS = {
+			"bar": "BarLoader",
+			"beat": "BeatLoader",
+			"bounce": "BounceLoader",
+			"circle": "CircleLoader",
+			"climbing-box": "ClimbingBoxLoader",
+			"clip": "ClipLoader",
+			"clock": "ClockLoader",
+			"dot": "DotLoader",
+			"fade": "FadeLoader",
+			"grid": "GridLoader",
+			"hash": "HashLoader",
+			"moon": "MoonLoader",
+			"pacman": "PacmanLoader",
+			"propagate": "PropagateLoader",
+			"puff": "PuffLoader",
+			"pulse": "PulseLoader",
+			"ring": "RingLoader",
+			"rise": "RiseLoader",
+			"rotate": "RotateLoader",
+			"scale": "ScaleLoader",
+			"skew": "SkewLoader",
+			"square": "SquareLoader",
+			"sync": "SyncLoader",
+		};
+		var ICONS = [
+			["none", "Нет"],
+			["activity", "Активность"],
+			["airplay", "AirPlay"],
+			["alertCircle", "Внимание"],
+			["alertOctagon", "Стоп"],
+			["alertTriangle", "Внимание"],
+			["alignCenter", "По центру"],
+			["alignJustify", "alignJustify"],
+			["alignLeft", "По левому краю"],
+			["alignRight", "По правому краю"],
+			["anchor", "Якорь"],
+			["aperture", "Диафрагма"],
+			["archive", "Архив"],
+			["arrowDown", "Вниз"],
+			["arrowDownCircle", "arrowDownCircle"],
+			["arrowDownLeft", "arrowDownLeft"],
+			["arrowDownRight", "arrowDownRight"],
+			["arrowLeft", "Влево"],
+			["arrowLeftCircle", "arrowLeftCircle"],
+			["arrowRight", "Вправо"],
+			["arrowRightCircle", "arrowRightCircle"],
+			["arrowUp", "Вверх"],
+			["arrowUpCircle", "arrowUpCircle"],
+			["arrowUpLeft", "arrowUpLeft"],
+			["arrowUpRight", "arrowUpRight"],
+			["atSign", "Собака"],
+			["award", "Награда"],
+			["barChart", "График"],
+			["barChart2", "barChart2"],
+			["battery", "Батарея"],
+			["batteryCharging", "Зарядка"],
+			["behance", "Behance"],
+			["bluetooth", "Bluetooth"],
+			["bold", "Жирный"],
+			["book", "Книга"],
+			["bookmark", "Закладка"],
+			["bookOpen", "Книга открыта"],
+			["box", "Коробка"],
+			["briefcase", "Портфель"],
+			["calendar", "Календарь"],
+			["camera", "Камера"],
+			["cameraOff", "Камера выкл"],
+			["cast", "Трансляция"],
+			["check", "Галочка"],
+			["checkBox", "Чекбокс"],
+			["checkCircle", "Готово"],
+			["checkmark", "Галочка"],
+			["chevronDown", "Шеврон вниз"],
+			["chevronLeft", "Шеврон влево"],
+			["chevronRight", "Шеврон вправо"],
+			["chevronsDown", "chevronsDown"],
+			["chevronsLeft", "chevronsLeft"],
+			["chevronsRight", "chevronsRight"],
+			["chevronsUp", "chevronsUp"],
+			["chevronUp", "Шеврон вверх"],
+			["chrome", "Chrome"],
+			["circle", "Круг"],
+			["clipboard", "Буфер"],
+			["clock", "Часы"],
+			["cloud", "Облако"],
+			["cloudDrizzle", "Морось"],
+			["cloudLightning", "Гроза"],
+			["cloudOff", "Облако выкл"],
+			["cloudRain", "Дождь"],
+			["cloudSnow", "Снег"],
+			["code", "Код"],
+			["codepen", "CodePen"],
+			["codesandbox", "CodeSandbox"],
+			["coffee", "Кофе"],
+			["columns", "Колонки"],
+			["command", "Команда"],
+			["copy", "Копировать"],
+			["cornerDownLeft", "cornerDownLeft"],
+			["cornerDownRight", "cornerDownRight"],
+			["cornerLeftDown", "cornerLeftDown"],
+			["cornerLeftUp", "cornerLeftUp"],
+			["cornerRightDown", "cornerRightDown"],
+			["cornerRightUp", "cornerRightUp"],
+			["cornerUpLeft", "cornerUpLeft"],
+			["cornerUpRight", "cornerUpRight"],
+			["cpu", "Процессор"],
+			["creditCard", "Карта"],
+			["crop", "Обрезка"],
+			["crosshair", "Прицел"],
+			["database", "База"],
+			["delete", "Удалить"],
+			["disc", "Диск"],
+			["discord", "Discord"],
+			["divide", "Деление"],
+			["divideCircle", "divideCircle"],
+			["divideSquare", "divideSquare"],
+			["dollarSign", "Доллар"],
+			["download", "Скачать"],
+			["download2", "Скачать 2"],
+			["downloadCloud", "Скачать из облака"],
+			["dribbble", "Dribbble"],
+			["droplet", "Капля"],
+			["edit", "Редактировать"],
+			["edit2", "Редактировать 2"],
+			["edit3", "Редактировать 3"],
+			["error", "Ошибка"],
+			["explore", "Компас"],
+			["externalLink", "Внешняя ссылка"],
+			["facebook", "Facebook"],
+			["fastForward", "Вперёд"],
+			["figma", "Figma"],
+			["file", "Файл"],
+			["fileMinus", "Файл −"],
+			["filePlus", "Файл +"],
+			["fileText", "Текст"],
+			["film", "Фильм"],
+			["filter", "Фильтр"],
+			["flag", "Флаг"],
+			["folder", "Папка"],
+			["folderMinus", "folderMinus"],
+			["folderPlus", "Папка +"],
+			["framer", "Framer"],
+			["frown", "Грусть"],
+			["gift", "Подарок"],
+			["gitBranch", "Ветка"],
+			["gitCommit", "Коммит"],
+			["github", "GitHub"],
+			["gitlab", "GitLab"],
+			["gitMerge", "Слияние"],
+			["gitPullRequest", "PR"],
+			["globe", "Глобус"],
+			["grid", "Сетка"],
+			["hardDrive", "Диск"],
+			["hash", "Решётка"],
+			["headphones", "Наушники"],
+			["heart", "Сердце"],
+			["heart2", "heart2"],
+			["help", "Помощь"],
+			["hexagon", "Шестиугольник"],
+			["home", "Дом"],
+			["image", "Картинка"],
+			["inbox", "Входящие"],
+			["infinity", "Бесконечность"],
+			["info", "Инфо"],
+			["instagram", "Instagram"],
+			["italic", "Курсив"],
+			["key", "Ключ"],
+			["layers", "Слои"],
+			["layout", "Макет"],
+			["lifeBuoy", "Спасение"],
+			["link", "Ссылка"],
+			["link2", "Ссылка 2"],
+			["linkedin", "LinkedIn"],
+			["list", "Список"],
+			["loading", "Загрузка"],
+			["loading2", "Загрузка 2"],
+			["loading3", "Загрузка 3"],
+			["loading4", "Загрузка 4"],
+			["lock", "Замок"],
+			["logIn", "Вход"],
+			["logOut", "Выход"],
+			["mail", "Почта"],
+			["map", "Карта"],
+			["mapPin", "Метка"],
+			["maximize2", "Развернуть"],
+			["maximizeMinimize", "maximizeMinimize"],
+			["maximizeMinimize2", "Размер"],
+			["meh", "Нейтрально"],
+			["menu", "Меню"],
+			["menu2", "menu2"],
+			["menu3", "menu3"],
+			["menu4", "menu4"],
+			["messageCircle", "Сообщение"],
+			["messageSquare", "Сообщение"],
+			["micOff", "Микрофон выкл"],
+			["microphone", "Микрофон"],
+			["microphone2", "Микрофон 2"],
+			["minimize2", "Свернуть"],
+			["minus", "Минус"],
+			["minusCircle", "Минус"],
+			["minusSquare", "minusSquare"],
+			["monitor", "Монитор"],
+			["moon", "Луна"],
+			["moreHorizontal", "Ещё"],
+			["moreVertical", "Ещё"],
+			["mousePointer", "Курсор"],
+			["move", "Переместить"],
+			["music", "Музыка"],
+			["navigation", "Навигация"],
+			["navigation2", "Навигация 2"],
+			["notification", "Уведомление"],
+			["notification2", "notification2"],
+			["notification3", "notification3"],
+			["notification4", "notification4"],
+			["octagon", "octagon"],
+			["package", "Пакет"],
+			["paperclip", "Скрепка"],
+			["penTool", "Перо"],
+			["percent", "Процент"],
+			["phone", "Телефон"],
+			["phoneCall", "Звонок"],
+			["phoneForwarded", "phoneForwarded"],
+			["phoneIncoming", "phoneIncoming"],
+			["phoneMissed", "phoneMissed"],
+			["phoneOff", "Телефон выкл"],
+			["phoneOutgoing", "phoneOutgoing"],
+			["pieChart", "Диаграмма"],
+			["playPause", "Пауза"],
+			["playPauseCircle", "Пауза"],
+			["plusCircle", "Плюс"],
+			["plusSquare", "plusSquare"],
+			["plusToX", "plusToX"],
+			["pocket", "pocket"],
+			["power", "Питание"],
+			["printer", "Принтер"],
+			["radio", "Радио"],
+			["radioButton", "radioButton"],
+			["refresh", "Обновление"],
+			["refresh2", "Обновление 2"],
+			["refreshCcw", "Обновление 3"],
+			["repeat", "Повтор"],
+			["rewind", "Назад"],
+			["rotateCcw", "rotateCcw"],
+			["rotateCw", "rotateCw"],
+			["rss", "RSS"],
+			["save", "Сохранить"],
+			["scissors", "Ножницы"],
+			["scrollDown", "scrollDown"],
+			["searchToX", "Поиск"],
+			["send", "Отправить"],
+			["server", "Сервер"],
+			["settings", "Настройки"],
+			["settings2", "Настройки 2"],
+			["share", "Поделиться"],
+			["shield", "Щит"],
+			["shieldOff", "Щит выкл"],
+			["shoppingBag", "Сумка"],
+			["shoppingCart", "Корзина"],
+			["shuffle", "Перемешать"],
+			["sidebar", "Панель"],
+			["skipBack", "Предыдущий"],
+			["skipForward", "Следующий"],
+			["slack", "Slack"],
+			["slash", "slash"],
+			["smartphone", "Смартфон"],
+			["smile", "Улыбка"],
+			["speaker", "Динамик"],
+			["square", "Квадрат"],
+			["star", "Звезда"],
+			["stopCircle", "Стоп"],
+			["sun", "Солнце"],
+			["sunrise", "Рассвет"],
+			["sunset", "Закат"],
+			["table", "Таблица"],
+			["tablet", "Планшет"],
+			["tag", "Метка"],
+			["target", "Цель"],
+			["telegram", "Telegram"],
+			["terminal", "Терминал"],
+			["thermometer", "Термометр"],
+			["thumbsDown", "Дизлайк"],
+			["thumbUp", "Лайк"],
+			["toggle", "Переключатель"],
+			["tool", "Инструмент"],
+			["trash", "Корзина"],
+			["trash2", "Корзина 2"],
+			["trello", "Trello"],
+			["trendingDown", "Падение"],
+			["trendingUp", "Рост"],
+			["triangle", "Треугольник"],
+			["truck", "truck"],
+			["tv", "ТВ"],
+			["twitch", "Twitch"],
+			["twitter", "Twitter"],
+			["twitterX", "X"],
+			["type", "Текст"],
+			["umbrella", "Зонт"],
+			["underline", "Подчёркнутый"],
+			["upload", "Загрузить"],
+			["uploadCloud", "Загрузить в облако"],
+			["user", "Пользователь"],
+			["userCheck", "Проверен"],
+			["userMinus", "Убрать"],
+			["userPlus", "Добавить"],
+			["users", "Пользователи"],
+			["userX", "Удалить"],
+			["video", "Видео"],
+			["video2", "video2"],
+			["videoOff", "Видео выкл"],
+			["visibility", "Показать"],
+			["visibility2", "Показать 2"],
+			["visibility3", "Показать 3"],
+			["voicemail", "Голосовая почта"],
+			["volume", "Звук"],
+			["watch", "Часы"],
+			["wifi", "Wi-Fi"],
+			["wifiOff", "Wi-Fi выкл"],
+			["wind", "wind"],
+			["xOctagon", "Закрыть"],
+			["xSquare", "Закрыть"],
+			["youtube", "YouTube"],
+			["youtube2", "youtube2"],
+			["zap", "Молния"],
+			["zapOff", "Молния выкл"],
+			["zoomIn", "Увеличить"],
+			["zoomOut", "Уменьшить"],
+		];
+		// <<< generated: catalogs
+
+		// ldrs registers every loader under `l-` + the kebab-cased element name,
+		// which is exactly the id used for the files in assets/vendor/ldrs.
+		function ringTag(id) {
+			return "l-" + id;
+		}
+
+		var DEFAULT_EFFECTS = {
+			idle: { ring: "none", badge: "none", icon: "none" },
+			thinking: { ring: "dot-pulse", badge: "none", icon: "none" },
+			tool: { ring: "grid", badge: "none", icon: "none" },
+			speaking: { ring: "none", badge: "pulse", icon: "none" },
+			wait: { ring: "dot-wave", badge: "none", icon: "none" },
+			done: { ring: "none", badge: "none", icon: "none" },
+			error: { ring: "none", badge: "none", icon: "none" },
+			sleepy: { ring: "none", badge: "none", icon: "none" },
+		};
+
+		// Curated look presets. Letters say what the combination is for, so the
+		// picker is usable without reading every state: the shape, the eight
+		// expression pairs and the effects land together, and any manual tweak
+		// afterwards flips the config to "custom".
+		//
+		// Effects are written as partials: missing slots mean "none", which keeps
+		// the presets independent of DEFAULT_EFFECTS.
+		var PRESETS = [
+			{
+				id: "auto",
+				label: "Авто",
+				hint: "Базовые пары движка bloub",
+				shape: "cercle",
+				map: DEFAULT_MAP,
+				effects: DEFAULT_EFFECTS,
+			},
+			{
+				id: "sense",
+				label: "Смысл",
+				hint: "Иконки объясняют состояние",
+				shape: "capsule",
+				map: {
+					idle: "neutre", thinking: "attentif", tool: "excite", speaking: "heureux",
+					wait: "curieux", done: "fier", error: "effraye", sleepy: "somnolent",
+				},
+				effects: {
+					thinking: { icon: "loading" },
+					tool: { icon: "settings" },
+					speaking: { badge: "pulse", icon: "volume" },
+					wait: { icon: "microphone" },
+					done: { icon: "checkCircle" },
+					error: { icon: "alertTriangle" },
+				},
+			},
+			{
+				id: "neon",
+				label: "Неон",
+				hint: "Кольцо на каждое состояние",
+				shape: "cercle",
+				map: {
+					idle: "neutre", thinking: "attentif", tool: "excite", speaking: "hilare",
+					wait: "curieux", done: "fier", error: "colere", sleepy: "somnolent",
+				},
+				effects: {
+					idle: { ring: "pulsar" },
+					thinking: { ring: "dot-pulse" },
+					tool: { ring: "grid" },
+					speaking: { ring: "dot-wave" },
+					wait: { ring: "trio" },
+					done: { ring: "ring" },
+					error: { ring: "line-spinner" },
+					sleepy: { ring: "dot-stream" },
+				},
+			},
+			{
+				id: "robot",
+				label: "Робот",
+				hint: "Гексагон, реакция инструментом",
+				shape: "hexagone",
+				map: {
+					idle: "blase", thinking: "attentif", tool: "excite", speaking: "neutre",
+					wait: "curieux", done: "fier", error: "effraye", sleepy: "somnolent",
+				},
+				effects: {
+					thinking: { icon: "loading" },
+					tool: { ring: "grid", icon: "settings" },
+					speaking: { icon: "volume" },
+					wait: { icon: "refresh" },
+					done: { icon: "checkCircle" },
+					error: { icon: "alertTriangle" },
+				},
+			},
+			{
+				id: "quiet",
+				label: "Тихий",
+				hint: "Только бейджи, без колец и Lottie",
+				shape: "squircle",
+				map: {
+					idle: "neutre", thinking: "attentif", tool: "curieux", speaking: "heureux",
+					wait: "mefiant", done: "fier", error: "triste", sleepy: "somnolent",
+				},
+				effects: {
+					thinking: { badge: "pulse" },
+					tool: { badge: "dot" },
+				},
+			},
+		];
+
+		function presetById(id) {
+			for (var i = 0; i < PRESETS.length; i++) if (PRESETS[i].id === id) return PRESETS[i];
+			return null;
+		}
+
+		function isPresetId(id) {
+			return id === "custom" || !!presetById(id);
+		}
+
+		function allNoneEffects() {
+			var out = {};
+			for (var i = 0; i < MOODS.length; i++) out[MOODS[i][0]] = { ring: "none", badge: "none", icon: "none" };
+			return out;
+		}
+
+		function presetEffects(partial) {
+			var out = allNoneEffects();
+			var source = partial || {};
+			for (var key in source) {
+				if (!source.hasOwnProperty(key) || !out[key]) continue;
+				out[key] = {
+					ring: source[key].ring || "none",
+					badge: source[key].badge || "none",
+					icon: source[key].icon || "none",
+				};
+			}
+			return out;
+		}
+
+		// ---------------------------------------------------------------------
+		// Config
+		// ---------------------------------------------------------------------
+
+		function findId(list, id, fallback) {
+			for (var i = 0; i < list.length; i++) if (list[i][0] === id) return id;
+			return fallback;
+		}
+
+		function clamp(value, min, max, fallback) {
+			var n = Number(value);
+			if (!isFinite(n)) return fallback;
+			return Math.min(max, Math.max(min, Math.round(n)));
+		}
+
+		function normalizeEffects(raw) {
+			var source = raw && typeof raw === "object" ? raw : {};
+			var out = {};
+			for (var i = 0; i < MOODS.length; i++) {
+				var key = MOODS[i][0];
+				var item = source[key] && typeof source[key] === "object" ? source[key] : {};
+				var fallback = DEFAULT_EFFECTS[key] || { ring: "none", badge: "none", icon: "none" };
+				var icon = String(item.icon || "");
+				out[key] = {
+					ring: findId(RINGS, item.ring, fallback.ring),
+					badge: findId(BADGES, item.badge, fallback.badge),
+					icon: findId(ICONS, icon, fallback.icon),
+				};
+			}
+			return out;
+		}
+
+		function clampUnit(value) {
+			var n = Number(value);
+			if (!isFinite(n)) return 0;
+			return Math.max(-OFFSET_LIMIT, Math.min(OFFSET_LIMIT, Math.round(n * 1000) / 1000));
+		}
+
+		function normalizeOffsets(raw) {
+			var source = raw && typeof raw === "object" ? raw : {};
+			var out = {};
+			for (var i = 0; i < OFFSET_SLOTS.length; i++) {
+				var slot = OFFSET_SLOTS[i];
+				var item = source[slot] && typeof source[slot] === "object" ? source[slot] : {};
+				out[slot] = { x: clampUnit(item.x), y: clampUnit(item.y) };
+			}
+			return out;
+		}
+
+		// Per-layer style is global, not per state: the same colour and opacity
+		// follow a ring/badge/icon wherever it is used. An empty colour inherits
+		// the mascot ink, opacity multiplies the whole layer.
+		function fxHex(value) {
+			return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : "";
+		}
+
+		function clampOpacity(value) {
+			var n = Number(value);
+			if (!isFinite(n)) return 1;
+			return Math.max(0, Math.min(1, Math.round(n * 100) / 100));
+		}
+
+		// Layer size is a multiplier of the built-in size for that slot: 1 keeps
+		// the previous look, 0.4..2.2 lets a ring, badge or icon grow independently.
+		function clampScale(value) {
+			var n = Number(value);
+			if (!isFinite(n) || n <= 0) return 1;
+			return Math.max(0.4, Math.min(2.2, Math.round(n * 100) / 100));
+		}
+
+		function normalizeFx(raw) {
+			var source = raw && typeof raw === "object" ? raw : {};
+			var out = {};
+			for (var i = 0; i < FX_SLOTS.length; i++) {
+				var slot = FX_SLOTS[i].id;
+				var item = source[slot] && typeof source[slot] === "object" ? source[slot] : {};
+				out[slot] = {
+					color: fxHex(item.color),
+					opacity: item.opacity == null ? 1 : clampOpacity(item.opacity),
+					size: item.size == null ? 1 : clampScale(item.size),
+				};
+			}
+			return out;
+		}
+
+		function normalize(raw) {
+			var source = raw && typeof raw === "object" ? raw : {};
+			var map = {};
+			for (var i = 0; i < MOODS.length; i++) {
+				var key = MOODS[i][0];
+				map[key] = findId(EXPRESSIONS, (source.map || {})[key], DEFAULT_MAP[key]);
+			}
+			var color = typeof source.color === "string" && /^#[0-9a-f]{6}$/i.test(source.color) ? source.color : "";
+			// A config saved before presets existed has a map but no preset: it was
+			// customised by hand, so it must not claim to be one of the presets.
+			var preset = isPresetId(source.preset) ? source.preset : (source.map || source.effects ? "custom" : "auto");
+			return {
+				mode: source.mode === "mascot" ? "mascot" : DEFAULTS.mode,
+				shape: findId(SHAPES, source.shape, DEFAULTS.shape),
+				color: color,
+				size: clamp(source.size, 48, 132, DEFAULTS.size),
+				preset: preset,
+				map: map,
+				effects: normalizeEffects(source.effects),
+				offsets: normalizeOffsets(source.offsets),
+				fx: normalizeFx(source.fx),
+			};
+		}
+
+		function loadConfig() {
+			try {
+				var raw = window.localStorage.getItem(STORE_KEY);
+				if (raw) return normalize(JSON.parse(raw));
+			} catch (error) { /* a broken store must not break the UI */ }
+			return normalize({});
+		}
+
+		function persist(next) {
+			try { window.localStorage.setItem(STORE_KEY, JSON.stringify(next)); } catch (error) {}
+		}
+
+		var config = loadConfig();
+		var listeners = [];
+
+		function subscribe(listener) {
+			listeners.push(listener);
+			return function () {
+				listeners = listeners.filter(function (item) { return item !== listener; });
+			};
+		}
+
+		function update(patch) {
+			var next = normalize(Object.assign({}, config, patch || {}));
+			if (patch && patch.map) next.map = Object.assign({}, config.map, patch.map);
+			// One state's effect is patched without touching the other states.
+			if (patch && patch.effect && patch.effect.mood) {
+				var merged = normalizeEffects(config.effects);
+				merged[patch.effect.mood] = Object.assign({}, merged[patch.effect.mood], patch.effect.patch || {});
+				next.effects = normalizeEffects(merged);
+			}
+			// Dragging a layer in the preview patches only that slot; "all" resets.
+			if (patch && patch.offset && patch.offset.slot) {
+				var offsets = normalizeOffsets(config.offsets);
+				if (patch.offset.slot === "all") {
+					offsets = normalizeOffsets(DEFAULT_OFFSETS);
+				} else if (offsets[patch.offset.slot]) {
+					offsets[patch.offset.slot] = { x: clampUnit(patch.offset.x), y: clampUnit(patch.offset.y) };
+				}
+				next.offsets = offsets;
+			}
+			// Layer style is patched one slot at a time ("all" resets every slot).
+			if (patch && patch.fx && patch.fx.slot) {
+				var fx = normalizeFx(config.fx);
+				if (patch.fx.slot === "all") {
+					fx = normalizeFx(DEFAULT_FX);
+				} else if (fx[patch.fx.slot]) {
+					fx[patch.fx.slot] = {
+						color: patch.fx.color === undefined ? fx[patch.fx.slot].color : fxHex(patch.fx.color),
+						opacity: patch.fx.opacity === undefined ? fx[patch.fx.slot].opacity : clampOpacity(patch.fx.opacity),
+						size: patch.fx.size === undefined ? fx[patch.fx.slot].size : clampScale(patch.fx.size),
+					};
+				}
+				next.fx = fx;
+			}
+			// Anything that a preset owns (shape, expressions, effects) turns the
+			// selection into "Своё", unless the caller is applying a preset itself.
+			if (patch && !patch.preset && (patch.shape || patch.map || patch.effect)) next.preset = "custom";
+			config = next;
+			persist(next);
+			listeners.forEach(function (listener) { try { listener(next); } catch (error) {} });
+			render();
+			return next;
+		}
+
+		// Presets are applied as one update so the header re-renders once: shape,
+		// the eight expression pairs and every effect slot together.
+		function applyPreset(id) {
+			var preset = presetById(id);
+			if (!preset) return null;
+			return update({
+				preset: preset.id,
+				shape: preset.shape,
+				map: Object.assign({}, preset.map),
+				effects: presetEffects(preset.effects),
+			});
+		}
+
+		// ---------------------------------------------------------------------
+		// Assets: fetch once per shape+expression, recolour, cache the data URL
+		// ---------------------------------------------------------------------
+
+		var svgCache = {};
+		var urlCache = {};
+
+		function loadSvg(shape, expression) {
+			var key = shape + "|" + expression;
+			if (!svgCache[key]) {
+				svgCache[key] = window.fetch(ROUTE_BASE + shape + "/" + expression + ".svg", { credentials: "same-origin" })
+					.then(function (response) {
+						if (!response.ok) throw new Error("HTTP " + response.status);
+						return response.text();
+					})
+					.then(normalizeSvg)
+					.catch(function (error) {
+						delete svgCache[key];
+						throw error;
+					});
+			}
+			return svgCache[key];
+		}
+
+		function toHex(value) {
+			var text = String(value || "").trim();
+			if (/^#[0-9a-f]{3}$/i.test(text)) {
+				return "#" + text.slice(1).split("").map(function (c) { return c + c; }).join("");
+			}
+			if (/^#[0-9a-f]{6}$/i.test(text)) return text;
+			var match = text.match(/rgba?\(([^)]+)\)/i);
+			if (match) {
+				var parts = match[1].split(",").map(parseFloat);
+				if (parts.length >= 3) {
+					return "#" + parts.slice(0, 3).map(function (n) {
+						return Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+					}).join("");
+				}
+			}
+			return "#ededf0";
+		}
+
+		function resolveColor() {
+			if (config.color) return config.color;
+			try {
+				var root = getComputedStyle(document.documentElement);
+				var token = root.getPropertyValue("--dsw-alias-label-primary");
+				if (token && token.trim()) return toHex(token);
+			} catch (error) {}
+			return toHex(getComputedStyle(document.body).color);
+		}
+
+		// The bloub dump ships the root <svg> with `xmlns` twice. An <img> data
+		// URL is parsed as strict XML, where a repeated attribute is fatal and
+		// the image silently fails to decode, so collapse it before caching.
+		function normalizeSvg(svg) {
+			return svg.replace(/<svg\b((?:[^>"']|"[^"]*"|'[^']*')*)>/, function (tag, attrs) {
+				var kept = false;
+				var next = attrs.replace(/(\s+xmlns\s*=\s*("[^"]*"|'[^']*'))/g, function (attr) {
+					if (kept) return "";
+					kept = true;
+					return attr;
+				});
+				return "<svg" + next + ">";
+			});
+		}
+
+		function colorize(svg, hex) {
+			if (!hex) return svg;
+			return svg.split(SOURCE_BODY).join(hex).split(SOURCE_BODY.toUpperCase()).join(hex);
+		}
+
+		function expressionFor(mood) {
+			return config.map[mood] || DEFAULT_MAP[mood] || "neutre";
+		}
+
+		function expressionUrl(shape, expression, hex) {
+			var key = shape + "|" + expression + "|" + hex;
+			if (urlCache[key]) return Promise.resolve(urlCache[key]);
+			return loadSvg(shape, expression).then(function (svg) {
+				var url = "data:image/svg+xml," + encodeURIComponent(colorize(svg, hex));
+				urlCache[key] = url;
+				return url;
+			});
+		}
+
+		// ---------------------------------------------------------------------
+		// Effects: ldrs rings (custom elements) + corner spinners
+		// ---------------------------------------------------------------------
+
+		var ldrsRequested = {};
+
+		// One classic script per ring, served from assets/vendor/ldrs. Elements can
+		// be created before the definition arrives: custom elements upgrade in
+		// place, so the ring appears as soon as the script lands.
+		function ensureLdrs(kind) {
+			if (!kind || kind === "none" || ldrsRequested[kind]) return;
+			ldrsRequested[kind] = true;
+			var script = document.createElement("script");
+			script.src = VENDOR_BASE + "ldrs/" + kind + ".js";
+			script.async = true;
+			if (document.head) document.head.appendChild(script);
+		}
+
+		function clearNode(node) {
+			while (node && node.firstChild) node.removeChild(node.firstChild);
+		}
+
+		function effectsFor(name) {
+			return (config.effects && config.effects[name]) || DEFAULT_EFFECTS[name] || { ring: "none", badge: "none", icon: "none" };
+		}
+
+		// Offsets are stored as fractions of the mascot size so dragging in the
+		// 132px preview matches the header at any size from 48 to 132.
+		function offsetPx(slot) {
+			var item = (config.offsets && config.offsets[slot]) || { x: 0, y: 0 };
+			return { x: Math.round((item.x || 0) * config.size), y: Math.round((item.y || 0) * config.size) };
+		}
+
+		function fxFor(slot) {
+			var item = (config.fx && config.fx[slot]) || DEFAULT_FX[slot] || { color: "", opacity: 1, size: 1 };
+			return {
+				color: item.color || "",
+				opacity: item.opacity == null ? 1 : item.opacity,
+				size: item.size == null ? 1 : item.size,
+			};
+		}
+
+		function fxInk(slot, fallback) {
+			var style = fxFor(slot);
+			return { color: style.color || fallback, opacity: style.opacity, size: style.size };
+		}
+
+		function renderRing(effect, hex) {
+			if (!ringLayer) return;
+			var kind = effect.ring || "none";
+			var offset = offsetPx("ring");
+			var ink = fxInk("ring", hex);
+			var size = Math.max(16, Math.round(config.size * 1.2 * ink.size));
+			var key = kind + "|" + size + "|" + ink.color + "|" + offset.x + "," + offset.y + "|" + ink.opacity;
+			if (ringLayer.dataset.key === key) return;
+			ringLayer.dataset.key = key;
+			// The layer is centred by CSS; the drag offset is appended, not replacing.
+			ringLayer.style.transform = "translate(-50%,-50%) translate(" + offset.x + "px," + offset.y + "px)";
+			ringLayer.style.opacity = String(ink.opacity);
+			clearNode(ringLayer);
+			if (kind === "none") return;
+			var tag = ringTag(kind);
+			if (!tag) return;
+			ensureLdrs(kind);
+			var el = document.createElement(tag);
+			el.setAttribute("size", String(size));
+			el.setAttribute("stroke", String(Math.max(2, Math.round(size / 26))));
+			el.setAttribute("speed", "1.3");
+			el.setAttribute("color", ink.color);
+			ringLayer.appendChild(el);
+		}
+
+		// ---------------------------------------------------------------------
+		// Effects: corner badges (react-spinners bundle, vendored)
+		// ---------------------------------------------------------------------
+
+		var spinnerApi = null;
+		var spinnerLoading = false;
+		var spinnerWaiters = [];
+		var badgeRoot = null;
+
+		function ensureSpinners() {
+			if (spinnerApi || spinnerLoading) return;
+			spinnerLoading = true;
+			var script = document.createElement("script");
+			script.src = VENDOR_BASE + "spinners/bundle.js";
+			script.async = true;
+			script.onload = function () {
+				spinnerLoading = false;
+				try {
+					spinnerApi = window.__amadeusSpinners(react);
+				} catch (error) {
+					spinnerApi = null;
+				}
+				var waiters = spinnerWaiters;
+				spinnerWaiters = [];
+				waiters.forEach(function (listener) { try { listener(); } catch (error) {} });
+				if (badgeLayer) badgeLayer.dataset.key = "";
+				render();
+			};
+			script.onerror = function () { spinnerLoading = false; };
+			if (document.head) document.head.appendChild(script);
+		}
+
+		function subscribeSpinners(listener) {
+			if (spinnerApi) return function () {};
+			spinnerWaiters.push(listener);
+			return function () {
+				spinnerWaiters = spinnerWaiters.filter(function (item) { return item !== listener; });
+			};
+		}
+
+		function spinnerFor(kind) {
+			if (!spinnerApi || !kind || kind === "none") return null;
+			var name = BADGE_COMPONENTS[kind];
+			return name ? spinnerApi[name] || null : null;
+		}
+
+		// Every react-spinners loader takes a different size vocabulary: dots take
+		// `size`+`margin`, bars take `width`/`height`, Fade/Scale take `radius`.
+		// `px` is the inner size of the chip; multi-dot loaders divide it, single
+		// shapes take it whole, so all of them stay inside the same box.
+		var MULTI_DOT = { pulse: 1, beat: 1, dot: 1, grid: 1, sync: 1, rise: 1, rotate: 1, propagate: 1 };
+		var MARGIN_OK = { pulse: 1, beat: 1, dot: 1, grid: 1, sync: 1, rise: 1, rotate: 1, pacman: 1 };
+
+		function spinnerProps(kind, px, color) {
+			var props = { color: color, loading: true };
+			if (MULTI_DOT[kind]) {
+				props.size = Math.max(2, Math.round(px / 5));
+			} else if (kind === "bar") {
+				props.width = px;
+				props.height = Math.max(2, Math.round(px / 6));
+			} else if (kind === "fade") {
+				props.width = Math.max(1, Math.round(px / 6));
+				props.height = Math.max(2, Math.round(px / 4));
+				props.radius = 1;
+			} else if (kind === "scale") {
+				props.width = Math.max(1, Math.round(px / 8));
+				props.height = Math.max(2, Math.round(px / 3));
+				props.radius = 1;
+			} else {
+				props.size = px;
+			}
+			// Only the loaders that destructure `margin` get it: the others spread
+			// unknown props onto the DOM wrapper, which React reports.
+			if (MARGIN_OK[kind]) props.margin = 1;
+			return props;
+		}
+
+		function renderBadge(effect, hex) {
+			if (!badgeLayer) return;
+			var kind = effect.badge || "none";
+			var offset = offsetPx("badge");
+			var ink = fxInk("badge", hex);
+			var key = kind + "|" + ink.color + "|" + offset.x + "," + offset.y + "|" + ink.opacity + "|" + ink.size;
+			if (badgeLayer.dataset.key === key) return;
+			badgeLayer.dataset.key = key;
+			badgeLayer.style.display = kind === "none" ? "none" : "flex";
+			badgeLayer.style.color = ink.color;
+			badgeLayer.style.opacity = String(ink.opacity);
+			badgeLayer.style.transform = "translate(" + offset.x + "px," + offset.y + "px) scale(" + ink.size + ")";
+			if (kind === "none") {
+				if (badgeRoot) badgeRoot.render(null);
+				return;
+			}
+			var Component = spinnerFor(kind);
+			if (Component) {
+				if (!badgeRoot && reactDom && reactDom.createRoot) {
+					clearNode(badgeLayer);
+					badgeRoot = reactDom.createRoot(badgeLayer);
+				}
+				if (badgeRoot) {
+					badgeRoot.render(jsx(Component, spinnerProps(kind, 16, ink.color)));
+					return;
+				}
+			}
+			// The bundle is still in flight (or react-dom is missing): keep the
+			// three hand-written CSS badges so the corner is never empty.
+			if (badgeRoot) badgeRoot.render(null);
+			clearNode(badgeLayer);
+			if (kind === "clip") {
+				var clip = document.createElement("span");
+				clip.className = "ams-clip";
+				badgeLayer.appendChild(clip);
+				return;
+			}
+			if (kind !== "pulse" && kind !== "dot") {
+				ensureSpinners();
+				return;
+			}
+			var wrap = document.createElement("span");
+			wrap.className = kind === "dot" ? "ams-dots" : "ams-pulse";
+			var count = kind === "dot" ? 2 : 3;
+			for (var i = 0; i < count; i++) wrap.appendChild(document.createElement("i"));
+			badgeLayer.appendChild(wrap);
+		}
+
+		// ---------------------------------------------------------------------
+		// Effects: Lottie icons (react-useanimations player, vendored)
+		// ---------------------------------------------------------------------
+
+		var uaPlayer = null;
+		var uaLoading = false;
+		var iconCache = {};
+		var iconPlayer = null;
+
+		// The player script hands React in at runtime; until it lands the icon
+		// slot stays empty and render() runs again on load.
+		function ensurePlayer() {
+			if (uaPlayer || uaLoading) return;
+			uaLoading = true;
+			var script = document.createElement("script");
+			script.src = VENDOR_BASE + "useanimations/player.js";
+			script.async = true;
+			script.onload = function () {
+				uaLoading = false;
+				try {
+					uaPlayer = window.__amadeusUseAnimations(react);
+				} catch (error) {
+					uaPlayer = null;
+				}
+				if (!uaPlayer) return;
+				if (iconLayer) iconLayer.dataset.key = "";
+				render();
+			};
+			script.onerror = function () { uaLoading = false; };
+			if (document.head) document.head.appendChild(script);
+		}
+
+		function loadIconData(kind) {
+			if (!iconCache[kind]) {
+				iconCache[kind] = window.fetch(VENDOR_BASE + "useanimations/animations/" + kind + ".json", { credentials: "same-origin" })
+					.then(function (response) { return response.json(); })
+					.then(function (json) { return json && json.animationData ? json.animationData : json; });
+			}
+			return iconCache[kind];
+		}
+
+		function destroyIcon() {
+			if (!iconPlayer) return;
+			try { iconPlayer.destroy(); } catch (error) {}
+			iconPlayer = null;
+		}
+
+		function renderIcon(effect, hex) {
+			if (!iconLayer) return;
+			var kind = effect.icon || "none";
+			var offset = offsetPx("icon");
+			var ink = fxInk("icon", hex);
+			var px = Math.max(10, Math.round(20 * ink.size));
+			var key = kind + "|" + ink.color + "|" + offset.x + "," + offset.y + "|" + ink.opacity + "|" + px;
+			if (iconLayer.dataset.key === key) return;
+			iconLayer.dataset.key = key;
+			destroyIcon();
+			clearNode(iconLayer);
+			iconLayer.style.display = kind === "none" ? "none" : "block";
+			iconLayer.style.color = ink.color;
+			iconLayer.style.opacity = String(ink.opacity);
+			iconLayer.style.width = px + "px";
+			iconLayer.style.height = px + "px";
+			iconLayer.style.transform = "translate(" + offset.x + "px," + offset.y + "px)";
+			if (kind === "none") return;
+			ensurePlayer();
+			if (!uaPlayer) return;
+			// The player's stylesheet only themes paths inside [data-useanimations].
+			iconLayer.setAttribute("data-useanimations", "");
+			uaPlayer.injectStyles(iconLayer);
+			loadIconData(kind).then(function (data) {
+				if (iconLayer.dataset.key !== key) return;
+				clearNode(iconLayer);
+				try {
+					iconPlayer = uaPlayer.loadAnimation({
+						container: iconLayer,
+						animationData: data,
+						loop: true,
+						autoplay: true,
+					});
+				} catch (error) {}
+			}).catch(function () {});
+		}
+
+		// ---------------------------------------------------------------------
+		// Header host
+		// ---------------------------------------------------------------------
+
+		var host = null;
+		var image = null;
+		var ringLayer = null;
+		var badgeLayer = null;
+		var iconLayer = null;
+		var shownKey = "";
+		var mood = "idle";
+		var lastActiveAt = Date.now();
+
+		var CSS = [
+			// Positioned by reposition(): the mascot takes over the header strip that
+			// the orb reserves on the left, so left/top are always set inline.
+			"#amadeus-mascot-host{position:fixed;top:8px;left:8px;z-index:1;pointer-events:none;display:none;align-items:center;justify-content:center}",
+			"#amadeus-mascot-host img{display:block;width:100%;height:100%}",
+			".ams-ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;pointer-events:none}",
+			".ams-badge{position:absolute;right:-3px;bottom:-3px;display:none;align-items:center;justify-content:center;min-width:22px;min-height:22px;padding:3px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-base,#16151b);pointer-events:none;overflow:hidden}",
+			".ams-badge-inline{position:static;display:inline-flex;border:none;background:transparent;padding:0}",
+			".ams-icon{position:absolute;right:-4px;top:-4px;display:none;width:20px;height:20px;pointer-events:none;z-index:3}",
+			".ams-pulse{display:inline-flex;align-items:center;gap:2px}",
+			".ams-pulse i{width:4px;height:4px;border-radius:50%;background:currentColor;animation:ams-pulse 1.1s ease-in-out infinite}",
+			".ams-pulse i:nth-child(2){animation-delay:.15s}",
+			".ams-pulse i:nth-child(3){animation-delay:.3s}",
+			"@keyframes ams-pulse{0%,75%,100%{opacity:.25;transform:scale(.6)}35%{opacity:1;transform:scale(1)}}",
+			".ams-dots{position:relative;display:inline-block;width:14px;height:14px;animation:ams-spin 1.1s linear infinite}",
+			".ams-dots i{position:absolute;top:0;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:currentColor}",
+			".ams-dots i:nth-child(2){top:auto;bottom:0}",
+			"@keyframes ams-spin{to{transform:rotate(360deg)}}",
+			".ams-clip{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:ams-spin .8s linear infinite}",
+			"@media (prefers-reduced-motion:reduce){.ams-pulse i,.ams-dots,.ams-clip{animation-duration:3s}}",
+			// The orb keeps its own host and re-shows it on every header mutation,
+			// so the mascot mode hides it through an !important rule instead of
+			// touching another plugin's inline styles.
+			"html.amadeus-mascot-on #amadeus-web-orb{display:none!important}",
+			".ams-page{display:flex;flex-direction:column;gap:14px;width:100%;max-width:880px;padding:4px 0 24px;color:var(--dsw-alias-label-primary,#ededf0);font-size:14px}",
+			".ams-card{display:flex;flex-direction:column;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:14px;overflow:hidden}",
+			".ams-card-head{padding:16px 18px 10px}",
+			".ams-card-head h3{margin:0;font-size:15px;font-weight:600;line-height:22px}",
+			".ams-card-head p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-body{display:flex;flex-direction:column;padding:0 18px 8px}",
+			".ams-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 0;border-top:1px solid var(--dsw-alias-border-l3,#ffffff1f)}",
+			".ams-body>.ams-row:first-child{border-top:none}",
+			".ams-top>div>.ams-row:first-child{border-top:none}",
+			".ams-text{display:flex;flex-direction:column;gap:2px;min-width:0}",
+			".ams-label{font-size:14px;line-height:20px}",
+			".ams-hint{font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-control{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;max-width:60%}",
+			".ams-seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:10px}",
+			".ams-seg button{height:28px;padding:0 14px;border:none;border-radius:7px;background:transparent;color:var(--dsw-alias-label-caption,#9a98a3);font:inherit;font-size:13px;cursor:pointer}",
+			".ams-seg button:hover{color:var(--dsw-alias-label-primary,#ededf0);background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+			".ams-seg button[data-active]{background:var(--dsw-alias-state-business-primary,#8b7cf6);color:#fff}",
+			".ams-btn{height:30px;padding:0 12px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;cursor:pointer}",
+			".ams-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+			".ams-select{min-width:190px;max-width:100%;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;cursor:pointer}",
+			".ams-select:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,#8b7cf6)}",
+			".ams-color{width:40px;height:30px;padding:2px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:8px;background:transparent;cursor:pointer}",
+			".ams-range{display:flex;align-items:center;gap:10px}",
+			".ams-range input{width:150px;accent-color:var(--dsw-alias-state-business-primary,#8b7cf6)}",
+			".ams-range span{min-width:46px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-check{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--dsw-alias-label-caption,#9a98a3);cursor:pointer}",
+			".ams-top{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}",
+			".ams-stage{position:relative;display:flex;align-items:center;justify-content:center;width:180px;height:180px;margin-left:auto;border-radius:14px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--dsw-alias-label-primary,#fff) 7%,transparent),transparent 70%),var(--dsw-alias-bg-layer-1,#16151b)}",
+			// The inner box keeps badge/icon anchors next to the 180px mascot while
+			// the outer wide stage gives the layers room to be dragged around.
+			".ams-stage-inner{position:relative;display:flex;align-items:center;justify-content:center;width:180px;height:180px;flex:none}",
+			".ams-stage-wide{width:100%;height:320px;margin:2px 0 10px}",
+			".ams-stage img{width:132px;height:132px;display:block}",
+			".ams-stage-empty{font-size:13px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-row-wide{flex-direction:column;align-items:stretch;gap:8px}",
+			".ams-row-wide>.ams-control{max-width:none;width:100%;flex-direction:column;align-items:stretch;justify-content:flex-start}",
+			".ams-picker{display:flex;flex-direction:column;gap:8px;width:100%}",
+			".ams-pick{display:inline-flex;align-items:center;gap:8px;width:100%;max-width:230px;height:34px;padding:0 10px 0 6px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:9px;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;cursor:pointer;text-align:left}",
+			".ams-pick:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+			".ams-pick img{width:22px;height:22px;flex:none}",
+			".ams-pick-caret{margin-left:auto;font-size:10px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;width:100%;padding:8px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:12px;background:var(--dsw-alias-bg-layer-1,#16151b)}",
+			".ams-cell{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border:none;border-radius:9px;background:transparent;color:var(--dsw-alias-label-caption,#9a98a3);font:inherit;font-size:10px;line-height:12px;cursor:pointer;white-space:nowrap}",
+			".ams-cell>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis}",
+			".ams-cell:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-primary,#ededf0)}",
+			".ams-cell[data-active]{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 16%,transparent);color:var(--dsw-alias-label-primary,#ededf0);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 55%,transparent)}",
+			".ams-cell img{width:38px;height:38px}",
+			".ams-stage-fx{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;pointer-events:none;z-index:0}",
+			".ams-stage-fx.ams-drag{z-index:2}",
+			".ams-stage-tag{position:absolute;left:10px;top:8px;z-index:3;font-size:11px;line-height:14px;color:var(--dsw-alias-label-caption,#9a98a3);pointer-events:none}",
+			".ams-drag{pointer-events:auto;cursor:move;touch-action:none}",
+			".ams-stage-icon{position:absolute;right:-4px;top:-4px;display:flex;z-index:2;width:26px;height:26px}",
+			".ams-stage-icon .ams-icon{position:static;right:auto;top:auto;width:26px;height:26px}",
+			".ams-stage-inner>img{position:relative;z-index:1}",
+			".ams-stage-badge{position:absolute;right:10px;bottom:10px;display:flex;z-index:2;padding:3px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#16151b)}",
+			".ams-cell-art{position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;flex:none}",
+			".ams-cell-ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;pointer-events:none}",
+			".ams-pick .ams-cell-art{width:22px;height:22px}",
+			".ams-fx-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}",
+			".ams-fx{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-fx-picker{flex:1 1 170px;min-width:150px;max-width:230px;width:auto}",
+			".ams-fx-caption{font-size:11px;line-height:14px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			".ams-fx-picker>.ams-pick{margin-top:-4px}",
+			".ams-fx-picker[data-open]{flex-basis:100%;max-width:none;min-width:0}",
+			".ams-fx-style{display:grid;gap:4px;width:100%}",
+			".ams-fx-style-item{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 0;border-top:1px solid var(--dsw-alias-border-l3,#ffffff1f)}",
+			".ams-fx-style-item:first-child{border-top:none}",
+			".ams-fx-style-name{min-width:120px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-primary,#ededf0)}",
+			".ams-fx-style-color{display:flex;align-items:center;gap:8px;min-width:86px}",
+			".ams-fx-scale{display:flex;align-items:center;gap:8px;flex:1 1 190px;min-width:170px}",
+			".ams-fx-range{flex:1 1 80px;min-width:60px;accent-color:var(--dsw-alias-state-business-primary,#8b7cf6)}",
+			".ams-fx-mini{font-size:11px;line-height:14px;color:var(--dsw-alias-label-caption,#9a98a3);white-space:nowrap}",
+			".ams-fx-style-val{min-width:38px;text-align:right;font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption,#9a98a3);font-variant-numeric:tabular-nums}",
+			".ams-fx-style-actions{display:flex;justify-content:flex-end;padding-top:8px}",
+			".ams-pick-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+			".ams-pick[data-open]{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 55%,transparent)}",
+			".ams-pop{display:flex;flex-direction:column;gap:8px;width:100%;padding:8px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:12px;background:var(--dsw-alias-bg-layer-1,#16151b)}",
+			".ams-pop-search{height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px}",
+			".ams-pop-search:focus{outline:none;border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 60%,transparent)}",
+			".ams-pop-grid{display:grid;gap:3px;max-height:264px;overflow:auto;padding-right:2px}",
+			".ams-opt{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 2px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-caption,#9a98a3);font:inherit;font-size:10px;line-height:12px;cursor:pointer}",
+			".ams-opt:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-primary,#ededf0)}",
+			".ams-opt[data-active]{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 16%,transparent);color:var(--dsw-alias-label-primary,#ededf0);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 55%,transparent)}",
+			".ams-opt-art{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;flex:none}",
+			".ams-opt-art .ams-icon{right:0;top:0}",
+			".ams-pick .ams-cell-art .ams-icon{right:0;top:0}",
+			".ams-opt-label{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+			".ams-chips{display:flex;flex-wrap:wrap;gap:8px;width:100%}",
+			".ams-chip{display:flex;flex-direction:column;gap:2px;min-width:108px;padding:8px 12px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);border-radius:10px;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;line-height:16px;text-align:left;cursor:pointer}",
+			".ams-chip small{font-size:10px;line-height:13px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+			"button.ams-chip:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+			"div.ams-chip{cursor:default}",
+			".ams-chip[data-active]{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 60%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#8b7cf6) 14%,transparent)}",
+			".ams-select-sm{min-width:0;width:auto;height:30px;padding:0 8px;font-size:12px}",
+			".ams-cell-empty{width:38px;height:38px;border-radius:50%;background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+			".ams-pick .ams-cell-empty{width:22px;height:22px}",
+			"@media (max-width:760px){.ams-top{grid-template-columns:1fr}.ams-stage{margin:0 auto}.ams-row{flex-direction:column;align-items:stretch;gap:8px}.ams-control{max-width:none;justify-content:flex-start}.ams-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}",
+		].join("\n");
+
+		function injectCss() {
+			if (document.getElementById(CSS_ID)) return;
+			var style = document.createElement("style");
+			style.id = CSS_ID;
+			style.textContent = CSS;
+			document.head.appendChild(style);
+		}
+
+		// The orb owns the left strip of the chat header: it reserves 140px of
+		// header padding/minHeight and parks itself at header.left + 8. The
+		// mascot takes that same place, so the layout does not move when the two
+		// swap; the reservation is re-applied here because the orb half may be
+		// off while the mascot is on.
+		var anchorHeader = null;
+		var anchorLeft = -1;
+		var anchorTop = -1;
+
+		function resolveHeader() {
+			if (anchorHeader && anchorHeader.isConnected !== false) return anchorHeader;
+			var corner = document.querySelector("[data-conversation-header-corner]");
+			anchorHeader = corner && corner.closest ? corner.closest("header") : null;
+			return anchorHeader;
+		}
+
+		function reposition() {
+			if (!host || config.mode !== "mascot") return;
+			var header = resolveHeader();
+			if (!header) return;
+			if (header.style.minHeight !== "140px") header.style.minHeight = "140px";
+			if (header.style.paddingLeft !== "140px") header.style.paddingLeft = "140px";
+			var rect = header.getBoundingClientRect();
+			if (rect.width < 2) return;
+			var left = Math.round(rect.left + 8);
+			var size = config.size;
+			var top = Math.round(rect.top + rect.height / 2 - size / 2);
+			if (top < 0) top = 0;
+			// Writes only on change: the loop runs every frame while the sidebar
+			// slides, and a style write per frame would thrash the chat layout.
+			if (left !== anchorLeft) {
+				host.style.left = left + "px";
+				anchorLeft = left;
+			}
+			if (top !== anchorTop) {
+				host.style.top = top + "px";
+				anchorTop = top;
+			}
+		}
+
+		// The sidebar collapse/expand slides the header over ~200 ms, so a 400 ms
+		// timer visibly trails it. Follow the header every frame instead.
+		function startAnchor() {
+			if (typeof window.requestAnimationFrame === "function") {
+				var frame = 0;
+				var loop = function () {
+					frame = window.requestAnimationFrame(loop);
+					reposition();
+				};
+				frame = window.requestAnimationFrame(loop);
+				return function () { window.cancelAnimationFrame(frame); };
+			}
+			var timer = window.setInterval(reposition, 400);
+			return function () { window.clearInterval(timer); };
+		}
+
+		function render() {
+			if (!host) return;
+			var on = config.mode === "mascot";
+			document.documentElement.classList.toggle("amadeus-mascot-on", on);
+			host.style.width = config.size + "px";
+			host.style.height = config.size + "px";
+			host.style.display = on ? "flex" : "none";
+			if (!on) return;
+			reposition();
+			ensureLayers();
+			var hex = resolveColor();
+			var effect = effectsFor(mood);
+			renderRing(effect, hex);
+			renderBadge(effect, hex);
+			renderIcon(effect, hex);
+			var expression = expressionFor(mood);
+			var key = config.shape + "|" + expression + "|" + hex;
+			if (key === shownKey) return;
+			shownKey = key;
+			expressionUrl(config.shape, expression, hex).then(function (url) {
+				if (key !== shownKey || !image) return;
+				image.src = url;
+			}).catch(function () {
+				shownKey = "";
+			});
+		}
+
+		function ensureLayers() {
+			if (!host) return;
+			if (!ringLayer || ringLayer.parentNode !== host) {
+				ringLayer = document.createElement("div");
+				ringLayer.className = "ams-ring";
+				host.appendChild(ringLayer);
+			}
+			if (!badgeLayer || badgeLayer.parentNode !== host) {
+				badgeLayer = document.createElement("div");
+				badgeLayer.className = "ams-badge";
+				host.appendChild(badgeLayer);
+				badgeRoot = null;
+			}
+			if (!iconLayer || iconLayer.parentNode !== host) {
+				iconLayer = document.createElement("div");
+				iconLayer.className = "ams-icon";
+				host.appendChild(iconLayer);
+			}
+		}
+
+		function mount() {
+			var existing = document.getElementById(HOST_ID);
+			if (existing) {
+				host = existing;
+				image = existing.querySelector("img");
+				if (!image) {
+					image = document.createElement("img");
+					image.alt = "";
+					image.decoding = "async";
+					host.insertBefore(image, host.firstChild);
+				}
+				ensureLayers();
+				render();
+				return;
+			}
+			host = document.createElement("div");
+			host.id = HOST_ID;
+			image = document.createElement("img");
+			image.alt = "";
+			image.decoding = "async";
+			host.appendChild(image);
+			if (document.body) document.body.appendChild(host);
+			ensureLayers();
+			render();
+		}
+
+		function setMood(next) {
+			lastActiveAt = Date.now();
+			if (next === mood) return;
+			mood = next;
+			render();
+		}
+
+		// ---------------------------------------------------------------------
+		// Session → mood
+		// ---------------------------------------------------------------------
+
+		function driveFromSession(ctx) {
+			var uiSession = ctx && ctx.uiSession;
+			var uiConversation = ctx && ctx.uiConversation;
+			if (!uiSession || !uiSession.sessionStatus) return;
+
+			var status = uiSession.sessionStatus;
+
+			function readTrajectory() {
+				try {
+					if (!uiConversation || typeof uiConversation.binding !== "function") return null;
+					var binding = uiSession.current && uiSession.current.value;
+					var sessionId = (binding && binding.props && binding.props.sessionId) || (binding && binding.key);
+					if (!sessionId) return null;
+					var target = uiConversation.binding(sessionId).target("trajectory");
+					if (!target || typeof target.getSnapshot !== "function") return null;
+					return target.getSnapshot() || null;
+				} catch (error) {
+					return null;
+				}
+			}
+
+			function applySnapshot(snapshot) {
+				var running = false;
+				var waiting = false;
+				var completed = false;
+				if (snapshot && typeof snapshot.forEach === "function") {
+					snapshot.forEach(function (row) {
+						if (!row) return;
+						if (row.running === true) running = true;
+						if (row.pendingInteraction !== undefined) waiting = true;
+						if (row.completed === true) completed = true;
+					});
+				}
+				var next = "idle";
+				if (running) {
+					next = "thinking";
+					var trajectory = readTrajectory();
+					if (trajectory) {
+						var calls = trajectory.runningCalls;
+						if (calls && calls.length > 0) next = "tool";
+						else if (trajectory.partial != null) next = "speaking";
+					}
+				} else if (waiting) {
+					next = "wait";
+				} else if (completed) {
+					next = "done";
+				}
+				setMood(next);
+			}
+
+			if (typeof status.getSnapshot === "function") applySnapshot(status.getSnapshot());
+			if (typeof status.subscribe === "function") status.subscribe(function () {
+				applySnapshot(status.getSnapshot());
+			});
+		}
+
+		function driveSleepy() {
+			var timer = window.setInterval(function () {
+				if (mood !== "idle") return;
+				if (Date.now() - lastActiveAt > SLEEPY_AFTER_MS) setMood("sleepy");
+			}, 30000);
+			return function () { window.clearInterval(timer); };
+		}
+
+		// ---------------------------------------------------------------------
+		// Settings section
+		// ---------------------------------------------------------------------
+
+		function options(list) {
+			return list.map(function (item) {
+				return jsx("option", { key: item[0], value: item[0], children: item[1] });
+			});
+		}
+
+		function labelOf(list, id) {
+			for (var i = 0; i < list.length; i++) if (list[i][0] === id) return list[i][1];
+			return id;
+		}
+
+		function Row(props) {
+			return jsx("div", { className: props.wide ? "ams-row ams-row-wide" : "ams-row" },
+				jsx("div", { className: "ams-text" },
+					jsx("div", { className: "ams-label", children: props.label }),
+					props.hint ? jsx("div", { className: "ams-hint", children: props.hint }) : null),
+				jsx("div", { className: "ams-control" }, props.children));
+		}
+
+		// Inline copies of the header overlays, so "Облик" shows what a state will
+		// actually look like instead of describing it.
+		function RingView(props) {
+			var tag = props.kind === "none" ? null : ringTag(props.kind);
+			react.useEffect(function () {
+				if (tag) ensureLdrs(props.kind);
+			}, [props.kind]);
+			if (!tag) return null;
+			var size = props.size || 120;
+			return jsx(tag, {
+				size: String(size),
+				stroke: String(Math.max(2, Math.round(size / 26))),
+				speed: "1.3",
+				color: props.color,
+			});
+		}
+
+		function BadgeView(props) {
+			var tick = react.useState(0);
+			var bump = tick[1];
+			react.useEffect(function () {
+				ensureSpinners();
+				return subscribeSpinners(function () {
+					bump(function (value) { return value + 1; });
+				});
+			}, []);
+
+			var color = props.color;
+			var Component = spinnerFor(props.kind);
+			if (Component) {
+				return jsx("span", { className: "ams-badge-inline", style: { color: color } },
+					jsx(Component, spinnerProps(props.kind, props.size || 16, color)));
+			}
+			// Bundle still loading (or react-dom missing): the three legacy CSS
+			// badges keep the preview honest for the ids that shipped before.
+			if (props.kind === "clip") {
+				return jsx("span", { className: "ams-badge-inline", style: { color: color } },
+					jsx("span", { className: "ams-clip" }));
+			}
+			if (props.kind !== "pulse" && props.kind !== "dot") return null;
+			var wrap = props.kind === "dot" ? "ams-dots" : "ams-pulse";
+			var count = props.kind === "dot" ? 2 : 3;
+			var dots = [];
+			for (var i = 0; i < count; i++) dots.push(jsx("i", { key: i }));
+			return jsx("span", { className: "ams-badge-inline", style: { color: color } },
+				jsx("span", { className: wrap }, dots));
+		}
+
+		function IconView(props) {
+			var ref = react.useRef(null);
+			var size = props.size || 20;
+			react.useEffect(function () {
+				if (props.kind === "none") return undefined;
+				var node = ref.current;
+				if (!node) return undefined;
+				var alive = true;
+				var player = null;
+				var wait = function () {
+					if (!alive) return;
+					if (!uaPlayer) {
+						ensurePlayer();
+						window.setTimeout(wait, 100);
+						return;
+					}
+					uaPlayer.injectStyles(node);
+					loadIconData(props.kind).then(function (data) {
+						if (!alive || !node) return;
+						try {
+							player = uaPlayer.loadAnimation({ container: node, animationData: data, loop: true, autoplay: true });
+						} catch (error) {}
+					}).catch(function () {});
+				};
+				wait();
+				return function () {
+					alive = false;
+					if (player) { try { player.destroy(); } catch (error) {} }
+				};
+			}, [props.kind]);
+			if (props.kind === "none") return null;
+			return jsx("span", {
+				className: "ams-icon",
+				ref: ref,
+				"data-useanimations": "",
+				style: { display: "block", width: size, height: size, color: props.color },
+			});
+		}
+
+		// The stage follows the state the user last touched, not the live agent
+		// state: after three idle minutes the agent is "sleepy", and a preview
+		// stuck on it looked empty while the row below showed a ring and a badge.
+		// Badge, icon and ring can be dragged right here; the position is stored
+		// as a fraction of the mascot size and applied to the header too.
+		function Preview(props) {
+			var state = react.useState("");
+			var url = state[0];
+			var setUrl = state[1];
+			var dragState = react.useState(null);
+			var drag = dragState[0];
+			var setDrag = dragState[1];
+			var effect = props.effect || { ring: "none", badge: "none", icon: "none" };
+			var color = props.color || resolveColor();
+			var stagePx = 180;
+
+			react.useEffect(function () {
+				var alive = true;
+				expressionUrl(props.shape, props.expression, props.color || resolveColor()).then(function (next) {
+					if (alive) setUrl(next);
+				}).catch(function () {
+					if (alive) setUrl("");
+				});
+				return function () { alive = false; };
+			}, [props.shape, props.expression, props.color]);
+
+			var offsetOf = function (slot) {
+				if (drag && drag.slot === slot) return { x: drag.x, y: drag.y };
+				var item = (props.offsets && props.offsets[slot]) || { x: 0, y: 0 };
+				return { x: item.x || 0, y: item.y || 0 };
+			};
+
+			// Layer colour/opacity live in the config, not in the effect map; the
+			// preview must show exactly what the header will draw.
+			var fxOf = function (slot) {
+				var item = (props.fx && props.fx[slot]) || { color: "", opacity: 1, size: 1 };
+				return {
+					color: item.color || color,
+					opacity: item.opacity == null ? 1 : item.opacity,
+					size: item.size == null ? 1 : item.size,
+				};
+			};
+
+			var beginDrag = function (slot) {
+				return function (event) {
+					if (event && event.button != null && event.button !== 0) return;
+					var base = offsetOf(slot);
+					setDrag({ slot: slot, sx: event.clientX, sy: event.clientY, baseX: base.x, baseY: base.y, x: base.x, y: base.y });
+					if (event && event.preventDefault) event.preventDefault();
+					if (event && event.stopPropagation) event.stopPropagation();
+					if (event.currentTarget && event.currentTarget.setPointerCapture && event.pointerId != null) {
+						try { event.currentTarget.setPointerCapture(event.pointerId); } catch (error) {}
+					}
+				};
+			};
+
+			var moveDrag = function (event) {
+				if (!drag) return;
+				setDrag({
+					slot: drag.slot,
+					sx: drag.sx,
+					sy: drag.sy,
+					baseX: drag.baseX,
+					baseY: drag.baseY,
+					x: clampUnit(drag.baseX + (event.clientX - drag.sx) / stagePx),
+					y: clampUnit(drag.baseY + (event.clientY - drag.sy) / stagePx),
+				});
+			};
+
+			var endDrag = function () {
+				if (!drag) return;
+				if (props.onMove) props.onMove(drag.slot, drag.x, drag.y);
+				setDrag(null);
+			};
+
+			var ringOffset = offsetOf("ring");
+			var badgeOffset = offsetOf("badge");
+			var iconOffset = offsetOf("icon");
+			var ringInk = fxOf("ring");
+			var badgeInk = fxOf("badge");
+			var iconInk = fxOf("icon");
+
+			return jsx("div", {
+				className: "ams-stage ams-stage-wide",
+				style: { touchAction: "none", userSelect: "none" },
+				onPointerMove: moveDrag,
+				onPointerUp: endDrag,
+				onPointerCancel: endDrag,
+			},
+				props.label ? jsx("span", { className: "ams-stage-tag", children: props.label }) : null,
+				jsx("div", { className: "ams-stage-inner" },
+					effect.ring !== "none"
+						? jsx("span", {
+							className: "ams-stage-fx ams-drag",
+							onPointerDown: beginDrag("ring"),
+							style: {
+								transform: "translate(-50%,-50%) translate(" + Math.round(ringOffset.x * stagePx) + "px," + Math.round(ringOffset.y * stagePx) + "px)",
+								opacity: ringInk.opacity,
+							},
+						}, jsx(RingView, { kind: effect.ring, size: Math.round(stagePx * 1.2 * ringInk.size), color: ringInk.color }))
+						: null,
+					url ? jsx("img", { src: url, alt: "", style: { width: stagePx, height: stagePx } }) : jsx("div", { className: "ams-stage-empty", children: "Загрузка…" }),
+					effect.badge !== "none"
+						? jsx("span", {
+							className: "ams-stage-badge ams-drag",
+							onPointerDown: beginDrag("badge"),
+							style: {
+								transform: "translate(" + Math.round(badgeOffset.x * stagePx) + "px," + Math.round(badgeOffset.y * stagePx) + "px) scale(" + badgeInk.size + ")",
+								opacity: badgeInk.opacity,
+							},
+						}, jsx(BadgeView, { kind: effect.badge, color: badgeInk.color }))
+						: null,
+					effect.icon !== "none"
+						? jsx("span", {
+							className: "ams-stage-icon ams-drag",
+							onPointerDown: beginDrag("icon"),
+							style: {
+								transform: "translate(" + Math.round(iconOffset.x * stagePx) + "px," + Math.round(iconOffset.y * stagePx) + "px)",
+								opacity: iconInk.opacity,
+							},
+						}, jsx(IconView, { kind: effect.icon, size: Math.max(12, Math.round(26 * iconInk.size)), color: iconInk.color }))
+						: null));
+		}
+
+		// A 22-38px expression thumbnail: the same recoloured SVG as the big stage,
+		// so the picker shows the mascot itself instead of an abstract label.
+		function ExpressionIcon(props) {
+			var state = react.useState("");
+			var url = state[0];
+			var setUrl = state[1];
+			react.useEffect(function () {
+				var alive = true;
+				expressionUrl(props.shape, props.expression, props.color || resolveColor()).then(function (next) {
+					if (alive) setUrl(next);
+				}).catch(function () {
+					if (alive) setUrl("");
+				});
+				return function () { alive = false; };
+			}, [props.shape, props.expression, props.color]);
+			return url ? jsx("img", { src: url, alt: "" }) : jsx("span", { className: "ams-cell-empty" });
+		}
+
+		function ExpressionPicker(props) {
+			var open = react.useState(false);
+			var isOpen = open[0];
+			var setOpen = open[1];
+			var effect = props.effect || { ring: "none", badge: "none" };
+			var color = props.color || resolveColor();
+			// The grid previews every expression with the state's own effect, so the
+			// row reads as "this is how it will look in the header".
+			var art = function (expression, plain) {
+				return jsx("span", { className: "ams-cell-art" },
+					!plain && effect.ring !== "none"
+						? jsx("span", { className: "ams-cell-ring" }, jsx(RingView, { kind: effect.ring, size: 46, color: color }))
+						: null,
+					jsx(ExpressionIcon, { shape: props.shape, expression: expression, color: props.color }),
+					plain ? null : jsx(IconView, { kind: effect.icon, size: 14, color: color }));
+			};
+			return jsx("div", { className: "ams-picker" },
+				jsx("button", {
+					type: "button",
+					className: "ams-pick",
+					title: props.label,
+					onClick: function () { setOpen(!isOpen); },
+				},
+					art(props.value, true),
+					jsx("span", { children: labelOf(EXPRESSIONS, props.value) }),
+					jsx("span", { className: "ams-pick-caret", children: isOpen ? "▴" : "▾" })),
+				isOpen
+					? jsx("div", { className: "ams-grid" }, EXPRESSIONS.map(function (item) {
+						var active = item[0] === props.value;
+						return jsx("button", {
+							key: item[0],
+							type: "button",
+							className: "ams-cell",
+							title: item[1],
+							"data-active": active ? "" : undefined,
+							onClick: function () { props.onSelect(item[0]); setOpen(false); },
+						},
+							art(item[0]),
+							jsx("span", { children: item[1] }));
+					}))
+					: null);
+		}
+
+		// A searchable grid instead of a <select>: 44 rings, 23 badges and 300
+		// icons are unusable in a native dropdown. The panel expands inside the
+		// row (the card clips overflow), previews render live, and long lists are
+		// capped until the query narrows — 300 simultaneous Lotties would crawl.
+		function FxPicker(props) {
+			var open = react.useState(false);
+			var isOpen = open[0];
+			var setOpen = open[1];
+			var queryState = react.useState("");
+			var query = queryState[0];
+			var setQuery = queryState[1];
+
+			var needle = String(query || "").trim().toLowerCase();
+			var filtered = needle
+				? props.list.filter(function (item) {
+					return item[0].toLowerCase().indexOf(needle) >= 0 || String(item[1]).toLowerCase().indexOf(needle) >= 0;
+				})
+				: props.list;
+			var shown = filtered;
+
+			var art = function (id, size) {
+				if (id === "none") return jsx("span", { className: "ams-cell-empty", style: { width: size + "px", height: size + "px" } });
+				return props.art(id, size);
+			};
+
+			return jsx("div", { className: "ams-picker ams-fx-picker", "data-open": isOpen ? "" : undefined },
+				jsx("span", { className: "ams-fx-caption", children: props.label }),
+				jsx("button", {
+					type: "button",
+					className: "ams-pick",
+					title: props.label + (props.note ? " · " + props.note : "") + ": " + labelOf(props.list, props.value),
+					"data-open": isOpen ? "" : undefined,
+					onClick: function () { setOpen(!isOpen); if (!isOpen) setQuery(""); },
+				},
+					jsx("span", { className: "ams-cell-art" }, art(props.value, 22)),
+					jsx("span", { className: "ams-pick-name", children: labelOf(props.list, props.value) }),
+					jsx("span", { className: "ams-pick-caret", children: isOpen ? "▴" : "▾" })),
+				isOpen
+					? jsx("div", { className: "ams-pop" },
+						jsx("input", {
+							className: "ams-pop-search",
+							type: "search",
+							placeholder: props.search || "Поиск",
+							value: query,
+							onChange: function (event) { setQuery(event.target.value); },
+						}),
+						jsx("div", {
+							className: "ams-pop-grid",
+							style: { gridTemplateColumns: "repeat(" + (props.columns || 6) + ",minmax(0,1fr))" },
+						},
+							shown.map(function (item) {
+								return jsx("button", {
+									key: item[0],
+									type: "button",
+									className: "ams-opt",
+									title: item[1],
+									"data-active": item[0] === props.value ? "" : undefined,
+									onClick: function () { props.onChange(item[0]); setOpen(false); },
+								},
+									props.lazy && item[0] !== "none"
+										? jsx(LazyArt, null, art(item[0], 26))
+										: jsx("span", { className: "ams-opt-art" }, art(item[0], 26)),
+									jsx("span", { className: "ams-opt-label", children: item[1] }));
+							})),
+						filtered.length === 0
+							? jsx("div", { className: "ams-hint", children: "Ничего не найдено" })
+							: null)
+					: null);
+		}
+
+		// The icon list is the whole package (300 entries): mounting 300 Lottie
+		// players at once would stall the settings panel, so a cell starts its
+		// preview only when it scrolls into view. Everything is still listed.
+		function LazyArt(props) {
+			var state = react.useState(false);
+			var visible = state[0];
+			var setVisible = state[1];
+			var ref = react.useRef(null);
+			react.useEffect(function () {
+				if (visible) return undefined;
+				var node = ref.current;
+				if (!node || typeof window.IntersectionObserver !== "function") {
+					setVisible(true);
+					return undefined;
+				}
+				var observer = new window.IntersectionObserver(function (entries) {
+					for (var i = 0; i < entries.length; i++) {
+						if (entries[i].isIntersecting) {
+							setVisible(true);
+							observer.disconnect();
+							return;
+						}
+					}
+				}, { rootMargin: "80px" });
+				observer.observe(node);
+				return function () { observer.disconnect(); };
+			}, [visible]);
+			return jsx("span", { className: "ams-opt-art", ref: ref }, visible ? props.children : null);
+		}
+
+		function MascotSection() {
+			var state = react.useState(config);
+			var current = state[0];
+			var setCurrent = state[1];
+			var previewState = react.useState(mood);
+			var previewMood = previewState[0];
+			var setPreviewMood = previewState[1];
+
+			react.useEffect(function () {
+				return subscribe(setCurrent);
+			}, []);
+
+			var apply = function (patch, mapPatch) {
+				var next = update(Object.assign({}, patch, mapPatch ? { map: mapPatch } : {}));
+				setCurrent(next);
+			};
+
+			var setEffect = function (moodKey, field, value) {
+				var patch = {};
+				patch[field] = value;
+				setPreviewMood(moodKey);
+				setCurrent(update({ effect: { mood: moodKey, patch: patch } }));
+			};
+
+			var applyOffset = function (slot, x, y) {
+				setCurrent(update({ offset: { slot: slot, x: x, y: y } }));
+			};
+
+			var resetOffsets = function () {
+				setCurrent(update({ offset: { slot: "all" } }));
+			};
+
+			// Colour and opacity are global per layer, so one patch touches every
+			// state that shows that layer.
+			var setFx = function (slot, patch) {
+				setCurrent(update({ fx: Object.assign({ slot: slot }, patch) }));
+			};
+
+			var resetFx = function () {
+				setCurrent(update({ fx: { slot: "all" } }));
+			};
+
+			var previewExpression = current.map[previewMood] || expressionFor(previewMood);
+			var fxColor = current.color || resolveColor();
+			var fxColorOf = function (slot) {
+				var item = current.fx && current.fx[slot];
+				return (item && item.color) || fxColor;
+			};
+
+			return jsx("div", { className: "ams-page" },
+				jsx("div", { className: "ams-card" },
+					jsx("div", { className: "ams-card-head" },
+						jsx("h3", { children: "Маскот" }),
+						jsx("p", { children: "Живой персонаж в шапке чата вместо точек орба. Выражение меняется по состоянию агента." })),
+					jsx("div", { className: "ams-body" },
+						jsx(Row, { label: "Вид", hint: "«Точки» — текущий орб, «Маскот» — персонаж" },
+							jsx("div", { className: "ams-seg" },
+								jsx("button", {
+									type: "button",
+									"data-active": current.mode === "dots" ? "" : undefined,
+									onClick: function () { apply({ mode: "dots" }); },
+									children: "Точки",
+								}),
+								jsx("button", {
+									type: "button",
+									"data-active": current.mode === "mascot" ? "" : undefined,
+									onClick: function () { apply({ mode: "mascot" }); },
+									children: "Маскот",
+								}))),
+						jsx(Row, { label: "Пресет", hint: "Готовая подборка: форма, выражения и эффекты. Любая правка вручную станет «Своё»", wide: true },
+							jsx("div", { className: "ams-chips" },
+								PRESETS.map(function (preset) {
+									return jsx("button", {
+										key: preset.id,
+										type: "button",
+										className: "ams-chip",
+										title: preset.hint,
+										"data-active": current.preset === preset.id ? "" : undefined,
+										onClick: function () { setCurrent(applyPreset(preset.id)); },
+									},
+										jsx("span", { children: preset.label }),
+										jsx("small", { children: preset.hint }));
+								}),
+								jsx("div", {
+									className: "ams-chip",
+									"data-active": current.preset === "custom" ? "" : undefined,
+								},
+									jsx("span", { children: "Своё" }),
+									jsx("small", { children: "Ручная настройка" })))),
+						jsx(Preview, {
+							shape: current.shape,
+							expression: previewExpression,
+							color: current.color,
+							effect: current.effects[previewMood],
+							offsets: current.offsets,
+							fx: current.fx,
+							onMove: applyOffset,
+							label: "Превью: " + labelOf(MOODS, previewMood),
+						}),
+						jsx("div", { className: "ams-top" },
+							jsx("div", null,
+								jsx(Row, { label: "Форма" },
+									jsx("select", {
+										className: "ams-select",
+										value: current.shape,
+										onChange: function (event) { apply({ shape: event.target.value }); },
+										children: options(SHAPES),
+									})),
+								jsx(Row, { label: "Цвет", hint: "«Авто» — цвет текста интерфейса" },
+									jsx("label", { className: "ams-check" },
+										jsx("input", {
+											type: "checkbox",
+											checked: !current.color,
+											onChange: function (event) {
+												apply({ color: event.target.checked ? "" : toHex(getComputedStyle(document.body).color) });
+											},
+										}),
+										"Авто"),
+									current.color ? jsx("input", {
+										type: "color",
+										className: "ams-color",
+										value: current.color,
+										onChange: function (event) { apply({ color: event.target.value }); },
+									}) : null),
+								jsx(Row, { label: "Размер" },
+									jsx("div", { className: "ams-range" },
+										jsx("input", {
+											type: "range", min: 48, max: 132, step: 4,
+											value: current.size,
+											onChange: function (event) { apply({ size: Number(event.target.value) }); },
+										}),
+										jsx("span", { children: current.size + " px" }))),
+								jsx(Row, { label: "Положение", hint: "ldrs, react-spinners и react-useanimations перетаскиваются прямо в превью по всему периметру" },
+									jsx("button", { type: "button", className: "ams-btn", onClick: resetOffsets, children: "Сбросить" })),
+							jsx(Row, { label: "Стиль слоёв", hint: "У каждого проекта свой цвет, размер и прозрачность; пустой цвет наследует цвет маскота", wide: true },
+								jsx("div", { className: "ams-fx-style" },
+									FX_SLOTS.map(function (slot) {
+										var item = current.fx[slot.id];
+										var pct = Math.round(item.opacity * 100);
+										var scalePct = Math.round(item.size * 100);
+										return jsx("div", { className: "ams-fx-style-item", key: slot.id },
+											jsx("span", { className: "ams-fx-style-name", title: slot.note, children: slot.name }),
+											jsx("div", { className: "ams-fx-style-color" },
+												jsx("label", { className: "ams-check" },
+													jsx("input", {
+														type: "checkbox",
+														checked: !item.color,
+														onChange: function (event) {
+															setFx(slot.id, { color: event.target.checked ? "" : toHex(getComputedStyle(document.body).color) });
+														},
+													}),
+													"Авто"),
+												item.color ? jsx("input", {
+													type: "color",
+													className: "ams-color",
+													value: item.color,
+													onChange: function (event) { setFx(slot.id, { color: event.target.value }); },
+												}) : null),
+											jsx("label", { className: "ams-fx-scale" },
+												jsx("span", { className: "ams-fx-mini", children: "размер" }),
+												jsx("input", {
+													type: "range",
+													className: "ams-fx-range",
+													min: 40, max: 220, step: 10,
+													value: scalePct,
+													onChange: function (event) { setFx(slot.id, { size: Number(event.target.value) / 100 }); },
+												}),
+												jsx("span", { className: "ams-fx-style-val", children: scalePct + "%" })),
+											jsx("label", { className: "ams-fx-scale" },
+												jsx("span", { className: "ams-fx-mini", children: "прозрачность" }),
+												jsx("input", {
+													type: "range",
+													className: "ams-fx-range",
+													min: 0, max: 100, step: 5,
+													value: pct,
+													onChange: function (event) { setFx(slot.id, { opacity: Number(event.target.value) / 100 }); },
+												}),
+												jsx("span", { className: "ams-fx-style-val", children: pct + "%" })));
+									})),
+								jsx("div", { className: "ams-fx-style-actions" },
+									jsx("button", { type: "button", className: "ams-btn", onClick: resetFx, children: "Сбросить стиль" }))))),
+						jsx("div", { className: "ams-hint", style: { padding: "4px 0 12px" }, children: "Выражение по состоянию — нажмите на строку, чтобы выбрать из 16 выражений. ldrs, react-spinners и react-useanimations открываются поисковой сеткой с превью: 44 кольца, 23 спиннера, 300 Lottie-иконок." }),
+						MOODS.map(function (item) {
+							var key = item[0];
+							var effect = current.effects[key];
+							return jsx(Row, { key: key, label: item[1], wide: true },
+								jsx(ExpressionPicker, {
+									value: current.map[key],
+									shape: current.shape,
+									color: current.color,
+									effect: effect,
+									label: item[1],
+									onSelect: function (next) {
+										var patch = {};
+										patch[key] = next;
+										setPreviewMood(key);
+										apply({}, patch);
+									},
+								}),
+								jsx("div", { className: "ams-fx-row" },
+									jsx(FxPicker, {
+										label: "ldrs", note: "кольцо", list: RINGS, value: effect.ring,
+										columns: 6,
+										art: function (id, size) {
+											return jsx(RingView, { kind: id, size: size || 26, color: fxColorOf("ring") });
+										},
+										onChange: function (next) { setEffect(key, "ring", next); },
+									}),
+									jsx(FxPicker, {
+										label: "react-spinners", note: "бейдж", list: BADGES, value: effect.badge,
+										columns: 6,
+										art: function (id, size) {
+											return jsx(BadgeView, { kind: id, color: fxColorOf("badge"), size: size || 26 });
+										},
+										onChange: function (next) { setEffect(key, "badge", next); },
+									}),
+									jsx(FxPicker, {
+										label: "react-useanimations", note: "иконка", list: ICONS, value: effect.icon,
+										columns: 6, lazy: true,
+										art: function (id, size) {
+											return jsx(IconView, { kind: id, size: size || 24, color: fxColorOf("icon") });
+										},
+										onChange: function (next) { setEffect(key, "icon", next); },
+									})));
+						}))),
+				jsx("div", { className: "ams-hint", children: "Настройки хранятся в этом браузере. Пока идёт прототип, орб скрывается, только пока выбран «Маскот»." }));
+		}
+
+		function registerSection(ctx) {
+			if (!ctx || !ctx.slots) return;
+			ctx.slots.inject("settings.section", function () {
+				return ctx.slots.register({ name: "settings.section", id: "mascot", order: 92, label: function () { return "Облик"; } }, MascotSection);
+			});
+		}
+
+		// ---------------------------------------------------------------------
+		// Plugin entry
+		// ---------------------------------------------------------------------
+
+		var inject = ["slots", "uiSession", "uiConversation"];
+
+		function apply(ctx) {
+			injectCss();
+			registerSection(ctx);
+			var run = function () {
+				mount();
+				driveFromSession(ctx);
+			};
+			if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", run);
+			else run();
+
+			var stopSleepy = driveSleepy();
+
+			// The header is re-laid-out by the chat UI (and by the orb, which keeps
+			// its own padding), so the mascot re-anchors every frame while the
+			// sidebar animates.
+			var stopAnchor = startAnchor();
+			window.addEventListener("resize", reposition);
+
+			window.amadeusMascot = {
+				set: function (next) { setMood(next); },
+				update: function (patch) { return update(patch); },
+				config: function () { return normalize(config); },
+				anchor: function () { reposition(); },
+				presets: function () {
+					return PRESETS.map(function (preset) { return { id: preset.id, label: preset.label }; });
+				},
+				preset: function (id) { return applyPreset(id); },
+				catalogs: function () { return { rings: RINGS, badges: BADGES, icons: ICONS }; },
+				// Anchor diagnostics: the header rect the mascot follows vs where
+				// the mascot actually sits (console: window.amadeusMascot.rects()).
+				rects: function () {
+					var header = resolveHeader();
+					if (!header) return null;
+					var rect = header.getBoundingClientRect();
+					return {
+						header: { left: Math.round(rect.left), top: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) },
+						host: { left: host ? host.style.left : "", top: host ? host.style.top : "" },
+					};
+				},
+			};
+
+			ctx.effect(function () {
+				return function () {
+					stopSleepy();
+					stopAnchor();
+					window.removeEventListener("resize", reposition);
+					document.documentElement.classList.remove("amadeus-mascot-on");
+					destroyIcon();
+					if (badgeRoot) { try { badgeRoot.unmount(); } catch (error) {} badgeRoot = null; }
+					var node = document.getElementById(HOST_ID);
+					if (node && node.parentNode) node.parentNode.removeChild(node);
+					host = null;
+					image = null;
+					iconLayer = null;
+					delete window.amadeusMascot;
+				};
+			}, "amadeus-mascot: teardown");
+		}
+
+		exports.apply = apply;
+		exports.inject = inject;
+		return module.exports;
+	},
+});
