@@ -7,6 +7,7 @@
 | [`amadeus-live3d`](amadeus-live3d/README.md) | 3D-персонаж (VRM) на рабочем столе: жесты, эмоции, озвучка ответов, голосовое управление «Алиса, …» | да |
 | `amadeus-live2d` | Live2D-персонаж на рабочем столе, пузырь с ответом агента, озвучка | да |
 | `amadeus-orb` | анимированный орб состояния агента в шапке чата | нет |
+| `amadeus-mascot` | SVG-маскот в шапке чата вместо орба: выражения по состоянию, кольца ldrs, спиннеры react-spinners, Lottie-иконки | нет |
 | [`amadeus-providers`](amadeus-providers/README.md) | свои провайдеры моделей (OpenAI-/Anthropic-/Gemini-совместимые) | нет |
 | [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | нет |
 | `amadeus-desktop-use` | инструменты рабочего стола и отдельный видимый указатель агента | нет |
@@ -83,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 ```powershell
 $repo = 'W:\plugins-dsh'
 $profileDir = "$env:USERPROFILE\.dsh\profiles\desktop"
-$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-providers', 'amadeus-harness', 'amadeus-desktop-use'
+$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-mascot', 'amadeus-providers', 'amadeus-harness', 'amadeus-desktop-use'
 
 New-Item -ItemType Directory -Force "$profileDir\plugins", "$profileDir\node_modules" | Out-Null
 foreach ($p in $plugins) {
@@ -104,13 +105,14 @@ foreach ($p in $plugins) {
     "amadeus-live3d": "link:./plugins/amadeus-live3d",
     "amadeus-live2d": "link:./plugins/amadeus-live2d",
     "amadeus-orb": "link:./plugins/amadeus-orb",
+    "amadeus-mascot": "link:./plugins/amadeus-mascot",
     "amadeus-providers": "link:./plugins/amadeus-providers",
     "amadeus-harness": "link:./plugins/amadeus-harness",
     "amadeus-desktop-use": "link:./plugins/amadeus-desktop-use"
   },
   "dsh": {
     "profile": {
-      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-providers", "amadeus-harness", "amadeus-desktop-use"]
+      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-mascot", "amadeus-providers", "amadeus-harness", "amadeus-desktop-use"]
     }
   }
 }
@@ -132,6 +134,8 @@ foreach ($p in $plugins) {
 - **Озвучка** (live3D: настройки → «Озвучка ответов») — «▶ Сказать фразу» звучит голосом
   Silero.
 - **orb** — орб в шапке чата меняется: думает / вызывает инструмент / отвечает.
+- **mascot** — настройки → «Облик»: переключение «Точки / Маскот», пресеты, выражения по
+  состояниям и эффекты из ldrs / react-spinners / react-useanimations.
 - **desktop-use** — отдельный прозрачный указатель агента и инструменты снимка экрана, перемещения, клика, прокрутки и ввода.
 - **providers / harness** — страница «Провайдеры» в настройках и харнесы в выборе модели чата.
 
@@ -221,6 +225,15 @@ git -C W:\plugins-dsh pull
 `tool` / `speaking`. Для отладки: `window.amadeusOrb.set(state)`, `.setColors()`, `.setStyle()`.
 Пересборка после правки `lib/agent-visuals.js`: `node amadeus-orb/build.cjs`.
 
+### `amadeus-mascot` — SVG-маскот в шапке
+
+Занимает то же место, что и орб: живой персонаж (128 SVG-выражений, 8 форм) меняет выражение по
+состоянию агента. Три независимых слоя эффектов — кольцо `ldrs` (44), бейдж `react-spinners` (23) и
+Lottie-иконка `react-useanimations` (300) — настраиваются на каждое состояние, перетаскиваются по
+всему периметру превью и имеют свой цвет, размер и прозрачность. Пять пресетов; режим «Точки»
+оставляет орб как есть. Библиотеки лежат в `assets/vendor` и отдаются по HTTP, в профиль не
+ставятся. Подробнее — [`amadeus-mascot/README.md`](amadeus-mascot/README.md).
+
 ### `amadeus-providers` и `amadeus-harness`
 
 См. [`amadeus-providers/README.md`](amadeus-providers/README.md) и
@@ -272,7 +285,8 @@ Live2D Inc.) и открытые обёртки вокруг неё.
 - Анимации: <https://www.mixamo.com>, <https://quaternius.com/packs.html>, <https://kaylousberg.itch.io>, образцы `.vrma` на BOOTH выше.
 
 **Библиотеки внутри плагинов:** three.js (MIT), @pixiv/three-vrm и three-vrm-animation (MIT, pixiv Inc.,
-текст лицензии в `amadeus-live3d/companion/renderer/vendor/three-vrm.LICENSE`).
+текст лицензии в `amadeus-live3d/companion/renderer/vendor/three-vrm.LICENSE`), ldrs,
+react-spinners и react-useanimations (MIT, тексты в `amadeus-mascot/assets/vendor/NOTICE.md`).
 
 ## Для разработчиков
 
@@ -281,6 +295,8 @@ Live2D Inc.) и открытые обёртки вокруг неё.
 - `build-clients.cjs` пересобирает `lib/client.js` live2D / live3D из исходников amadeus-v2 —
   нужен только тому, у кого есть его исходники; плагинам для работы не нужен.
 - Тесты live2D: `node --test amadeus-live2d/test/live2d.test.mjs amadeus-live2d/test/props.test.mjs`.
+- Тесты маскота: `node amadeus-mascot/test/smoke.cjs` (и `rings.cjs`, `spinners.cjs`, `route.mjs`,
+  `assets.cjs`, `player.cjs`).
 - live2D рисует на видеокарте; если она дважды подвела (зависла при загрузке модели, теряет картинку),
   сам переходит на программный рендер (до двух ядер процессора). `AMADEUS_LIVE2D_SWIFTSHADER=1` —
   всегда программный, `=0` — всегда видеокарта; `companion/gpu.json` можно удалить, чтобы попробовать снова.

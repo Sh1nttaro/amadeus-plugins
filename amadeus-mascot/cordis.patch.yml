@@ -1,0 +1,7 @@
+# amadeus-mascot bundle patch: one host plugin row + one browser-roster row.
+#
+# The host half (lib/index.js) only serves expression SVGs from assets/.
+# The browser half (lib/client.js) draws the mascot and owns the settings section.
+- insert:
+    - id: amadeus-mascot
+      name: 'amadeus-mascot'

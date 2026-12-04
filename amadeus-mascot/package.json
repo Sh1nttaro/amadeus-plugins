@@ -1,0 +1,22 @@
+{
+  "name": "amadeus-mascot",
+  "description": "Animated SVG mascot for the conversation header (bloub-based) with ldrs rings, spinner badges and Lottie icons, switchable against the orb dots",
+  "version": "0.2.2",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "license": "MIT"
+}

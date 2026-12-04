@@ -164,6 +164,9 @@ function loadPersisted() {
       if (data.voiceDevices && typeof data.voiceDevices === 'object') {
         if (typeof data.voiceDevices.inputDeviceId === 'string') voiceDevices.inputDeviceId = data.voiceDevices.inputDeviceId;
         if (typeof data.voiceDevices.outputDeviceId === 'string') voiceDevices.outputDeviceId = data.voiceDevices.outputDeviceId;
+        for (const k of ['inputVolume', 'outputVolume']) {
+          if (typeof data.voiceDevices[k] === 'number' && isFinite(data.voiceDevices[k])) voiceDevices[k] = Math.min(100, Math.max(0, Math.round(data.voiceDevices[k])));
+        }
       }
       if (data.speechBubble && typeof data.speechBubble === 'object') {
         if (typeof data.speechBubble.enabled === 'boolean') speechBubble.enabled = data.speechBubble.enabled;
@@ -514,6 +517,12 @@ function applySettingsPatch(patch) {
       if (typeof patch.voiceDevices[k] === 'string' && patch.voiceDevices[k] !== voiceDevices[k]) {
         voiceDevices[k] = patch.voiceDevices[k];
         changed = true;
+      }
+    }
+    for (const k of ['inputVolume', 'outputVolume']) {
+      if (typeof patch.voiceDevices[k] === 'number' && isFinite(patch.voiceDevices[k])) {
+        const v = Math.min(100, Math.max(0, Math.round(patch.voiceDevices[k])));
+        if (v !== voiceDevices[k]) { voiceDevices[k] = v; changed = true; }
       }
     }
   }

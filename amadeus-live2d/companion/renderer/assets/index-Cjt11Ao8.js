@@ -27666,6 +27666,13 @@ class Voice {
   devicesSetting() {
     return this.settings()?.voiceDevices ?? { inputDeviceId: "", outputDeviceId: "", inputVolume: 100, outputVolume: 70 };
   }
+  /** The speech volume: 0 while "Без звука" is on, otherwise the output volume of the settings. */
+  outputScale() {
+    const current = this.settings() || {};
+    if (current.voiceReplies?.muted) return 0;
+    const volume = current.voiceDevices?.outputVolume;
+    return typeof volume === "number" && isFinite(volume) ? Math.max(0, Math.min(1, volume / 100)) : 0.7;
+  }
   // --- Recording ------------------------------------------------------------------------------
   async start(test = false) {
     if (this.recording) return true;
@@ -27782,7 +27789,7 @@ class Voice {
         await new Promise((resolve) => {
           const source = context.createBufferSource();
           const gain = context.createGain();
-          gain.gain.value = shape.gain;
+          gain.gain.value = shape.gain * this.outputScale();
           source.buffer = buffer;
           source.connect(gain);
           gain.connect(context.destination);

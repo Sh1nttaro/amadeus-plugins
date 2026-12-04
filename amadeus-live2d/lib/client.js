@@ -372,7 +372,7 @@ function auiNote(note) {
 
 var DEFAULT_SPEECH_BUBBLE = { enabled: true, mode: "bubble", backgroundColor: "#211e2a", borderColor: "#b5a3f5", opacity: 0.94, fontColor: "#f5f3fa", fontSize: 14, width: 330, height: 300, hideAfter: 10 };
 function settingsFrom(d) {
-  return { hidden: d.hidden, portrait: d.portrait || { enabled: false, size: 220 }, behaviors: d.behaviors || {}, voiceReplies: d.voiceReplies || {}, voices: d.voices || ["sveta", "masha", "dima"], speechBubble: d.speechBubble || DEFAULT_SPEECH_BUBBLE, voiceError: d.voiceError || null };
+  return { hidden: d.hidden, portrait: d.portrait || { enabled: false, size: 220 }, behaviors: d.behaviors || {}, voiceReplies: d.voiceReplies || {}, voices: d.voices || ["sveta", "masha", "dima"], voiceDevices: d.voiceDevices || {}, speechBubble: d.speechBubble || DEFAULT_SPEECH_BUBBLE, voiceError: d.voiceError || null };
 }
 
 // Settings writes: the UI updates at once, requests go one at a time and any
@@ -519,8 +519,11 @@ function CharacterSettingsBar(props) {
   }
 
   if (part === "voice") {
-    return auiCard("voice-replies", "Озвучка ответов", "Персонаж читает ответ агента вслух, пока тот пишется. Звучит только выбранный движок.", [
+    var vd = cfg.voiceDevices || {};
+    var edge = (vr.engine || "edge") === "edge";
+    return auiCard("voice-replies", "Озвучка ответов", "Персонаж читает ответ агента вслух по предложениям, пока агент ещё пишет: Edge (онлайн) или Kokoro (локально) — оба бесплатные; губы и субтитры идут в такт голосу. Звучит только выбранный движок.", [
       auiRow("enabled", "Озвучивать ответы", null, auiSwitch(!!vr.enabled, busy, function () { applyPatch({ voiceReplies: { enabled: !vr.enabled } }); })),
+      auiRow("mute", "Без звука", "Она говорит беззвучно: рот и субтитры двигаются, но вы её не слышите.", auiSwitch(!!vr.muted, busy || !vr.enabled, function () { applyPatch({ voiceReplies: { muted: !vr.muted } }); }), !vr.enabled),
       auiRow("engine", "Движок", null, jsx("div", { className: "aui-seg", children: [["edge", "Edge (онлайн)"], ["kokoro", "Kokoro (локально)"]].map(function (m) {
         return jsx("button", { key: m[0], type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + ((vr.engine || "edge") === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { engine: m[0] } }); }, children: m[1] });
       }) }), !vr.enabled),
@@ -538,61 +541,31 @@ function CharacterSettingsBar(props) {
         var active = String(vr.speed != null ? vr.speed : 1) === s;
         return jsx("button", { key: s, type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + (active ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { speed: Number(s) } }); }, children: s + "×" });
       }) }), !vr.enabled),
+      auiRow("vol", "Громкость", null, auiRange(vd.outputVolume == null ? 70 : vd.outputVolume, 0, 100, 5, "%", busy || !vr.enabled, function (v) { applyPatch({ voiceDevices: { outputVolume: v } }); }), !vr.enabled),
+      auiRow("test", "Проверить", edge ? null : "Первый запуск Kokoro занимает несколько секунд.", jsx("button", { className: "aui-btn", type: "button", disabled: busy || !vr.enabled, onClick: function () { fetch("/amadeus-live2d/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Привет! Так звучит мой голос." }) }).catch(function () {}); }, children: "▶ Сказать фразу" }), !vr.enabled),
       vr.enabled && cfg.voiceError ? jsx("div", { key: "verr", className: "aui-row-hint", children: "Последняя фраза не прозвучала (" + (cfg.voiceError.engine === "edge" ? "Edge" : "Kokoro") + "): " + cfg.voiceError.error }) : null
     ], auiNote(note));
   }
 
   // part === "answers"
   var on = sb.enabled !== false;
-  var orbOnly = sb.mode === "orb";
-  var opacity = Math.round((sb.opacity != null ? sb.opacity : 0.94) * 100);
-  var fontSize = sb.fontSize || 14;
-  var bubbleWidth = sb.width || 330;
-  var bubbleHeight = sb.height || 300;
-  var hideAfter = typeof sb.hideAfter === "number" ? sb.hideAfter : 10;
-  var modeCard = function (mode, title, sub) {
-    var active = (sb.mode || "bubble") === mode;
-    return jsx("button", { key: mode, type: "button", disabled: busy || !on, className: "aui-choice" + (active ? " aui-choice-active" : ""), onClick: function () { applyPatch({ speechBubble: { mode: mode } }); }, children: [
-      jsx("span", { className: "aui-choice-art aui-choice-art-" + mode, children: [
-        jsx("i", { className: "aui-mini-orb" }),
-        mode !== "orb" ? jsx("span", { className: "aui-mini-lines" + (mode === "subtitles" ? " aui-mini-captions" : ""), children: [jsx("b", {}), jsx("b", {}), jsx("b", {})] }) : null
-      ] }),
-      jsx("span", { className: "aui-choice-title", children: title }),
-      jsx("span", { className: "aui-choice-sub", children: sub })
-    ] });
-  };
-  var previewStyle = { fontFamily: "Segoe UI", fontSize: fontSize, fontColor: sb.fontColor, backgroundColor: sb.backgroundColor, borderColor: sb.borderColor || "#b5a3f5", opacity: opacity / 100, width: bubbleWidth, height: bubbleHeight, mode: sb.mode || "bubble", orb: sb.orb || {} };
-  return jsx("div", { className: "aui-stack", children: [
-    auiCard("answers", "Ответы агента", "Что показывать рядом с персонажем, пока агент думает и отвечает.", [
-      auiRow("enabled", "Показывать ответы", "Пузырь появляется у головы персонажа.", auiSwitch(on, busy, function () { applyPatch({ speechBubble: { enabled: !on } }); })),
-      auiRow("hide", "Скрывать через", hideAfter > 0 ? "Готовый ответ исчезнет через " + hideAfter + " с (пока курсор на пузыре — не исчезнет)." : "Ответ остаётся до следующего ответа агента.", jsx("div", { className: "aui-inline", children: [
-        jsx("input", { key: "r", className: "aui-hide-range", type: "range", min: "0", max: "120", step: "1", value: String(Math.min(120, hideAfter)), onChange: function (e) { applyPatch({ speechBubble: { hideAfter: Number(e.target.value) } }); } }),
-        jsx("label", { key: "n", className: "aui-num", children: [
-          jsx("input", { type: "number", min: "0", max: "600", step: "1", value: String(hideAfter), onChange: function (e) { var v = Number(e.target.value); if (isFinite(v)) applyPatch({ speechBubble: { hideAfter: Math.min(600, Math.max(0, Math.round(v))) } }); } }),
-          jsx("span", { children: "с" })
-        ] })
-      ] }), !on),
-      jsx("div", { key: "modes", className: "aui-choices" + (on ? "" : " aui-row-disabled"), children: [
-        modeCard("bubble", "Пузырь с текстом", "Орб, точки и текст ответа с прокруткой"),
-        modeCard("subtitles", "Субтитры", "Компактный текст у персонажа с прокруткой"),
-        modeCard("orb", "Только орб и точки", "Компактно, без текста")
-      ] })
-    ], auiNote(note)),
-    on ? auiCard("preview", "Предпросмотр", "Это настоящий пузырь — ровно так он выглядит рядом с персонажем. Цвета и вид орба по состояниям настраиваются во вкладке Orbs.", [
-      jsx("div", { key: "split", className: "aui-split", children: [
-        orbOnly ? jsx("div", { className: "aui-split-rows", children: jsx("div", { className: "aui-row-hint", children: "В режиме «Только орб и точки» текст не показывается — только состояние агента." }) }) : jsx("div", { className: "aui-split-rows", children: [
-          auiRow("bg", "Фон", null, jsx("input", { className: "aui-color", type: "color", value: sb.backgroundColor || "#211e2a", onChange: function (e) { applyPatch({ speechBubble: { backgroundColor: e.target.value } }); } })),
-          auiRow("border", "Цвет границы", null, jsx("input", { className: "aui-color", type: "color", value: sb.borderColor || "#b5a3f5", onChange: function (e) { applyPatch({ speechBubble: { borderColor: e.target.value } }); } })),
-          auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { applyPatch({ speechBubble: { fontColor: e.target.value } }); } })),
-          auiRow("opacity", "Непрозрачность фона", null, auiRange(opacity, 30, 100, 5, "%", false, function (v) { applyPatch({ speechBubble: { opacity: v / 100 } }); })),
-          auiRow("font", "Размер текста", null, auiRange(fontSize, 10, 32, 1, "px", false, function (v) { applyPatch({ speechBubble: { fontSize: v } }); })),
-          auiRow("width", "Ширина окна", null, auiRange(bubbleWidth, 260, 620, 10, "px", false, function (v) { applyPatch({ speechBubble: { width: v } }); })),
-          auiRow("height", "Высота окна", null, auiRange(bubbleHeight, 180, 520, 10, "px", false, function (v) { applyPatch({ speechBubble: { height: v } }); }))
-        ] }),
-        jsx(BubblePreview, { style: previewStyle })
-      ] })
-    ]) : null
-  ] });
+  var mode = sb.mode === "orb" || sb.mode === "subtitles" ? sb.mode : "bubble";
+  var orbOnly = mode === "orb";
+  var hide = typeof sb.hideAfter === "number" ? sb.hideAfter : 10;
+  return auiCard("answers", "Ответы агента", "Пузырь у головы персонажа: орб, точки и текст ответа. Цвета орба по состояниям — во вкладке Orbs.", [
+    auiRow("on", "Показывать ответы", null, auiSwitch(on, busy, function () { applyPatch({ speechBubble: { enabled: !on } }); })),
+    auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"], ["orb", "Только орб и точки"]].map(function (m) {
+      return jsx("button", { key: m[0], type: "button", disabled: busy || !on, className: "aui-seg-btn" + (mode === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ speechBubble: { mode: m[0] } }); }, children: m[1] });
+    }) }), !on),
+    mode === "subtitles" ? jsx("div", { key: "subs-hint", className: "aui-row-hint", style: { padding: "0 2px 6px" }, children: "Субтитры — одна-две строки у персонажа, слова появляются вместе с голосом (или в темпе чтения), пока агент думает — точки. Полный ответ остаётся в чате." }) : null,
+    auiRow("hide", "Скрывать через", hide > 0 ? hide + " с после ответа" : "до следующего ответа", auiRange(hide, 0, 120, 1, " с", busy || !on, function (v) { applyPatch({ speechBubble: { hideAfter: v } }); }), !on),
+    auiRow("font", "Размер текста", null, auiRange(sb.fontSize || 14, 10, 32, 1, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { fontSize: v } }); }), !on || orbOnly),
+    auiRow("bg", "Фон", null, jsx("input", { className: "aui-color", type: "color", value: sb.backgroundColor || "#211e2a", onChange: function (e) { applyPatch({ speechBubble: { backgroundColor: e.target.value } }); } }), !on || orbOnly),
+    auiRow("border", "Цвет границы", null, jsx("input", { className: "aui-color", type: "color", value: sb.borderColor || "#b5a3f5", onChange: function (e) { applyPatch({ speechBubble: { borderColor: e.target.value } }); } }), !on || orbOnly),
+    auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { applyPatch({ speechBubble: { fontColor: e.target.value } }); } }), !on || orbOnly),
+    auiRow("width", "Ширина окна", null, auiRange(sb.width || 330, 260, 620, 10, "px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { width: v } }); }), !on || orbOnly),
+    auiRow("height", "Высота окна", null, auiRange(sb.height || 300, 180, 520, 10, "px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { height: v } }); }), !on || orbOnly)
+  ], auiNote(note));
 }
 
 // ---- accessories and gestures
@@ -735,7 +708,7 @@ function AccessoriesSection() {
   ] });
 }
 
-var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["screen", "На экране"], ["answers", "Ответы агента"], ["address", "Обращение «Алиса»"], ["audio", "Микрофон и динамик"]];
+var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["screen", "На экране"], ["answers", "Ответы агента"], ["address", "Обращение «Алиса»"]];
 function Live2DPage() {
   var tabState = react.useState(function () {
     try { var saved = window.localStorage.getItem("amadeus-live2d-tab"); if (saved && LIVE2D_TABS.some(function (t) { return t[0] === saved; })) return saved; } catch (e) {}
@@ -765,9 +738,13 @@ function Live2DPage() {
   if (tab === "characters") body = jsx(CharactersSection, { onSelect: refreshStatus });
   else if (tab === "props") body = jsx(AccessoriesSection, {});
   else if (tab === "screen") body = jsx("div", { className: "aui-stack", children: [jsx(CharacterSettingsBar, { key: "b", part: "screen", onChange: refreshStatus }), jsx(AudioControlsSection, { key: "s", part: "scale" })] });
-  else if (tab === "answers") body = jsx(CharacterSettingsBar, { part: "answers" });
+  else if (tab === "answers") body = jsx("div", { className: "aui-stack", children: [
+    jsx(CharacterSettingsBar, { key: "v", part: "voice" }),
+    jsx(AudioControlsSection, { key: "m", part: "audio" }),
+    jsx(CharacterSettingsBar, { key: "a", part: "answers" })
+  ] });
   else if (tab === "address") body = jsx(AudioControlsSection, { part: "address" });
-  else body = jsx("div", { className: "aui-stack", children: [jsx(CharacterSettingsBar, { key: "v", part: "voice" }), jsx(AudioControlsSection, { key: "m", part: "audio" })] });
+  else body = jsx(CharacterSettingsBar, { part: "answers" });
   return jsx("div", { className: "aui-page", children: [
     jsx("div", { className: "aui-hero", children: [
       jsx("div", { className: "aui-hero-icon", children: status.preview ? jsx("img", { src: status.preview, alt: "", onError: function (e) { e.target.style.display = "none"; } }) : "2D" }),
