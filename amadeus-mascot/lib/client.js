@@ -54,7 +54,7 @@ window.__ModuleLoader__.load({
 			wait: "curieux", done: "fier", error: "effraye", sleepy: "somnolent",
 		};
 
-		var DEFAULTS = { mode: "dots", shape: "cercle", color: "", size: 112 };
+		var DEFAULTS = { mode: "dots", shape: "cercle", color: "", eyeColor: "#f9f9f9", size: 112 };
 		// Where each decorative layer sits relative to its CSS anchor, measured in
 		// fractions of the mascot size so the position survives the size slider.
 		var OFFSET_SLOTS = ["ring", "badge", "icon"];
@@ -716,6 +716,7 @@ window.__ModuleLoader__.load({
 				mode: source.mode === "mascot" ? "mascot" : DEFAULTS.mode,
 				shape: findId(SHAPES, source.shape, DEFAULTS.shape),
 				color: color,
+				eyeColor: fxHex(source.eyeColor) || DEFAULTS.eyeColor,
 				size: clamp(source.size, 48, 132, DEFAULTS.size),
 				preset: preset,
 				map: map,
@@ -849,10 +850,14 @@ window.__ModuleLoader__.load({
 			if (config.color) return config.color;
 			try {
 				var root = getComputedStyle(document.documentElement);
-				var token = root.getPropertyValue("--dsw-alias-label-primary");
-				if (token && token.trim()) return toHex(token);
+				// Mascot SVGs use the ink as a silhouette and cut the eyes out of it.
+				// The primary text colour is white in dark themes, which turns the
+				// silhouette into a blank white disk against the SVG's white base.
+				// Use the theme accent instead; it stays distinct in both themes.
+				var accent = root.getPropertyValue("--dsw-alias-state-business-primary");
+				if (accent && accent.trim()) return toHex(accent);
 			} catch (error) {}
-			return toHex(getComputedStyle(document.body).color);
+			return "#8b7cf6";
 		}
 
 		// The bloub dump ships the root <svg> with `xmlns` twice. An <img> data
@@ -870,20 +875,21 @@ window.__ModuleLoader__.load({
 			});
 		}
 
-		function colorize(svg, hex) {
-			if (!hex) return svg;
-			return svg.split(SOURCE_BODY).join(hex).split(SOURCE_BODY.toUpperCase()).join(hex);
+		function colorize(svg, bodyHex, eyeHex) {
+			if (bodyHex) svg = svg.split(SOURCE_BODY).join(bodyHex).split(SOURCE_BODY.toUpperCase()).join(bodyHex);
+			if (eyeHex) svg = svg.split("#f9f9f9").join(eyeHex);
+			return svg;
 		}
 
 		function expressionFor(mood) {
 			return config.map[mood] || DEFAULT_MAP[mood] || "neutre";
 		}
 
-		function expressionUrl(shape, expression, hex) {
-			var key = shape + "|" + expression + "|" + hex;
+		function expressionUrl(shape, expression, hex, eyeHex) {
+			var key = shape + "|" + expression + "|" + hex + "|" + eyeHex;
 			if (urlCache[key]) return Promise.resolve(urlCache[key]);
 			return loadSvg(shape, expression).then(function (svg) {
-				var url = "data:image/svg+xml," + encodeURIComponent(colorize(svg, hex));
+				var url = "data:image/svg+xml," + encodeURIComponent(colorize(svg, hex, eyeHex));
 				urlCache[key] = url;
 				return url;
 			});
@@ -1386,10 +1392,11 @@ window.__ModuleLoader__.load({
 			renderBadge(effect, hex);
 			renderIcon(effect, hex);
 			var expression = expressionFor(mood);
-			var key = config.shape + "|" + expression + "|" + hex;
+			var eyeHex = config.eyeColor || DEFAULTS.eyeColor;
+			var key = config.shape + "|" + expression + "|" + hex + "|" + eyeHex;
 			if (key === shownKey) return;
 			shownKey = key;
-			expressionUrl(config.shape, expression, hex).then(function (url) {
+			expressionUrl(config.shape, expression, hex, eyeHex).then(function (url) {
 				if (key !== shownKey || !image) return;
 				image.src = url;
 			}).catch(function () {
@@ -1646,13 +1653,13 @@ window.__ModuleLoader__.load({
 
 			react.useEffect(function () {
 				var alive = true;
-				expressionUrl(props.shape, props.expression, props.color || resolveColor()).then(function (next) {
+				expressionUrl(props.shape, props.expression, props.color || resolveColor(), props.eyeColor || DEFAULTS.eyeColor).then(function (next) {
 					if (alive) setUrl(next);
 				}).catch(function () {
 					if (alive) setUrl("");
 				});
 				return function () { alive = false; };
-			}, [props.shape, props.expression, props.color]);
+			}, [props.shape, props.expression, props.color, props.eyeColor]);
 
 			var offsetOf = function (slot) {
 				if (drag && drag.slot === slot) return { x: drag.x, y: drag.y };
@@ -1760,13 +1767,13 @@ window.__ModuleLoader__.load({
 			var setUrl = state[1];
 			react.useEffect(function () {
 				var alive = true;
-				expressionUrl(props.shape, props.expression, props.color || resolveColor()).then(function (next) {
+				expressionUrl(props.shape, props.expression, props.color || resolveColor(), props.eyeColor || DEFAULTS.eyeColor).then(function (next) {
 					if (alive) setUrl(next);
 				}).catch(function () {
 					if (alive) setUrl("");
 				});
 				return function () { alive = false; };
-			}, [props.shape, props.expression, props.color]);
+			}, [props.shape, props.expression, props.color, props.eyeColor]);
 			return url ? jsx("img", { src: url, alt: "" }) : jsx("span", { className: "ams-cell-empty" });
 		}
 
@@ -1783,7 +1790,7 @@ window.__ModuleLoader__.load({
 					!plain && effect.ring !== "none"
 						? jsx("span", { className: "ams-cell-ring" }, jsx(RingView, { kind: effect.ring, size: 46, color: color }))
 						: null,
-					jsx(ExpressionIcon, { shape: props.shape, expression: expression, color: props.color }),
+					jsx(ExpressionIcon, { shape: props.shape, expression: expression, color: props.color, eyeColor: props.eyeColor }),
 					plain ? null : jsx(IconView, { kind: effect.icon, size: 14, color: color }));
 			};
 			return jsx("div", { className: "ams-picker" },
@@ -2006,6 +2013,7 @@ window.__ModuleLoader__.load({
 							shape: current.shape,
 							expression: previewExpression,
 							color: current.color,
+									eyeColor: current.eyeColor,
 							effect: current.effects[previewMood],
 							offsets: current.offsets,
 							fx: current.fx,
@@ -2021,13 +2029,13 @@ window.__ModuleLoader__.load({
 										onChange: function (event) { apply({ shape: event.target.value }); },
 										children: options(SHAPES),
 									})),
-								jsx(Row, { label: "Цвет", hint: "«Авто» — цвет текста интерфейса" },
+								jsx(Row, { label: "Цвет", hint: "«Авто» — акцентный цвет темы" },
 									jsx("label", { className: "ams-check" },
 										jsx("input", {
 											type: "checkbox",
 											checked: !current.color,
 											onChange: function (event) {
-												apply({ color: event.target.checked ? "" : toHex(getComputedStyle(document.body).color) });
+												apply({ color: event.target.checked ? "" : resolveColor() });
 											},
 										}),
 										"Авто"),
@@ -2037,6 +2045,13 @@ window.__ModuleLoader__.load({
 										value: current.color,
 										onChange: function (event) { apply({ color: event.target.value }); },
 									}) : null),
+								jsx(Row, { label: "Цвет глаз", hint: "Цвет светлых участков лица" },
+									jsx("input", {
+										type: "color",
+										className: "ams-color",
+										value: current.eyeColor,
+										onChange: function (event) { apply({ eyeColor: event.target.value }); },
+									})),
 								jsx(Row, { label: "Размер" },
 									jsx("div", { className: "ams-range" },
 										jsx("input", {
@@ -2103,6 +2118,7 @@ window.__ModuleLoader__.load({
 									value: current.map[key],
 									shape: current.shape,
 									color: current.color,
+									eyeColor: current.eyeColor,
 									effect: effect,
 									label: item[1],
 									onSelect: function (next) {
