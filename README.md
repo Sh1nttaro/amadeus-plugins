@@ -8,7 +8,6 @@
 | `amadeus-live2d` | Live2D-персонаж на рабочем столе, пузырь с ответом агента, озвучка | да |
 | `amadeus-orb` | анимированный орб состояния агента в шапке чата | нет |
 | `amadeus-mascot` | SVG-маскот в шапке чата вместо орба: выражения по состоянию, кольца ldrs, спиннеры react-spinners, Lottie-иконки | нет |
-| [`amadeus-providers`](amadeus-providers/README.md) | свои провайдеры моделей (OpenAI-/Anthropic-/Gemini-совместимые) | нет |
 | [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | нет |
 | `amadeus-desktop-use` | инструменты рабочего стола и отдельный видимый указатель агента | нет |
 
@@ -84,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 ```powershell
 $repo = 'W:\plugins-dsh'
 $profileDir = "$env:USERPROFILE\.dsh\profiles\desktop"
-$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-mascot', 'amadeus-providers', 'amadeus-harness', 'amadeus-desktop-use'
+$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-harness', 'amadeus-desktop-use'
 
 New-Item -ItemType Directory -Force "$profileDir\plugins", "$profileDir\node_modules" | Out-Null
 foreach ($p in $plugins) {
@@ -106,13 +105,12 @@ foreach ($p in $plugins) {
     "amadeus-live2d": "link:./plugins/amadeus-live2d",
     "amadeus-orb": "link:./plugins/amadeus-orb",
     "amadeus-mascot": "link:./plugins/amadeus-mascot",
-    "amadeus-providers": "link:./plugins/amadeus-providers",
     "amadeus-harness": "link:./plugins/amadeus-harness",
     "amadeus-desktop-use": "link:./plugins/amadeus-desktop-use"
   },
   "dsh": {
     "profile": {
-      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-mascot", "amadeus-providers", "amadeus-harness", "amadeus-desktop-use"]
+      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-harness", "amadeus-desktop-use"]
     }
   }
 }
@@ -234,10 +232,9 @@ Lottie-иконка `react-useanimations` (300) — настраиваются �
 оставляет орб как есть. Библиотеки лежат в `assets/vendor` и отдаются по HTTP, в профиль не
 ставятся. Подробнее — [`amadeus-mascot/README.md`](amadeus-mascot/README.md).
 
-### `amadeus-providers` и `amadeus-harness`
+### `amadeus-harness`
 
-См. [`amadeus-providers/README.md`](amadeus-providers/README.md) и
-[`amadeus-harness/README.md`](amadeus-harness/README.md).
+См. [`amadeus-harness/README.md`](amadeus-harness/README.md).
 
 ## Источники моделей и анимаций
 
