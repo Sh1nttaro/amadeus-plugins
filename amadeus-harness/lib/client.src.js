@@ -10,6 +10,7 @@ window.__ModuleLoader__.load({
     try { reactDom = require("react-dom"); } catch (e) { reactDom = null; }
 
     var AUI_CSS = __AUI_CSS__;
+    var AUI_REFINEMENT = ".aui-page{--aui-accent:#b19aff;--aui-line:color-mix(in srgb,var(--aui-text) 13%,transparent);--aui-hover:color-mix(in srgb,var(--aui-text) 7%,transparent);max-width:1040px;gap:22px;padding-top:8px}.aui-hero{gap:20px;padding:24px 26px;border-color:color-mix(in srgb,var(--aui-accent) 22%,var(--aui-line));border-radius:20px;background:radial-gradient(80% 180% at 0% 50%,color-mix(in srgb,var(--aui-accent) 17%,transparent),transparent 72%),linear-gradient(115deg,color-mix(in srgb,var(--aui-accent) 6%,var(--aui-bg)),var(--aui-bg))}.aui-hero-icon{width:56px;height:56px;border-radius:18px;background:color-mix(in srgb,var(--aui-accent) 16%,transparent);font-size:16px}.aui-hero-title{font-size:19px;line-height:26px;letter-spacing:-.02em}.aui-hero-sub{font-size:13px;line-height:19px}.aui-card{overflow:visible;border:0;border-top:1px solid var(--aui-line);border-radius:0;background:transparent}.aui-card-head{padding:20px 0 12px}.aui-card-head h3{font-size:16px;line-height:24px}.aui-card-body{padding:0 0 10px}.aui-row{min-height:54px;gap:24px}.aui-btn{height:36px;border-radius:10px;transition:background .16s ease,transform .16s ease}.aui-btn:hover:not(:disabled){transform:translateY(-1px)}.aui-btn:focus-visible,.aui-tab:focus-visible{outline:2px solid var(--aui-accent);outline-offset:3px}.aui-page ::selection{background:color-mix(in srgb,var(--aui-accent) 36%,transparent);color:var(--aui-text)}@media(max-width:680px){.aui-hero{align-items:flex-start;padding:18px}.aui-row{gap:10px}}";
     var HX_CSS = ".hx-card{display:flex;flex-direction:column;border:1px solid var(--aui-line);border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--aui-text) 2.5%,transparent)}"
       + ".hx-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:14px 16px 6px}"
       + ".hx-title{font-size:15px;font-weight:600;line-height:22px}"
@@ -241,7 +242,7 @@ window.__ModuleLoader__.load({
       if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=\"amadeus-harness\"]") === null) {
         var tag = document.createElement("style");
         tag.dataset.pluginCss = "amadeus-harness";
-        tag.textContent = AUI_CSS + HX_CSS;
+        tag.textContent = AUI_CSS + AUI_REFINEMENT + HX_CSS;
         document.head.appendChild(tag);
       }
       try {

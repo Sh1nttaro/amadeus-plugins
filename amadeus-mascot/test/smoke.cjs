@@ -332,29 +332,9 @@ if (!tree || tree.type !== "div") throw new Error("settings section did not rend
     throw new Error(`badge must render BeatLoader, got ${lastRender && lastRender.type}`);
   }
 
-  // Presets: one click sets shape, the eight expression pairs and the effects.
-  const presetIds = window.amadeusMascot.presets().map((preset) => preset.id);
-  for (const id of ["auto", "sense", "neon", "robot", "quiet"]) {
-    if (!presetIds.includes(id)) throw new Error(`preset ${id} is missing from the client`);
-  }
-  const neon = window.amadeusMascot.preset("neon");
-  if (!neon || neon.preset !== "neon") throw new Error("preset('neon') was not applied");
-  if (neon.effects.sleepy.ring !== "dot-stream") throw new Error("neon is missing the sleepy ring");
-  if (neon.effects.speaking.icon !== "none") throw new Error("neon must not add icons");
-  if (neon.map.speaking !== "hilare") throw new Error("neon is missing its speaking expression");
-
-  const sense = window.amadeusMascot.preset("sense");
-  if (sense.shape !== "capsule") throw new Error(`sense shape must be capsule, got ${sense.shape}`);
-  if (sense.effects.done.icon !== "checkCircle") throw new Error("sense is missing the done icon");
-  if (sense.effects.thinking.ring !== "none") throw new Error("sense must not add rings");
-
-  const quiet = window.amadeusMascot.preset("quiet");
-  if (quiet.effects.tool.ring !== "none" || quiet.effects.tool.badge !== "dot") {
-    throw new Error("quiet must keep rings off and its tool badge on");
-  }
-
+  // Manual expression mapping remains available after removing preset controls.
   const custom = window.amadeusMascot.update({ map: { idle: "surpris" } });
-  if (custom.preset !== "custom") throw new Error(`manual map edit must become custom, got ${custom.preset}`);
+  if (custom.map.idle !== "surpris") throw new Error(`manual map edit was not saved: ${custom.map.idle}`);
 
   // The sidebar slides the header; the mascot must follow on the next frame, not
   // after a timer tick.

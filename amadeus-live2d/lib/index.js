@@ -651,20 +651,20 @@ function apply(ctx) {
 
     webServer.register({
       kind: 'exact',
-      path: '/amadeus-live2d/speak-log',
-      handler: (req, res) => {
-        sendJson(res, 200, { log: speakLog, now: Date.now() });
+      path: '/amadeus-live2d/voice-test',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end(); return; }
+        const body = await readJson(req);
+        try { sendJson(res, 200, await http('/voice-test', body, 300000)); }
+        catch (e) { sendJson(res, 200, { ok: false, error: e.message }); }
       },
     });
 
     webServer.register({
       kind: 'exact',
-      path: '/amadeus-live2d/voice-import',
-      handler: async (req, res) => {
-        if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }); res.end(); return; }
-        const body = await readJson(req);
-        try { const r = await http('/voice-import', body); sendJson(res, 200, r); }
-        catch (e) { sendJson(res, 200, { ok: false, error: e.message }); }
+      path: '/amadeus-live2d/speak-log',
+      handler: (req, res) => {
+        sendJson(res, 200, { log: speakLog, now: Date.now() });
       },
     });
 

@@ -27696,15 +27696,26 @@ class Voice {
     gain.gain.value = Math.max(0, Math.min(1, devices.inputVolume / 100));
     const processor = context.createScriptProcessor(4096, 1, 1);
     const chunks = [];
+    const speech = { active: false, voiced: 0, silent: 0, floor: 0.003, total: 0 };
     processor.onaudioprocess = (event) => {
       const samples = event.inputBuffer.getChannelData(0);
       let sum = 0;
       for (const value of samples) sum += value * value;
-      this.level = Math.min(1, Math.sqrt(sum / samples.length) * 4);
+      const rms = Math.sqrt(sum / samples.length);
+      this.level = Math.min(1, rms * 4);
       if (!test) this.api.voiceLevel(this.level);
       if (test) return;
       chunks.push(new Float32Array(samples));
-      if (chunks.length * 4096 > MAX_SECONDS * context.sampleRate) void this.stop(true);
+      speech.total += samples.length;
+      if (!speech.active) {
+        speech.floor = Math.max(0.0015, Math.min(0.02, speech.floor * 0.995 + rms * 0.005));
+        if (rms > Math.max(0.008, speech.floor * 2.8)) speech.voiced += samples.length;
+        else speech.voiced = Math.max(0, speech.voiced - samples.length);
+        if (speech.voiced >= 0.18 * context.sampleRate) speech.active = true;
+      } else if (rms > Math.max(0.005, speech.floor * 1.6)) speech.silent = 0;
+      else speech.silent += samples.length;
+      if (speech.active && speech.silent >= 0.85 * context.sampleRate) void this.stop(true);
+      if (speech.total > MAX_SECONDS * context.sampleRate) void this.stop(true);
     };
     source.connect(gain);
     gain.connect(processor);
