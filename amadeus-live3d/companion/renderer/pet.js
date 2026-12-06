@@ -2419,6 +2419,14 @@ function placeBubble() {
   const style = settings.speechBubble || {};
   const text = bubble.last ? bubble.last.text || bubble.last.status : '';
   bubble.w = orb ? 200 : fittedBubbleWidth(text, style.width || 220, style.fontSize); bubble.h = orb ? 200 : (style.height || 140);
+  const isStatus = bubble.last && bubble.last.phase && bubble.last.phase !== 'answer';
+  if (portrait.on && (isStatus || style.mode === 'subtitles')) {
+    const left = clamp(portrait.cx - bubble.w / 2, 8, W - bubble.w - 8);
+    const top = clamp(portrait.cy - portrait.r - bubble.h - 10, 8, H - bubble.h - 8);
+    bubbleFrame.style.width = bubble.w + 'px'; bubbleFrame.style.height = bubble.h + 'px';
+    bubbleFrame.style.left = Math.round(left) + 'px'; bubbleFrame.style.top = Math.round(top) + 'px';
+    return portrait.cx < W / 2 ? 'right' : 'left';
+  }
   const head = headWorld();
   let hx = head.x, hy = H - head.y;
   if (portrait.on) { hx = portrait.cx - portrait.r * 0.6; hy = portrait.cy - portrait.r * 0.4; }
@@ -2615,7 +2623,24 @@ function sentenceCut(line) {
   }
   return cut;
 }
-/** How far the raw text can be taken now: whole lines (not inside a ``` block) and whole sentences of the last one. */
+/** Flush a clause before the full sentence arrives, without cutting in the middle of a word. */
+function progressiveCut(line) {
+  let natural = 0, m;
+  const pauses = /[,;:]\s+/g;
+  while ((m = pauses.exec(line))) {
+    const cut = m.index + 1;
+    if (cut >= 42 && cut <= 112) natural = cut;
+  }
+  if (natural) return natural;
+  if (line.length < 112) return 0;
+  let cut = line.lastIndexOf(' ', 96);
+  if (cut < 64) cut = line.indexOf(' ', 96);
+  if (cut < 64 || cut > 120) return 0;
+  const head = line.slice(0, cut);
+  const count = (c) => head.split(c).length - 1;
+  return count('`') % 2 || count('*') % 2 || count('(') > count(')') || count('[') > count(']') ? 0 : cut;
+}
+/** How far text can be spoken: complete lines/sentences or an early clause-sized chunk, never a partial word. */
 function safeCut(raw, from) {
   let cut = from, pos = from, fence = false;
   for (;;) {
@@ -2626,7 +2651,8 @@ function safeCut(raw, from) {
       if (!fence && !marks && !/^\s*[|{}[\]"]/.test(line)) {
         const c = sentenceCut(line);
         if (c) cut = pos + c;
-        else if (from === 0 && cut === 0 && line.length > 200) {              // a very long first sentence: up to a comma
+        else { const p = progressiveCut(line); if (p) cut = pos + p; }
+        if (!c && !cut && from === 0 && line.length > 200) {                    // a very long first sentence: up to a comma
           const k = line.lastIndexOf(', ', 180);
           if (k > 60 && sentenceCut(line.slice(0, k) + '. ') === k + 2) cut = pos + k + 2;
         }
@@ -2648,7 +2674,9 @@ function feedStream(id, text, final) {
   if (st.muted) { st.done = text.length; return; }
   const cut = final ? text.length : safeCut(text, st.done);
   if (cut > st.done) {
-    const parts = speechParts(captionText(text.slice(st.done, cut)).text);
+    let segment = text.slice(st.done, cut);
+    if (cut < text.length && !/[.!?…,:;]\s*$/.test(segment)) segment = segment.trimEnd() + ',';
+    const parts = speechParts(captionText(segment).text);
     st.done = cut;
     if (parts.length) { st.queue.push(...parts); st.said = true; }
   }

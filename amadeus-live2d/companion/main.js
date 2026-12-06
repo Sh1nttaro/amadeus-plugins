@@ -863,6 +863,17 @@ function placeBubble() {
   const size = bubbleSize();
   const bounds = figureBounds();
   const work = screen.getDisplayMatching(bounds).workArea;
+  const statusOnly = lastBubbleSpeech && lastBubbleSpeech.phase && lastBubbleSpeech.phase !== 'answer';
+  if (portrait.enabled && (statusOnly || speechBubble.mode === 'subtitles')) {
+    const d = portrait.size || 220;
+    const px = portrait.x >= 0 ? portrait.x : work.x + work.width - d - 28;
+    const py = portrait.y >= 0 ? portrait.y : work.y + work.height - d - 44;
+    const x = Math.max(work.x + 8, Math.min(px + (d - size.width) / 2, work.x + work.width - size.width - 8));
+    const y = Math.max(work.y + 8, py - size.height - 10);
+    bubble.setBounds({ x: Math.round(x), y: Math.round(y), ...size });
+    sendBubbleSide(px + d / 2 < x + size.width / 2 ? 'right' : 'left');
+    return;
+  }
   const overlap = Math.round(bounds.width * LIVE2D_BUBBLE_OVERLAP);
   const top = Math.max(work.y + 8, bounds.y + Math.round(bounds.height * 0.05));
   const left = bounds.x - size.width + overlap;
