@@ -4932,20 +4932,32 @@ function framePath(width, height) {
 function layout() {
   const width = window.innerWidth;
   const height = window.innerHeight;
+  const compact = bubble.classList.contains("compact-answer") || bubble.classList.contains("compact-status");
   const right = tailSide === "right";
   if (bubble.classList.contains("orb-only")) {
     // Orb-only: no frame, the orb is centred by CSS.
     content.style.top = content.style.left = content.style.right = content.style.bottom = "";
+    content.style.transform = "";
     return;
   }
-  content.style.top = "14px";
+  if (bubble.classList.contains("subtitle-only")) {
+    content.style.top = "50%";
+    content.style.left = content.style.right = "0";
+    content.style.bottom = "auto";
+    content.style.transform = "translateY(-50%)";
+    const fontSize = parseFloat(textLine.style.fontSize) || 14;
+    textLine.style.maxHeight = `${Math.max(48, Math.min(height - 28, fontSize * 1.45 * 3))}px`;
+    return;
+  }
+  content.style.transform = "";
+  content.style.top = compact ? "8px" : "14px";
   content.style.bottom = "auto";
   content.style.left = right ? "20px" : "36px";
   content.style.right = right ? "36px" : "20px";
   // Text scrolls inside the bubble: give it whatever height the window has left.
   const header = content.getBoundingClientRect().height - textLine.getBoundingClientRect().height;
   textLine.style.maxHeight = `${Math.max(48, height - 40 - header)}px`;
-  const body = Math.max(72, Math.min(height - 12, Math.round(content.getBoundingClientRect().height) + 30));
+  const body = Math.max(compact ? 44 : 72, Math.min(height - 12, Math.round(content.getBoundingClientRect().height) + (compact ? 12 : 30)));
   const path = framePath(width, body + 12);
   shape.setAttribute("d", path);
   shadow.setAttribute("d", path);
@@ -4997,11 +5009,17 @@ function render(speech) {
   const orbCfg = style.orb && typeof style.orb === "object" ? style.orb[phase.startsWith("tool_") ? "tool" : phase] || {} : {};
   const colors = /^#[0-9a-f]{6}$/i.test(orbCfg.color || "") ? [orbCfg.color, lighterHex(orbCfg.color)] : null;
   bubble.classList.toggle("orb-only", style.mode === "orb");
+  bubble.classList.toggle("subtitle-only", style.mode === "subtitles");
+  const compactText = String(speech.text || "").trim();
+  bubble.classList.toggle("compact-answer", compactText.length > 0 && compactText.length <= 48 && (phase === "speaking" || phase === "done"));
+  bubble.classList.toggle("compact-status", !compactText && !!String(speech.status || "").trim() && ["thinking", "tool", "connecting"].includes(phase));
   bubble.style.setProperty("--accent", (colors || STATE_COLORS[phase])[0]);
+  bubble.style.setProperty("--border", /^#[0-9a-f]{6}$/i.test(style.borderColor || "") ? style.borderColor : (colors || STATE_COLORS[phase])[0]);
   bubble.style.setProperty("--font", `"${style.fontFamily}", "Segoe UI", sans-serif`);
   bubble.style.setProperty("--color", style.fontColor);
   bubble.style.setProperty("--muted", withAlpha(style.fontColor, 0.65));
   const alpha = Math.max(0, Math.min(1, style.opacity));
+  bubble.style.setProperty("--subtitle-bg", withAlpha(style.backgroundColor, alpha));
   fillTop.setAttribute("stop-color", lighten(style.backgroundColor, 1.18));
   fillTop.setAttribute("stop-opacity", String(alpha));
   fillBase.setAttribute("stop-color", style.backgroundColor);
@@ -5012,9 +5030,10 @@ function render(speech) {
   const status = speech.status.trim().slice(0, 240);
   activity.textContent = status && !sameText(status, LABELS[phase]) ? status : "";
   activity.hidden = !activity.textContent;
-  progress.hidden = speech.final;
   final = speech.final;
   const next = speech.text.trim();
+  bubble.classList.toggle("subtitle-speaking", style.mode === "subtitles" && !!next);
+  progress.hidden = speech.final || style.mode === "subtitles" && !!next;
   // A different (not continued) answer starts following the tail again.
   if (!next.startsWith(answer.slice(0, 40))) followTail = true;
   answer = next;

@@ -27605,6 +27605,84 @@ function downsample(chunks, rate) {
   }
   return result;
 }
+class WakeListener {
+  constructor(api, getSettings, getVoice, onState) { this.api = api; this.getSettings = getSettings; this.getVoice = getVoice; this.onState = onState; this.on = false; this.stream = null; this.ctx = null; this.proc = null; this.pre = []; this.buf = []; this.voiced = 0; this.silent = 0; this.total = 0; this.floor = 0.004; this.busy = false; this.waiting = []; this.nameUntil = 0; this.deviceId = ''; }
+  async sync(settings) {
+    const wanted = !!(settings && settings.listen && settings.listen.enabled) && !settings.hidden;
+    const device = (settings && settings.voiceDevices && settings.voiceDevices.inputDeviceId) || '';
+    if (this.on && (!wanted || device !== this.deviceId)) this.stop();
+    if (wanted && !this.on) await this.start(device);
+  }
+  async start(device) {
+    if (this.on) return;
+    this.on = true;
+    try {
+      const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      if (device) audio.deviceId = { ideal: device };
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio });
+      if (!this.on) { this.stream.getTracks().forEach((track) => track.stop()); return; }
+      this.deviceId = device;
+      this.ctx = new AudioContext(); await this.ctx.resume().catch(() => {});
+      const source = this.ctx.createMediaStreamSource(this.stream);
+      this.proc = this.ctx.createScriptProcessor(2048, 1, 1);
+      this.proc.onaudioprocess = (event) => this.chunk(new Float32Array(event.inputBuffer.getChannelData(0)));
+      source.connect(this.proc); this.proc.connect(this.ctx.destination);
+      this.api.voiceRecording(true); this.onState("listening");
+    } catch (error) {
+      this.on = false; this.stop();
+      const name = error instanceof DOMException ? error.name : "";
+      this.onState("idle", name === "NotFoundError" ? "Микрофон не найден: выберите устройство в настройках." : name === "NotReadableError" ? "Микрофон занят другой программой." : "Не удалось включить постоянное прослушивание. Проверьте доступ к микрофону.");
+    }
+  }
+  stop() {
+    this.on = false; this.reset(); this.waiting = [];
+    try { this.proc?.disconnect(); this.stream?.getTracks().forEach((track) => track.stop()); this.ctx?.close(); } catch {}
+    this.proc = this.stream = this.ctx = null; this.deviceId = "";
+    this.api.voiceRecording(!!this.getVoice()?.recordingNow); this.onState(this.getVoice()?.recordingNow ? "listening" : "idle");
+  }
+  reset() { this.pre = []; this.buf = []; this.voiced = 0; this.silent = 0; this.total = 0; }
+  chunk(data) {
+    const voice = this.getVoice();
+    if (!this.on || voice?.recordingNow) { this.reset(); return; }
+    let sum = 0; for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+    const rms = Math.sqrt(sum / data.length), rate = this.ctx.sampleRate, n = data.length;
+    this.floor = clamp(this.floor * 0.995 + rms * 0.005, 0.0015, 0.05);
+    const threshold = Math.max(0.012, this.floor * 3.2);
+    if (!this.buf.length) {
+      this.pre.push(data); while (this.pre.length * n > 0.45 * rate) this.pre.shift();
+      if (rms > threshold) this.voiced += n; else this.voiced = Math.max(0, this.voiced - n);
+      if (this.voiced >= 0.16 * rate) { this.buf = this.pre.slice(); this.total = this.buf.length * n; this.pre = []; this.silent = 0; }
+      return;
+    }
+    this.buf.push(data); this.total += n;
+    if (rms > threshold * 0.8) this.silent = 0; else this.silent += n;
+    if (this.silent >= 0.6 * rate || this.total >= 15 * rate) this.finish(rate);
+  }
+  finish(rate) {
+    const chunks = this.buf, total = this.total; this.reset();
+    if (total < 0.4 * rate) return;
+    const item = { wav: wav(downsample(chunks, rate)), onlyStop: this.getVoice()?.pumping >= 0 || !!this.getVoice()?.source };
+    if (this.busy) { if (this.waiting.length < 2) this.waiting.push(item); return; }
+    this.busy = true; this.process(item);
+  }
+  async process(item) {
+    let current = item;
+    while (current) {
+      try {
+        this.onState("sending");
+        const follow = Date.now() < this.nameUntil;
+        const result = await this.api.voiceListen(current.wav, follow, current.onlyStop);
+        if (result && result.stop) { this.nameUntil = 0; this.onState("idle", "Ответ остановлен."); }
+        else if (result && result.named) { this.nameUntil = Date.now() + 7000; this.onState("listening", "Скажите фразу."); }
+        else if (result && result.sent) { this.nameUntil = 0; this.onState("listening", "Фраза отправлена агенту."); }
+        else if (result && !result.ok && result.error) { this.onState("idle", result.error); setTimeout(() => { if (this.on) this.onState("listening"); }, 6000); }
+        else this.onState("listening");
+      } catch (error) { this.onState("idle", error instanceof Error ? error.message : String(error)); setTimeout(() => { if (this.on) this.onState("listening"); }, 6000); }
+      current = this.waiting.shift();
+    }
+    this.busy = false;
+  }
+}
 const special = (id2) => id2 === "default" || id2 === "communications" || !id2;
 /**
  * How to play one synthesised sentence: the engine's own silence around it is cut off, every sentence
@@ -28105,7 +28183,13 @@ class Stage {
     this.voice = new Voice(api, () => this.settings, (state, note) => {
       this.pushToTalk = state !== "idle";
       this.portraitVoiceState = state;
-      this.api.voiceRecording(state === "listening");
+      this.api.voiceRecording(state === "listening" || !!this.wake?.on);
+      this.onVoice(state, note);
+      this.updatePortraitControls();
+    });
+    this.wake = new WakeListener(api, () => this.settings, () => this.voice, (state, note) => {
+      this.portraitVoiceState = state;
+      this.api.voiceRecording(state === "listening" || !!this.voice?.recordingNow);
       this.onVoice(state, note);
       this.updatePortraitControls();
     });
@@ -28282,6 +28366,7 @@ class Stage {
     this.props.dispose();
     this.character?.dispose();
     this.character = null;
+    this.wake.stop();
     void this.voice.stop(false);
     this.voice.stopSpeaking();
   }
@@ -28292,6 +28377,7 @@ class Stage {
   }
   async applySettings(settings) {
     this.settings = settings;
+    void this.wake.sync(settings);
     this.updatePortraitControls();
     const hidden = settings.hidden === true;
     if (hidden !== this.hidden) {

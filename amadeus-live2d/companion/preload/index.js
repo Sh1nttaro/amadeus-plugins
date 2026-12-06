@@ -10,6 +10,7 @@ const api = {
   uploadPreview: (modelId, png) => electron.ipcRenderer.invoke("preview:upload", modelId, png),
   hasPreview: (modelId) => electron.ipcRenderer.invoke("preview:exists", modelId),
   voiceTurn: (wav) => electron.ipcRenderer.invoke("voice:turn", wav),
+  voiceListen: (wav, follow, onlyStop) => electron.ipcRenderer.invoke("voice:listen", wav, follow, onlyStop),
   nextSpeech: (epoch) => electron.ipcRenderer.invoke("voice:next", epoch),
   hushSpeech: () => electron.ipcRenderer.send("voice:hush"),
   toggleVoiceMute: () => electron.ipcRenderer.send("voice:mute-toggle"),

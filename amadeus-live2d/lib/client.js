@@ -371,7 +371,7 @@ function auiNote(note) {
   return note ? jsx("div", { className: "aui-note" + (note.error ? " aui-note-error" : ""), children: note.text }) : null;
 }
 
-var DEFAULT_SPEECH_BUBBLE = { enabled: true, mode: "bubble", backgroundColor: "#211e2a", borderColor: "#b5a3f5", opacity: 0.94, fontColor: "#f5f3fa", fontSize: 14, width: 330, height: 300, hideAfter: 10 };
+var DEFAULT_SPEECH_BUBBLE = { enabled: true, mode: "bubble", backgroundColor: "#211e2a", borderColor: "#b5a3f5", opacity: 0.94, fontColor: "#f5f3fa", fontSize: 14, width: 220, height: 140, hideAfter: 10 };
 function settingsFrom(d) {
   return { hidden: d.hidden, portrait: d.portrait || { enabled: false, size: 220 }, behaviors: d.behaviors || {}, voiceReplies: d.voiceReplies || {}, voices: d.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], voiceDevices: d.voiceDevices || {}, speechBubble: d.speechBubble || DEFAULT_SPEECH_BUBBLE, voiceError: d.voiceError || null };
 }
@@ -420,7 +420,7 @@ var PREVIEW_PHASES = [
   ["thinking", "Думает", { text: "", final: false, phase: "thinking", status: "Думаю…" }],
   ["tool", "Инструмент", { text: "", final: false, phase: "tool", status: "bash" }],
   ["answer", "Отвечает", { text: "Так будет выглядеть ответ агента рядом с персонажем. Пока ответ приходит, пузырь сам листает вниз, а длинный текст можно прокрутить колесом мыши — например, чтобы перечитать начало.", final: false, phase: "answer", status: "" }],
-  ["done", "Готово", { text: "Ответ готов. Наведите курсор на пузырь — он не исчезнет, пока вы читаете.", final: true, phase: "answer", status: "" }]
+  ["done", "Готово", { text: "Ответ готов.", final: true, phase: "answer", status: "" }]
 ];
 /** The real companion bubble (bubble.html served by the host) driven over postMessage. */
 function BubblePreview(props) {
@@ -440,8 +440,14 @@ function BubblePreview(props) {
     window.addEventListener("message", onMessage);
     return function () { window.removeEventListener("message", onMessage); };
   }, []);
-  var width = props.style.mode === "orb" ? 200 : props.style.width || 330;
-  var height = props.style.mode === "orb" ? 200 : props.style.height || 300;
+  var sample = PREVIEW_PHASES.filter(function (p) { return p[0] === phase; })[0][2];
+  var sampleText = sample.text || sample.status || "";
+  var maxWidth = props.style.width || 220;
+  var width = props.style.mode === "orb" ? 200 : Math.min(maxWidth, Math.max(120, Math.ceil(52 + Array.from(sampleText).length * (props.style.fontSize || 14) * 0.54)));
+  var compact = sampleText.length <= 48;
+  var fontSize = props.style.fontSize || 14;
+  var subtitleLines = Math.ceil(sampleText.length / Math.max(1, Math.floor((width - 36) / (fontSize * 0.52))));
+  var height = props.style.mode === "orb" ? 200 : props.style.mode === "subtitles" ? Math.min(props.style.height || 140, Math.max(52, Math.min(3, subtitleLines) * fontSize * 1.45 + 26)) : compact ? 80 : props.style.height || 140;
   react.useEffect(function () {
     var stage = stageRef.current;
     if (!stage) return;
@@ -460,7 +466,6 @@ function BubblePreview(props) {
   react.useEffect(function () {
     var frame = frameRef.current;
     if (!ready || !frame || !frame.contentWindow) return;
-    var sample = PREVIEW_PHASES.filter(function (p) { return p[0] === phase; })[0][2];
     frame.contentWindow.postMessage({ source: "amadeus-bubble-preview", side: "right", speech: Object.assign({}, sample, { style: props.style }) }, "*");
   }, [ready, phase, styleKey]);
   var orbOnly = props.style.mode === "orb";
@@ -567,9 +572,10 @@ function CharacterSettingsBar(props) {
   var mode = sb.mode === "orb" || sb.mode === "subtitles" ? sb.mode : "bubble";
   var orbOnly = mode === "orb";
   var hide = typeof sb.hideAfter === "number" ? sb.hideAfter : 10;
-  return auiCard("answers", "Ответы агента", "Пузырь у головы персонажа: орб, точки и текст ответа. Цвета орба по состояниям — во вкладке Orbs.", [
+  return auiCard("answers", "Ответы агента", "Ответ рядом с персонажем: пузырь с текстом или субтитры.", [
+    jsx(BubblePreview, { key: "preview", style: sb }),
     auiRow("on", "Показывать ответы", null, auiSwitch(on, busy, function () { applyPatch({ speechBubble: { enabled: !on } }); })),
-    auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"], ["orb", "Только орб и точки"]].map(function (m) {
+    auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"]].map(function (m) {
       return jsx("button", { key: m[0], type: "button", disabled: busy || !on, className: "aui-seg-btn" + (mode === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ speechBubble: { mode: m[0] } }); }, children: m[1] });
     }) }), !on),
     mode === "subtitles" ? jsx("div", { key: "subs-hint", className: "aui-row-hint", style: { padding: "0 2px 6px" }, children: "Субтитры — одна-две строки у персонажа, слова появляются вместе с голосом (или в темпе чтения), пока агент думает — точки. Полный ответ остаётся в чате." }) : null,
@@ -578,8 +584,8 @@ function CharacterSettingsBar(props) {
     auiRow("bg", "Фон", null, jsx("input", { className: "aui-color", type: "color", value: sb.backgroundColor || "#211e2a", onChange: function (e) { applyPatch({ speechBubble: { backgroundColor: e.target.value } }); } }), !on || orbOnly),
     auiRow("border", "Цвет границы", null, jsx("input", { className: "aui-color", type: "color", value: sb.borderColor || "#b5a3f5", onChange: function (e) { applyPatch({ speechBubble: { borderColor: e.target.value } }); } }), !on || orbOnly),
     auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { applyPatch({ speechBubble: { fontColor: e.target.value } }); } }), !on || orbOnly),
-    auiRow("width", "Ширина окна", null, auiRange(sb.width || 330, 260, 620, 10, "px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { width: v } }); }), !on || orbOnly),
-    auiRow("height", "Высота окна", null, auiRange(sb.height || 300, 180, 520, 10, "px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { height: v } }); }), !on || orbOnly)
+    auiRow("width", "Макс. ширина пузыря", "Короткие фразы сжимаются до содержимого.", auiRange(sb.width || 220, 120, 620, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { width: v } }); }), !on || orbOnly),
+    auiRow("height", "Макс. высота пузыря", "Длинный ответ можно прокрутить внутри пузыря.", auiRange(sb.height || 140, 80, 520, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { height: v } }); }), !on || orbOnly)
   ], auiNote(note));
 }
 
@@ -723,10 +729,10 @@ function AccessoriesSection() {
   ] });
 }
 
-var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["screen", "На экране"], ["answers", "Ответы агента"], ["address", "Обращение «Алиса»"]];
+var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["screen", "На экране"], ["answers", "Ответы агента"]];
 function Live2DPage() {
   var tabState = react.useState(function () {
-    try { var saved = window.localStorage.getItem("amadeus-live2d-tab"); if (saved && LIVE2D_TABS.some(function (t) { return t[0] === saved; })) return saved; } catch (e) {}
+    try { var saved = window.localStorage.getItem("amadeus-live2d-tab"); if (saved === "address") return "answers"; if (saved && LIVE2D_TABS.some(function (t) { return t[0] === saved; })) return saved; } catch (e) {}
     return "characters";
   });
   var tab = tabState[0], setTab = tabState[1];
@@ -756,9 +762,9 @@ function Live2DPage() {
   else if (tab === "answers") body = jsx("div", { className: "aui-stack", children: [
     jsx(CharacterSettingsBar, { key: "v", part: "voice" }),
     jsx(AudioControlsSection, { key: "m", part: "audio" }),
-    jsx(CharacterSettingsBar, { key: "a", part: "answers" })
+    jsx(CharacterSettingsBar, { key: "a", part: "answers" }),
+    jsx(AudioControlsSection, { key: "address", part: "address" })
   ] });
-  else if (tab === "address") body = jsx(AudioControlsSection, { part: "address" });
   else body = jsx(CharacterSettingsBar, { part: "answers" });
   return jsx("div", { className: "aui-page", children: [
     jsx("div", { className: "aui-hero", children: [
@@ -775,7 +781,7 @@ function Live2DPage() {
   ] });
 }
 function AudioControlsSection(props) {
-  var cfgState = react.useState({ modelScale: 1, radioEnabled: false, voiceDevices: {}, voices: ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"] });
+  var cfgState = react.useState({ modelScale: 1, radioEnabled: false, voiceDevices: {}, listen: { enabled: false, wake: "алиса" }, voices: ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"] });
   var cfg = cfgState[0], setCfg = cfgState[1];
   var devState = react.useState({ inputs: [], outputs: [] });
   var dev = devState[0], setDev = devState[1];
@@ -790,7 +796,7 @@ function AudioControlsSection(props) {
 
   var loadCfg = function () {
     fetch("/amadeus-live2d/settings").then(function (r) { return r.json(); }).then(function (d) {
-      if (d && d.ok) setCfg({ modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], sttUrl: d.sttUrl || "" });
+      if (d && d.ok) setCfg({ modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], listen: d.listen || { enabled: false, wake: "алиса" } });
     }).catch(function () {});
   };
   var loadDevices = function () {
@@ -814,7 +820,7 @@ function AudioControlsSection(props) {
   }, []);
 
   var push = usePatchQueue(function (d) {
-    setCfg(function (prev) { return { modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || prev.voices, sttUrl: d.sttUrl || "" }; });
+    setCfg(function (prev) { return { modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || prev.voices, listen: d.listen || prev.listen }; });
   }, function (text) { setNote({ text: text, error: true }); });
   var applyPatch = function (patch) {
     setNote(null);
@@ -822,6 +828,7 @@ function AudioControlsSection(props) {
       var next = mergePatch(prev, patch);
       if (patch.scale != null) next.modelScale = patch.scale;
       if (patch.radioEnabled != null) next.radioEnabled = patch.radioEnabled;
+      if (patch.listen) next.listen = Object.assign({}, next.listen || {}, patch.listen);
       return next;
     });
     push(patch);
@@ -909,8 +916,10 @@ function AudioControlsSection(props) {
     ].concat(list.filter(function (d) { return d.deviceId && d.deviceId !== "default"; }).map(function (d, i) { return jsx("option", { key: d.deviceId + ":" + i, value: d.deviceId, children: d.label || (fallback + " " + (i + 1)) }); })) });
   };
   if (props && props.part === "address") {
-    return auiCard("speech-input", "Обращение «Алиса»", "Голосовой ввод в Live2D запускается вручную: кнопкой микрофона в меню персонажа или режимом рации ниже. Постоянное пробуждение по имени, как в Live3D, пока доступно только в Live3D.", [
-      auiRow("stt", "Свой сервер распознавания", "Адрес OpenAI-совместимого API (например LiteLLM: https://…/v1). Запись голоса и ключ LITELLM_API_KEY из DSH отправляются на этот сервер. Если поле пустое, речь распознаётся локально через Whisper.", jsx("input", { className: "aui-select", type: "text", placeholder: "локально", defaultValue: cfg.sttUrl || "", key: "u" + (cfg.sttUrl || ""), style: { width: 240 }, onBlur: function (e) { var v = e.target.value.trim(); if (v !== (cfg.sttUrl || "") && (!v || /^https?:\/\//.test(v))) applyPatch({ sttUrl: v }); }, onKeyDown: function (e) { if (e.key === "Enter") e.target.blur(); } })),
+      var listen = cfg.listen || { enabled: false, wake: "алиса" };
+      return auiCard("speech-input", "Обращение «" + ((listen.wake || "алиса").replace(/^./, function (c) { return c.toUpperCase(); })) + "»", "Скажите имя и фразу — она сама отправится в чат агента. Распознавание выполняется локально на этом компьютере.", [
+      auiRow("listen-on", "Слушать всегда", "Когда включено, микрофон ждёт имя. Чтобы остановить ответ, скажите только «" + (listen.wake || "алиса") + " стоп».", auiSwitch(!!listen.enabled, busy, function () { applyPatch({ listen: { enabled: !listen.enabled } }); })),
+      auiRow("listen-wake", "Имя", "Слово, на которое она откликается.", jsx("input", { className: "aui-select", type: "text", defaultValue: listen.wake || "алиса", key: listen.wake || "алиса", style: { width: 140 }, onBlur: function (e) { var v = e.target.value.trim(); if (v && v !== listen.wake) applyPatch({ listen: { wake: v } }); }, onKeyDown: function (e) { if (e.key === "Enter") e.target.blur(); } }), !listen.enabled),
       auiRow("radio", "Режим рации", "Зажмите кнопку, пока говорите; отпустите — фраза попадёт в поле чата.", auiSwitch(!!cfg.radioEnabled, busy, function () { applyPatch({ radioEnabled: !cfg.radioEnabled }); })),
       cfg.radioEnabled ? jsx("div", { key: "ptt", className: "aui-ptt-wrap", children: jsx("button", { className: "aui-ptt" + (recording ? " aui-ptt-on" : ""), type: "button",
         onPointerDown: function (e) { e.preventDefault(); startRecording(); },
@@ -994,10 +1003,17 @@ async function sendToCompanionChat(text, retried) {
 function pollChatMessage() {
   setInterval(function () {
     fetch("/amadeus-live2d/chat-message").then(function (r) { return r.json(); }).then(function (d) {
-      if (!d || !d.ok || !d.text) return;
+      if (!d || !d.ok) return;
+      if (d.stop) { stopAgents([companionChat.sid]); return; }
+      if (!d.text) return;
       sendToCompanionChat(d.text).then(function (ok) { if (!ok && typeof injectChat === "function") injectChat(d.text, true); });
     }).catch(function () {});
   }, 1500);
+}
+function stopAgents(ids) {
+  var remote = companionChat.remote;
+  if (!remote || !remote.session || typeof remote.session.cancel !== "function") return;
+  ids.filter(Boolean).forEach(function (sid) { Promise.resolve(remote.session.cancel({ sessionId: sid })).catch(function (e) { clog("stop " + sid + ": " + e); }); });
 }
 function makeApi(base) {
   function req(p, opts) {

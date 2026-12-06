@@ -45,7 +45,7 @@ const settings = {
   quality: 'high',                   // render scale: normal | high | ultra
   shadeTint: 'neutral',              // shade colour of clothes: neutral (grey) | author (VRoid lilac)
   behaviors: { walk: true, climb: true, sleep: true, cursor: true, hideFullscreen: true, physics: true },
-  speechBubble: { enabled: true, mode: 'bubble', hideAfter: 10, backgroundColor: '#211e2a', fontColor: '#f5f3fa', opacity: 0.94, fontSize: 14, orb: {} },
+  speechBubble: { enabled: true, mode: 'bubble', hideAfter: 10, backgroundColor: '#211e2a', borderColor: '#b5a3f5', fontColor: '#f5f3fa', opacity: 0.94, fontSize: 14, width: 220, height: 140, orb: {} },
   clipRoles: {},                     // animation file -> role
   // Local Qwen3-TTS speaker preset; live2D/live3D share one local model service.
   voice: { enabled: false, muted: false, speaker: 'Serena', reactions: true, instruct: DEFAULT_VOICE_INSTRUCT },
@@ -54,7 +54,7 @@ const settings = {
   // bubble (portrait) mode: head and shoulders in a round frame in a corner, like Kyndred's watch & play
   portrait: { enabled: false, auto: true, size: 220, x: -1, y: -1 },
   // hands-free: always listening, phrases with her name go to the agent with a note on the screen
-  listen: { enabled: false, wake: 'алиса', screen: true, follow: true, sttUrl: '' },   // sttUrl: the user's own OpenAI-compatible server for Whisper ('' = recognise locally)
+  listen: { enabled: false, wake: 'алиса', screen: true, follow: true },
   touch: { enabled: true, lines: true },                       // pat / boop / poke reactions and their little phrases
   look: { shadow: true, rim: true, symbols: true },             // contact shadow under the feet, soft rim light, emotion symbols
 };
@@ -73,7 +73,6 @@ function sanitizeDevices(p) {
 }
 function sanitizeListen(p) {
   const out = pickBools(p, ['enabled', 'screen', 'follow']);
-  if (typeof p.sttUrl === 'string' && (p.sttUrl === '' || /^https?:\/\/[^\s]{3,300}$/.test(p.sttUrl))) out.sttUrl = p.sttUrl.replace(/\/+$/, '');
   if (typeof p.wake === 'string') { const w = p.wake.toLowerCase().replace(/[^a-zа-яё ]/gi, '').trim().slice(0, 24); if (w.length >= 3) out.wake = w; }
   return out;
 }
@@ -114,9 +113,11 @@ function sanitizeBubble(p) {
   if (typeof p.enabled === 'boolean') out.enabled = p.enabled;
   if (p.mode === 'orb' || p.mode === 'bubble' || p.mode === 'subtitles') out.mode = p.mode;
   if (typeof p.hideAfter === 'number' && isFinite(p.hideAfter)) out.hideAfter = clamp(Math.round(p.hideAfter), 0, 600);
-  for (const k of ['backgroundColor', 'fontColor']) if (typeof p[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(p[k])) out[k] = p[k];
+  for (const k of ['backgroundColor', 'borderColor', 'fontColor']) if (typeof p[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(p[k])) out[k] = p[k];
   if (typeof p.opacity === 'number' && isFinite(p.opacity)) out.opacity = clamp(p.opacity, 0.3, 1);
   if (typeof p.fontSize === 'number' && isFinite(p.fontSize)) out.fontSize = clamp(Math.round(p.fontSize), 10, 32);
+  if (typeof p.width === 'number' && isFinite(p.width)) out.width = clamp(Math.round(p.width), 120, 620);
+  if (typeof p.height === 'number' && isFinite(p.height)) out.height = clamp(Math.round(p.height), 80, 520);
   if (p.orb && typeof p.orb === 'object') out.orb = p.orb;
   return out;
 }
@@ -139,7 +140,7 @@ function applySettingsPatch(p) {
   if (p.voiceDevices && typeof p.voiceDevices === 'object') Object.assign(settings.voiceDevices, sanitizeDevices(p.voiceDevices));
   if (typeof p.radio === 'boolean') settings.radio = p.radio;
   if (p.portrait && typeof p.portrait === 'object') Object.assign(settings.portrait, sanitizePortrait(p.portrait));
-  if (p.listen && typeof p.listen === 'object') { Object.assign(settings.listen, sanitizeListen(p.listen)); if (settings.listen.enabled && !settings.hidden && !useProviderStt()) sttEnsure(1).catch(() => {}); }
+  if (p.listen && typeof p.listen === 'object') { Object.assign(settings.listen, sanitizeListen(p.listen)); if (settings.listen.enabled && !settings.hidden) sttEnsure(1).catch(() => {}); }
   saveSettings();
   pushSettings();
   if (settings.hidden && !wasHidden) switchOff();
@@ -215,28 +216,6 @@ async function qwenSynthesize(text, speaker, instruct, preview = false) {
   const error = await res.json().catch(() => ({}));
   throw new Error(error.error || 'Qwen TTS HTTP ' + res.status);
 }
-/** The user's Whisper server:
-/** The user's Whisper server: the key and the recording go there and nowhere else ('' = none). */
-function sttUrl() { return String(settings.listen.sttUrl || process.env.LITELLM_BASE_URL || '').replace(/\/+$/, ''); }
-const useProviderStt = () => !!(process.env.LITELLM_API_KEY && sttUrl());
-async function transcribe(dataB64, type, filename) {
-  if (typeof dataB64 !== 'string' || !dataB64) return { ok: false, error: 'Нет аудиоданных.' };
-  const baseUrl = sttUrl();
-  const apiKey = process.env.LITELLM_API_KEY || '';
-  const buf = Buffer.from(dataB64, 'base64');
-  if (buf.length < 1000) return { ok: false, error: 'Аудио слишком короткое.' };
-  if (!baseUrl) return transcribeLocal(buf);
-  const mime = typeof type === 'string' && type ? type : 'audio/wav';
-  const fd = new FormData();
-  fd.append('model', 'groq/whisper-large-v3-turbo');
-  fd.append('file', new Blob([buf], { type: mime }), typeof filename === 'string' && filename ? filename : (mime.includes('webm') ? 'audio.webm' : 'audio.wav'));
-  const headers = {};
-  if (apiKey) headers.authorization = `Bearer ${apiKey}`;
-  const res = await fetch(`${baseUrl}/audio/transcriptions`, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) return { ok: false, error: `stt http ${res.status}` };
-  const j = await res.json().catch(() => ({}));
-  return { ok: true, text: String(j.text || '').trim() };
-}
 const pendingChat = [];                                         // recognised speech for the DSH composer: { text, send }
 const chatWaiters = new Set();                                  // long-polling /chat-message requests
 const STOP_TTL = 5000, PHRASE_TTL = 120000;                      // a late "стоп" must not cancel the next run
@@ -287,13 +266,8 @@ async function transcribeLocal(buf) {
   const j = await r.json().catch(() => ({}));
   return { ok: !!j.ok, text: String(j.text || '').trim(), error: j.error, via: 'local' };
 }
-/** The DSH provider (LiteLLM Whisper) when its key is there, the local faster-whisper otherwise. */
-async function transcribeAny(buf) {
-  if (useProviderStt()) {
-    try { const r = await transcribe(buf.toString('base64'), 'audio/wav', 'audio.wav'); if (r.ok) return { ...r, via: 'provider' }; } catch {}
-  }
-  return transcribeLocal(buf);
-}
+/** Local faster-whisper; recordings are never sent to a configured remote STT endpoint. */
+const transcribeAny = (buf) => transcribeLocal(buf);
 function wakeNames() {
   const w = String(settings.listen.wake || 'алиса').toLowerCase().trim().replace(/\s+/g, ' ');
   const extra = w === 'алиса' ? ['алис', 'alice', 'элис', 'олис'] : [];
@@ -693,8 +667,12 @@ function startWorldLoop() {
       if (d) { lastWorld = d; lastWorldAt = Date.now(); }
       const sample = d || (lastWorldAt && Date.now() - lastWorldAt > 1800 ? { windows: [], fg: 0, full: false } : null);
       if (sample && win && !win.isDestroyed()) {
-        const area = overlayArea();
-        const windows = (sample.windows || []).map((w) => ({ id: w.id, x: w.x - area.x, y: w.y - area.y, w: w.w, h: w.h, max: w.max, title: w.title }));
+        const display = screen.getPrimaryDisplay();
+        const area = display.workArea;
+        const scale = display.scaleFactor || 1;
+        // desktop-helper reports physical Win32 pixels; Electron renderer bounds
+        // and screen APIs use DIP. Normalize before doing ledge hit-testing.
+        const windows = (sample.windows || []).map((w) => ({ id: w.id, x: w.x / scale - area.x, y: w.y / scale - area.y, w: w.w / scale, h: w.h / scale, max: w.max, title: w.title }));
         // A minimized window can leave a stale fullscreen flag on some desktops.
         // Only use it while its foreground HWND is still a visible, non-minimized window.
         const foregroundFullscreen = !!sample.full && windows.some((w) => w.id === sample.fg);
@@ -749,7 +727,7 @@ function switchOn() {
   if (!win || win.isDestroyed()) createWindow();
   startHelper();
   setTimeout(qwenWarm, 4000);                                     // load Qwen once before the first answer
-  setTimeout(() => { if (settings.listen.enabled && !settings.hidden && !useProviderStt()) sttEnsure(1).catch(() => {}); }, 3000);   // listening on: load Whisper before the first phrase
+  setTimeout(() => { if (settings.listen.enabled && !settings.hidden) sttEnsure(1).catch(() => {}); }, 3000);   // listening on: load Whisper before the first phrase
   if (settings.activeModelId && modelInfo(settings.activeModelId)) selectModel(settings.activeModelId).catch((e) => process.stderr.write('[pet] restore failed: ' + e.message + '\n'));
 }
 function stopServers() {
@@ -842,7 +820,7 @@ function registerIpc() {
     catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   });
   ipcMain.on('voice:onset', () => startScreenNote());
-  ipcMain.on('voice:recording', (_e, recording) => { if (recording && !useProviderStt()) sttEnsure(1).catch(() => {}); });
+  ipcMain.on('voice:recording', (_e, recording) => { if (recording) sttEnsure(1).catch(() => {}); });
   ipcMain.handle('voice:listen', async (_e, wav, follow, onlyStop, session) => {
     const buf = Buffer.isBuffer(wav) ? wav : wav instanceof ArrayBuffer ? Buffer.from(wav) : ArrayBuffer.isView(wav) ? Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength) : null;
     try { return await listenPhrase(buf, !!follow, !!onlyStop, typeof session === 'string' ? session : ''); } catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }

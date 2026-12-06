@@ -16,6 +16,7 @@ const inject = ['tools'];
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPANION_DIR = path.join(__dirname, '..', 'companion');
 const MODELS_DIR = path.join(COMPANION_DIR, 'models');
+const BUBBLE_DIR = path.join(COMPANION_DIR, 'renderer', 'bubble');
 const DOWNLOADS_DIR = path.join(homedir(), 'Downloads');
 const UPLOAD_LIMIT = 1024 * 1024 * 1024;
 
@@ -416,7 +417,7 @@ function apply(ctx) {
   }));
   ctx.tools.register(defineTool({
     name: 'companion_status_3d',
-    description: 'What the 3D companion is doing now (state, sleeping, energy, mood, where it stands).',
+    description: 'What the 3D companion is doing now (state, sleeping, mood, and where it stands).',
     parameters: {},
     output: looseOut,
     async execute() { return command('status'); },
@@ -520,6 +521,27 @@ function apply(ctx) {
     });
     route('/amadeus-live3d/transcribe', 'POST', (b) => http('/transcribe', b, 90000));
     route('/amadeus-live3d/voices', 'GET', () => http('/voices'));
+    let bubblePreviewCache = null;
+    webServer.register({
+      kind: 'prefix', path: '/amadeus-live3d/bubble-preview',
+      handler: (req, res) => {
+        try {
+          if (req.method !== 'GET' || foreign(req)) { res.writeHead(403); res.end(); return; }
+          const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/amadeus-live3d\/bubble-preview\/?/, '');
+          if (!rel || rel === 'index.html') {
+            if (!bubblePreviewCache) bubblePreviewCache = readFileSync(path.join(BUBBLE_DIR, 'bubble.html'), 'utf8').replace('<head>', '<head>\n<base href="/amadeus-live3d/bubble-preview/">');
+            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+            res.end(bubblePreviewCache);
+            return;
+          }
+          if (!/^assets\/bubble-[A-Za-z0-9_-]+\.(js|css)$/.test(rel)) { res.writeHead(404); res.end(); return; }
+          const file = path.join(BUBBLE_DIR, rel);
+          if (!existsSync(file)) { res.writeHead(404); res.end(); return; }
+          res.writeHead(200, { 'content-type': rel.endsWith('.js') ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8', 'cache-control': 'no-cache' });
+          createReadStream(file).pipe(res);
+        } catch { res.writeHead(500); res.end(); }
+      },
+    });
     webServer.register({
       kind: 'exact', path: '/amadeus-live3d/import-upload',
       handler: async (req, res) => {

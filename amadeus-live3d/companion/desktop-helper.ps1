@@ -21,6 +21,7 @@ public static class AmadeusDesk {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr dpiContext);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
   [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int s);
@@ -37,6 +38,9 @@ public static class AmadeusDesk {
   }
 
   public static string Query(uint ownPid) {
+    // Keep native window rectangles in physical pixels; main.js converts them
+    // to Electron's DIP coordinate space using the primary display scale.
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
     var items = new List<string>();
     EnumWindows((h, l) => {
       if (!IsWindowVisible(h) || IsIconic(h)) return true;

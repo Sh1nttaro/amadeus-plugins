@@ -378,12 +378,12 @@ window.__ModuleLoader__.load({
       var ls = cfg.listen || {};
       var wakeTitle = (ls.wake || "алиса").replace(/^./, function (c) { return c.toUpperCase(); });
       return jsx("div", { className: "aui-stack", children: [
-        auiCard("listen", "Обращение «" + wakeTitle + "»", "Микрофон слушает постоянно. Фраза с её именем («" + wakeTitle + ", почему не собирается?») сама уходит агенту в открытый чат DSH — вместе с тем, что у вас на экране. Останавливает её и агента только фраза «" + wakeTitle + " стоп». Речь распознаётся на этом компьютере (Whisper); со своим сервером ниже — на нём.", [
+        auiCard("listen", "Обращение «" + wakeTitle + "»", "Микрофон слушает постоянно. Фраза с её именем («" + wakeTitle + ", почему не собирается?») сама уходит агенту в открытый чат DSH — вместе с тем, что у вас на экране. Останавливает её и агента только фраза «" + wakeTitle + " стоп». Речь распознаётся локально на этом компьютере.", [
           auiRow("listen-on", "Слушать всегда", "Пока она говорит, микрофон ждёт только «" + wakeTitle + " стоп». Включается и в меню по правому клику.", auiSwitch(!!ls.enabled, function () { patch({ listen: { enabled: !ls.enabled } }); })),
           auiRow("listen-wake", "Имя", "Слово, на которое она откликается.", jsx("input", { className: "aui-select", type: "text", defaultValue: ls.wake || "алиса", key: ls.wake || "алиса", style: { width: 140 }, onBlur: function (e) { var v = e.target.value.trim(); if (v && v !== ls.wake) patch({ listen: { wake: v } }); }, onKeyDown: function (e) { if (e.key === "Enter") e.target.blur(); } }), !ls.enabled),
           auiRow("listen-screen", "Что на экране", "Добавлять к фразе заголовок и текст активного окна (код, ошибка в терминале, страница). Окна с паролями, банками и приватные вкладки не читаются.", auiSwitch(ls.screen !== false, function () { patch({ listen: { screen: ls.screen === false } }); }), !ls.enabled),
           auiRow("listen-follow", "Продолжать разговор", "8 секунд после её ответа можно говорить без имени.", auiSwitch(ls.follow !== false, function () { patch({ listen: { follow: ls.follow === false } }); }), !ls.enabled),
-          auiRow("listen-url", "Свой сервер распознавания", "Адрес OpenAI-совместимого API (например LiteLLM: https://…/v1) — туда уходят запись голоса и ключ LITELLM_API_KEY из DSH. Пусто — всё распознаётся локально.", jsx("input", { className: "aui-select", type: "text", placeholder: "локально", defaultValue: ls.sttUrl || "", key: "u" + (ls.sttUrl || ""), style: { width: 240 }, onBlur: function (e) { var v = e.target.value.trim(); if (v !== (ls.sttUrl || "") && (!v || /^https?:\/\//.test(v))) patch({ listen: { sttUrl: v } }); }, onKeyDown: function (e) { if (e.key === "Enter") e.target.blur(); } }))
+
         ]),
         auiCard("mic", "Микрофон и динамик", "Голосовое сообщение агенту: правый клик по персонажу → «Микрофон» (ещё раз — отправить) или режим рации ниже. Речь распознаётся и вставляется в поле ввода.", [
           auiRow("in", "Микрофон", null, deviceSelect("input", dev.inputs, "Микрофон")),
@@ -590,6 +590,48 @@ window.__ModuleLoader__.load({
       ] });
     }
 
+    var PREVIEW_PHASES = [
+      ["thinking", "Думает", { text: "", final: false, phase: "thinking", status: "Думаю…" }],
+      ["tool", "Инструмент", { text: "", final: false, phase: "tool", status: "bash" }],
+      ["answer", "Отвечает", { text: "Так будет выглядеть ответ агента рядом с персонажем. Пока ответ приходит, пузырь сам листает вниз, а длинный текст можно прокрутить колесом мыши — например, чтобы перечитать начало.", final: false, phase: "answer", status: "" }],
+      ["done", "Готово", { text: "Ответ готов.", final: true, phase: "answer", status: "" }]
+    ];
+    function BubblePreview(props) {
+      var frameRef = react.useRef(null); var stageRef = react.useRef(null);
+      var readyState = react.useState(false); var ready = readyState[0], setReady = readyState[1];
+      var scaleState = react.useState(1); var scale = scaleState[0], setScale = scaleState[1];
+      var phaseState = react.useState("answer"); var phase = phaseState[0], setPhase = phaseState[1];
+      react.useEffect(function () {
+        var onMessage = function (e) { var frame = frameRef.current; if (frame && e.source === frame.contentWindow && e.data && e.data.source === "pet-bubble" && e.data.ready) setReady(true); };
+        window.addEventListener("message", onMessage);
+        return function () { window.removeEventListener("message", onMessage); };
+      }, []);
+      var sample = PREVIEW_PHASES.filter(function (p) { return p[0] === phase; })[0][2];
+      var sampleText = sample.text || sample.status || "";
+      var maxWidth = props.style.width || 220;
+      var width = props.style.mode === "orb" ? 200 : Math.min(maxWidth, Math.max(120, Math.ceil(52 + Array.from(sampleText).length * (props.style.fontSize || 14) * 0.54)));
+      var compact = sampleText.length <= 48;
+      var fontSize = props.style.fontSize || 14;
+      var subtitleLines = Math.ceil(sampleText.length / Math.max(1, Math.floor((width - 36) / (fontSize * 0.52))));
+      var height = props.style.mode === "orb" ? 200 : props.style.mode === "subtitles" ? Math.min(props.style.height || 140, Math.max(52, Math.min(3, subtitleLines) * fontSize * 1.45 + 26)) : compact ? 80 : props.style.height || 140;
+      react.useEffect(function () {
+        var stage = stageRef.current; if (!stage) return;
+        var update = function () { setScale(Math.min(1, Math.max(1, stage.clientWidth - 24) / width, Math.max(1, stage.clientHeight - 24) / height)); };
+        update();
+        if (typeof ResizeObserver === "undefined") { window.addEventListener("resize", update); return function () { window.removeEventListener("resize", update); }; }
+        var observer = new ResizeObserver(update); observer.observe(stage); return function () { observer.disconnect(); };
+      }, [width, height]);
+      var styleKey = JSON.stringify(props.style);
+      react.useEffect(function () {
+        var frame = frameRef.current; if (!ready || !frame || !frame.contentWindow) return;
+        frame.contentWindow.postMessage({ source: "pet-bubble", side: "right", speech: Object.assign({}, sample, { style: props.style }) }, "*");
+      }, [ready, phase, styleKey]);
+      return jsx("div", { className: "aui-live-preview", children: [
+        jsx("div", { className: "aui-live-stage", ref: stageRef, children: jsx("div", { className: "aui-live-frame-wrap", style: { width: Math.round(width * scale) + "px", height: Math.round(height * scale) + "px" }, children: jsx("iframe", { ref: frameRef, title: "Предпросмотр пузыря", src: "/amadeus-live3d/bubble-preview/", className: "aui-live-frame", style: { width: width + "px", height: height + "px", transform: "scale(" + scale + ")" } }) }) }),
+        jsx("div", { className: "aui-seg aui-live-phases", children: PREVIEW_PHASES.map(function (p) { return jsx("button", { key: p[0], type: "button", className: "aui-seg-btn" + (phase === p[0] ? " aui-seg-btn-active" : ""), onClick: function () { setPhase(p[0]); }, children: p[1] }); }) })
+      ] });
+    }
+
     // ---- answers (speech bubble) ----
     function AnswersTab() {
       var s = useSettings(); var cfg = s[0], patch = s[1];
@@ -597,16 +639,20 @@ window.__ModuleLoader__.load({
       var sb = cfg.speechBubble || {};
       var on = sb.enabled !== false;
       var hide = typeof sb.hideAfter === "number" ? sb.hideAfter : 10;
-      return jsx("div", { className: "aui-stack", children: [jsx(VoiceCard, { key: "voice" }), jsx(MicCard, { key: "mic" }), auiCard("answers", "Ответы агента", "Пузырь у головы персонажа: орб, точки и текст ответа (тот же, что у live2D). Цвета орба по состояниям — во вкладке Orbs.", [
+      return jsx("div", { className: "aui-stack", children: [jsx(VoiceCard, { key: "voice" }), jsx(MicCard, { key: "mic" }), auiCard("answers", "Ответы агента", "Ответ рядом с персонажем: пузырь с текстом или субтитры.", [
+        jsx(BubblePreview, { key: "preview", style: Object.assign({ mode: "bubble", width: 220, height: 140, backgroundColor: "#211e2a", borderColor: "#b5a3f5", fontColor: "#f5f3fa", fontSize: 14 }, sb) }),
         auiRow("on", "Показывать ответы", null, auiSwitch(on, function () { patch({ speechBubble: { enabled: !on } }); })),
-        auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"], ["orb", "Только орб и точки"]].map(function (m) {
+        auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"]].map(function (m) {
           return jsx("button", { key: m[0], type: "button", className: "aui-seg-btn" + ((sb.mode || "bubble") === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { patch({ speechBubble: { mode: m[0] } }); }, children: m[1] });
         }) }), !on),
         sb.mode === "subtitles" ? jsx("div", { key: "subs-hint", className: "aui-row-hint aui-howto-pad", children: "Субтитры — как в Kyndred: одна-две строки у персонажа, слова появляются вместе с голосом (или в темпе чтения), пока агент думает — точки. Полный ответ остаётся в чате." }) : null,
         auiRow("hide", "Скрывать через", hide > 0 ? hide + " с после ответа" : "до следующего ответа", auiRange(hide, 0, 120, 1, " с", function (v) { patch({ speechBubble: { hideAfter: v } }); }), !on),
         auiRow("font", "Размер текста", null, auiRange(sb.fontSize || 14, 10, 32, 1, " px", function (v) { patch({ speechBubble: { fontSize: v } }); }), !on || sb.mode === "orb"),
         auiRow("bg", "Фон", null, jsx("input", { className: "aui-color", type: "color", value: sb.backgroundColor || "#211e2a", onChange: function (e) { patch({ speechBubble: { backgroundColor: e.target.value } }); } }), !on || sb.mode === "orb"),
-        auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { patch({ speechBubble: { fontColor: e.target.value } }); } }), !on || sb.mode === "orb")
+        auiRow("border", "Цвет границы", null, jsx("input", { className: "aui-color", type: "color", value: sb.borderColor || "#b5a3f5", onChange: function (e) { patch({ speechBubble: { borderColor: e.target.value } }); } }), !on || sb.mode === "orb"),
+        auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { patch({ speechBubble: { fontColor: e.target.value } }); } }), !on || sb.mode === "orb"),
+        auiRow("width", "Макс. ширина пузыря", "Короткие фразы сжимаются до содержимого.", auiRange(sb.width || 220, 120, 620, 10, " px", function (v) { patch({ speechBubble: { width: v } }); }), !on || sb.mode === "orb"),
+        auiRow("height", "Макс. высота пузыря", "Длинный ответ можно прокрутить внутри пузыря.", auiRange(sb.height || 140, 80, 520, 10, " px", function (v) { patch({ speechBubble: { height: v } }); }), !on || sb.mode === "orb")
       ])] });
     }
 
@@ -634,7 +680,7 @@ window.__ModuleLoader__.load({
           jsx("div", { key: "i", className: "aui-hero-icon", children: status && status.preview ? jsx("img", { src: status.preview, alt: "", onError: function (e) { e.target.style.display = "none"; } }) : "3D" }),
           jsx("div", { key: "t", className: "aui-hero-text", children: [
             jsx("div", { key: "a", className: "aui-hero-title", children: [status && status.name ? status.name : "3D-компаньон", pill] }),
-            jsx("div", { key: "b", className: "aui-hero-sub", children: st && typeof st.energy === "number" ? "Энергия " + Math.round((st.energy || 0) * 100) + "% · настроение " + Math.round((st.joy || 0) * 100) + "%" + (st.surface && st.surface !== "floor" && st.surface !== "air" ? " · на окне «" + String(st.surface).slice(0, 40) + "»" : "") : "Живой VRM-персонаж на рабочем столе: гуляет, сидит на окнах, засыпает и отвечает вместе с агентом." })
+            jsx("div", { key: "b", className: "aui-hero-sub", children: st ? "Состояние: " + (STATE_RU[st.state] || st.state) : "Живой VRM-персонаж на рабочем столе: гуляет, сидит на окнах и отвечает вместе с агентом." })
           ] })
         ] }),
         jsx("nav", { key: "tabs", className: "aui-tabs", role: "tablist", children: TABS.map(function (t) {

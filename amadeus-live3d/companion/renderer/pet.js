@@ -70,7 +70,7 @@ const pet = {
   x: 0, y: 0, vx: 0, vy: 0, speed: 0, yaw: 0, yawTarget: 0, tilt: 0, squash: 1,
   state: 'none', stateT: 0, stateDur: 0, next: null,
   surface: { kind: 'floor' }, walkTo: null, jumpTo: null,
-  energy: 1, boredom: 0, joy: 0.5, lastTouch: 0, lastSeenUser: performance.now(),
+  boredom: 0, lastTouch: 0, lastSeenUser: performance.now(),
   sleeping: false, talking: false, phase: 'idle',
   gesture: null, manual: new Map(), emotion: {}, emotionUntil: 0,
 };
@@ -826,7 +826,9 @@ async function loadClips() {
 function syncIdleClip(force) {
   if (pet.frozen || pet.state !== 'idle' || (pet.gesture && pet.gesture.clip)) return;
   const busy = pet.phase === 'thinking' || pet.phase === 'tool';
-  const want = busy || portrait.on ? '' : pet.talking && clips.byRole.talk ? 'talk' : clips.byRole.idle ? 'idle' : '';   // in the bubble: calm procedural stance facing the viewer
+  // Keep the idle pose procedural: imported looping "idle" clips often contain
+  // busy head/arm motion. Speech clips remain available while the character talks.
+  const want = busy || portrait.on ? '' : pet.talking && clips.byRole.talk ? 'talk' : '';
   if (!force && want === clips.currentRole) return;
   if (want) playRole(want, { once: false, fade: 0.5 }); else stopClip(0.5);
 }
@@ -1344,7 +1346,7 @@ const SIT_VARIANTS = {
 const CROUCH = { leftUpperLeg: [-1.05, 0, 0.1], rightUpperLeg: [-1.05, 0, -0.1], leftLowerLeg: [1.95, 0, 0], rightLowerLeg: [1.95, 0, 0], leftFoot: [-0.6, 0, 0], rightFoot: [-0.6, 0, 0],
   spine: [0.35, 0, 0], chest: [0.1, 0, 0], head: [-0.22, 0, 0], leftUpperArm: [-0.7, 0, -1.0], rightUpperArm: [-0.7, 0, 1.0], leftLowerArm: [0, -0.35, 0], rightLowerArm: [0, 0.35, 0] };
 function pickSitVariant() {
-  const w = { clip: clips.byRole.sit ? 2 : 0, knees: 2, cross: 2.2, hug: 1 + (mood.name === 'sad' || pet.energy < 0.4 ? 2.5 : 0), side: 1.6, kneel: 1 + (mood.name === 'proud' || mood.name === 'relaxed' ? 1.5 : 0) };
+  const w = { clip: clips.byRole.sit ? 2 : 0, knees: 2, cross: 2.2, hug: 1 + (mood.name === 'sad' ? 2.5 : 0), side: 1.6, kneel: 1 + (mood.name === 'proud' || mood.name === 'relaxed' ? 1.5 : 0) };
   let total = 0; for (const k in w) total += w[k];
   let r = Math.random() * total;
   for (const k in w) if ((r -= w[k]) <= 0) return k;
@@ -1941,7 +1943,7 @@ function updateFace(dt, now) {
     if (face.blinkT < 0 && (now > face.nextBlink || face.forceBlink)) {
       face.blinkT = 0; face.forceBlink = false;
       face.doubleBlink = Math.random() < 0.15;
-      face.nextBlink = now + rand(2200, 6000) * (pet.energy < 0.3 ? 0.6 : 1);
+      face.nextBlink = now + rand(2200, 6000);
     }
     if (face.blinkT >= 0) {
       face.blinkT += dt;
@@ -1958,8 +1960,6 @@ function updateFace(dt, now) {
   if (pet.state === 'held') target.surprised = Math.max(target.surprised, 0.45);
   if (asleep) target.relaxed = 0.6;
   if (petting.active) target.happy = Math.max(target.happy, 0.95);
-  if (!asleep && pet.joy > 0.6 && !target.sad && !target.angry) target.happy = Math.max(target.happy, (pet.joy - 0.6) * 0.6);
-  if (pet.talking && pet.joy > 0.45) target.happy = Math.max(target.happy, 0.15);
   for (const k of Object.keys(target)) {
     const want = Math.max(target[k], gf[k] || 0);
     const cur = face.emoBlend[k] || 0;
@@ -2028,7 +2028,8 @@ function rebuildLedges() {
   const ledges = [];
   const minTop = pet.heightPx * 0.55;            // room above the edge for the body
   ws.forEach((w, i) => {
-    if (w.max || w.y < minTop || w.y > H - 30) return;
+    // Maximized windows are valid ledges too, provided there is room above them.
+    if (w.y < minTop || w.y > H - 30) return;
     if (/^Amadeus( 3D)?$|^Amadeus — /.test(w.title || '')) return;   // our own transparent companion windows
     let segs = [[Math.max(0, w.x + 14), Math.min(W, w.x + w.w - 14)]];
     for (let j = 0; j < i; j++) {               // windows above in z-order hide parts of the edge
@@ -2119,8 +2120,8 @@ function decide(now) {
   if (pet.next && now < pet.next) return;
   if (agentControl()) { pet.next = now + 4000; return; }                      // the agent decides what she does
   const b = settings.behaviors;
-  // sleepy when the user is away for a while or energy is low
-  if (b.sleep && (world.idle > 240 || pet.energy < 0.15)) { goSleep(); return; }
+  // Sleep follows system inactivity.
+  if (b.sleep && world.idle > 240) { goSleep(); return; }
   const onLedge = pet.surface.kind === 'window';
   if (portrait.on && agentControl()) { pet.next = now + 4000; return; }
   if (portrait.on) {                                                         // in the bubble: calm, and in tune with what is on screen
@@ -2129,7 +2130,7 @@ function decide(now) {
     else if (kind === 'video') { if (r2 < 0.35) setMood(pick(['relaxed', 'happy', 'surprised']), 5, 0.7); }
     else if (kind === 'music') { if (r2 < 0.4) setMood('relaxed', 6, 0.8); }
     else if (kind === 'code') { if (r2 < 0.3) setMood('thinking', 4, 0.6); }
-    else if (r2 < 0.12) gesture(pet.energy < 0.4 ? 'yawn' : 'stretch');
+    else if (r2 < 0.12) gesture('stretch');
     else if (r2 < 0.22) gesture(pick(['nod', 'giggle']));
     pet.next = now + rand(9000, 20000);
     return;
@@ -2143,10 +2144,10 @@ function decide(now) {
     ['vibe', kind === 'music' ? 2.5 : 0],
     ['watch', kind === 'video' ? 3 : 0],
     ['climb', b.climb && world.ledges.length ? 2 + pet.boredom * 2 : 0],
-    ['sit', 2.5 + (1 - pet.energy) * 4 + (onLedge ? 2 : 0)],
-    ['stretch', pet.energy < 0.6 ? 1.2 : 0.4],
-    ['dance', pet.joy > 0.75 ? 0.6 : 0.1],
-    ['pose', clips.byRole.pose ? (pet.joy > 0.6 ? 0.35 : 0.12) : 0],
+    ['sit', 2.5 + (onLedge ? 2 : 0)],
+    ['stretch', 0.7],
+    ['dance', 0.1],
+    ['pose', clips.byRole.pose ? 0.12 : 0],
     ['visit', b.walk && cursorNear(6) && now - cursor.t < 4000 ? 1.2 : 0],
   ];
   let total = options.reduce((s, o) => s + o[1], 0), r = Math.random() * total, choice = 'stand';
@@ -2158,8 +2159,8 @@ function decide(now) {
     case 'think': setMood('thinking', 5, 0.6); break;
     case 'vibe': if (Math.random() < 0.4 && clips.byRole.dance) gesture('dance'); else { setMood('relaxed', 6, 0.8); gesture('rock'); } break;
     case 'watch': if (Math.random() < 0.6) sit(); setMood(pick(['relaxed', 'happy']), 6, 0.7); break;
-    case 'fidget': gesture(pick(pet.energy < 0.5 ? ['shift', 'rock'] : ['shift', 'tap_foot', 'rock'])); break;
-    case 'stretch': gesture(pet.energy < 0.4 ? 'yawn' : 'stretch'); break;
+    case 'fidget': gesture(pick(['shift', 'rock'])); break;
+    case 'stretch': gesture('stretch'); break;
     case 'dance': gesture('dance'); break;
     case 'pose': gesture('pose'); break;
     case 'sit': sit(); break;
@@ -2169,7 +2170,7 @@ function decide(now) {
     default: if (sitting) setState('idle');
   }
   pet.boredom = Math.max(0, pet.boredom - 0.25);
-  pet.next = now + rand(5000, 13000) * (0.6 + pet.energy * 0.6);
+  pet.next = now + rand(5000, 13000);
 }
 function cursorNear(k) { return cursor.x >= 0 && Math.hypot(cursor.x - pet.x, toWorldY(cursor.y) - (pet.y + pet.heightPx / 2)) < pet.heightPx * k; }
 function gesture(name) {
@@ -2206,7 +2207,6 @@ function goSleep() {
 function wake(quick) {
   if (!pet.sleeping) return;
   setState('idle');
-  pet.energy = Math.max(pet.energy, 0.5);
   if (!quick) setTimeout(() => gesture(Math.random() < 0.5 ? 'stretch' : 'yawn'), 400);
 }
 function walkTo(x) {
@@ -2218,8 +2218,9 @@ function walkTo(x) {
 }
 function climbSomewhere() {
   const head = pet.y;
-  const reach = pet.heightPx * 1.7;
-  const cands = world.ledges.filter((l) => !(pet.surface.kind === 'window' && l.id === pet.surface.id) && l.y - head < reach && l.y - head > -H);
+  // launchJump computes the arc from the actual ledge height, so don't reject
+  // ordinary window tops merely because they are higher than 1.7 character heights.
+  const cands = world.ledges.filter((l) => !(pet.surface.kind === 'window' && l.id === pet.surface.id) && l.y - head < H && l.y - head > -H);
   if (!cands.length) { const span = surfaceSpan(); if (span) walkTo(rand(span[0], span[1])); return; }
   const l = pick(cands);
   const tx = rand(l.x0 + pet.shoulderPx, Math.max(l.x0 + pet.shoulderPx, l.x1 - pet.shoulderPx));
@@ -2308,7 +2309,7 @@ document.addEventListener('mousemove', (e) => {
           touch.lastPat = performance.now(); bondUp(0.02);
           if (mem.bond > 0.7) { setMood('love', 3.5, 0.8); line('patLove'); } else line('pat');
         }
-        petting.active = true; petting.until = performance.now() + 1500; pet.joy = Math.min(1, pet.joy + 0.01); if (pet.sleeping) wake(true);
+        petting.active = true; petting.until = performance.now() + 1500; if (pet.sleeping) wake(true);
       }
     }
     petting.lastX = e.clientX;
@@ -2407,11 +2408,17 @@ function postBubble(speech) {
 }
 function bubbleStyle() {
   const s = settings.speechBubble || {};
-  return { fontFamily: 'Segoe UI', fontSize: s.fontSize || 14, fontColor: s.fontColor || '#f5f3fa', backgroundColor: s.backgroundColor || '#211e2a', opacity: s.opacity || 0.94, mode: s.mode || 'bubble', hideAfter: typeof s.hideAfter === 'number' ? s.hideAfter : 10, orb: s.orb || {} };
+  return { fontFamily: 'Segoe UI', fontSize: s.fontSize || 14, fontColor: s.fontColor || '#f5f3fa', backgroundColor: s.backgroundColor || '#211e2a', borderColor: s.borderColor || '#b5a3f5', width: s.width || 220, height: s.height || 140, opacity: s.opacity == null ? 0.94 : s.opacity, mode: s.mode || 'bubble', hideAfter: typeof s.hideAfter === 'number' ? s.hideAfter : 10, orb: s.orb || {} };
+}
+function fittedBubbleWidth(text, maxWidth, fontSize) {
+  const chars = Array.from(String(text || '').trim()).length;
+  return clamp(Math.ceil(52 + chars * (fontSize || 14) * 0.54), 120, maxWidth);
 }
 function placeBubble() {
   const orb = (settings.speechBubble || {}).mode === 'orb';
-  bubble.w = orb ? 200 : 330; bubble.h = orb ? 200 : 300;
+  const style = settings.speechBubble || {};
+  const text = bubble.last ? bubble.last.text || bubble.last.status : '';
+  bubble.w = orb ? 200 : fittedBubbleWidth(text, style.width || 220, style.fontSize); bubble.h = orb ? 200 : (style.height || 140);
   const head = headWorld();
   let hx = head.x, hy = H - head.y;
   if (portrait.on) { hx = portrait.cx - portrait.r * 0.6; hy = portrait.cy - portrait.r * 0.4; }
@@ -3080,7 +3087,7 @@ function subsTick() {
   const head = headWorld(), r = pet.heightPx * 0.085;
   const wEl = subsEl.offsetWidth, hEl = subsEl.offsetHeight;
   let top = (H - head.y) - r * 2.1 - hEl, cx = head.x;
-  if (portrait.on) { cx = portrait.cx; top = portrait.cy - portrait.r - hEl - 10; if (top < 8) top = portrait.cy + portrait.r + 10; }
+  if (portrait.on) { cx = portrait.cx; top = Math.max(8, portrait.cy - portrait.r - hEl - 10); }
   else if (top < 8) top = (H - pet.y) + 8;
   const left = clamp(cx - wEl / 2, 8, W - wEl - 8);
   subsEl.style.left = Math.round(left) + 'px'; subsEl.style.top = Math.round(Math.min(top, H - hEl - 8)) + 'px';
@@ -3088,7 +3095,7 @@ function subsTick() {
 function hexA(hex, a) { const n = parseInt(String(hex).slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
 
 // ------------------------------------------------------------------ emotion symbols at the head
-// Little symbols pop around the head while a mood is on: sparkles (joy), hearts (tenderness),
+// Little symbols pop around the head while a mood is on: sparkles (celebration), hearts (tenderness),
 // a sweat drop (shy, scared, sad), an anger mark (angry, sulky), ?, Zz, a dizzy swirl, ♪.
 const fxEl = document.getElementById('fx');
 const SYM = {
@@ -3574,10 +3581,8 @@ function update(dt, now) {
   fxTick(now);
   if (pet.state === 'sit_down' && pet.stateT > 1.3) setState('sit_floor');
   if (pet.state === 'stand_up' && pet.stateT > 0.95) { const next = pet.afterStand || 'idle'; pet.afterStand = null; pet.state = 'stand_up_done'; setState(next); }
-  // needs
-  pet.energy = clamp(pet.energy + (pet.sleeping ? dt / 400 : -dt / 2400), 0, 1);
+  // Keep the gentle activity cycle independent of mood or need counters.
   pet.boredom = clamp(pet.boredom + dt / 300, 0, 1);
-  pet.joy += (0.5 - pet.joy) * dt / 600;
   if (petting.active && now > petting.until) petting.active = false;
 
   // state transitions with durations
@@ -3861,7 +3866,7 @@ async function handle(name, a) {
     case 'list_bones': return { ok: true, bones: pet.vrm ? Object.keys(pet.vrm.humanoid.humanBones) : [] };
     case 'set_pose': pet.manual.set(a.bone, [a.x || 0, a.y || 0, a.z || 0]); return { ok: true };
     case 'reset_pose': pet.manual.clear(); return { ok: true };
-    case 'status': return { ok: true, screen: scene_.kind, speaking: voice.speaking, audio: !!voice.audio, mouth: +Math.max(...Object.values(face.mouth)).toFixed(2), bond: +mem.bond.toFixed(2), wary: +mem.wary.toFixed(2), mood: mood.name, clip: clips.currentRole || '', clipName: clips.current && clips.current.userData ? clips.current.userData.name : '', phase: pet.phase, state: pet.state, sleeping: pet.sleeping, energy: +pet.energy.toFixed(2), joy: +pet.joy.toFixed(2), surface: pet.surface.kind === 'window' ? (world.ledges.find((l) => l.id === pet.surface.id) || {}).title || 'window' : pet.surface.kind, x: Math.round(pet.x), y: Math.round(pet.y) };
+    case 'status': return { ok: true, screen: scene_.kind, speaking: voice.speaking, audio: !!voice.audio, mouth: +Math.max(...Object.values(face.mouth)).toFixed(2), bond: +mem.bond.toFixed(2), wary: +mem.wary.toFixed(2), mood: mood.name, clip: clips.currentRole || '', clipName: clips.current && clips.current.userData ? clips.current.userData.name : '', phase: pet.phase, state: pet.state, sleeping: pet.sleeping, surface: pet.surface.kind === 'window' ? (world.ledges.find((l) => l.id === pet.surface.id) || {}).title || 'window' : pet.surface.kind, x: Math.round(pet.x), y: Math.round(pet.y) };
     default: return { ok: false, error: 'Неизвестная команда: ' + name };
   }
 }
@@ -3945,10 +3950,17 @@ function applyRim(vrm = pet.vrm) {
 }
 function applySettings(s) {
   if (!s) return;
+  const wasWalkingEnabled = settings.behaviors && settings.behaviors.walk !== false;
   const tintChanged = s.shadeTint && s.shadeTint !== settings.shadeTint;
   const heightChanged = s.height && s.height !== settings.height;
   const qualityChanged = s.quality && s.quality !== settings.quality;
   Object.assign(settings, s);
+  if (wasWalkingEnabled && settings.behaviors && settings.behaviors.walk === false && !agentControl()) {
+    // Stop a wander already in progress, including a queued walk before a climb.
+    pet.walkTo = null;
+    pet.after = null;
+    if (pet.state === 'walk') setState('idle');
+  }
   if (s.quality && QUALITY[s.quality]) qualityKey = s.quality;
   if (qualityChanged) resize();
   if (heightChanged) { applyScale(); rebuildLedges(); }

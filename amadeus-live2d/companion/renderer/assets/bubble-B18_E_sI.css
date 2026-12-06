@@ -241,3 +241,17 @@ body {
   padding-right: 6px;
   text-align: center;
 }
+
+/* Short lines should read like a small caption pill, not an empty panel. */
+.bubble.compact-answer .header,
+.bubble.compact-answer .progress,
+.bubble.compact-answer .activity,
+.bubble.compact-answer .hint,
+.bubble.compact-status .orb,
+.bubble.compact-status .caption,
+.bubble.compact-status .progress,
+.bubble.compact-status .activity,
+.bubble.compact-status .hint { display: none !important; }
+.bubble.compact-answer .content,
+.bubble.compact-status .content { gap: 0; }
+.bubble.compact-status .header { gap: 0; }

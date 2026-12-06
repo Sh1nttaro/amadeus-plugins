@@ -93,8 +93,7 @@ function voiceExtras(src, dst) {
   if (typeof src.speaker === 'string' && QWEN_SPEAKERS.includes(src.speaker)) dst.speaker = src.speaker;
   if (typeof src.instruct === 'string') dst.instruct = src.instruct.trim() === LEGACY_VOICE_INSTRUCT ? DEFAULT_VOICE_INSTRUCT : src.instruct.trim().slice(0, 300);
 }
-let sttUrl = '';                                                 // the user's own OpenAI-compatible Whisper server ('' = recognise here)
-const STT_URL = /^https?:\/\/[^\s]{3,300}$/;
+let listen = { enabled: false, wake: 'алиса' };
 let modelScale = 1.0;
 let portrait = { enabled: false, size: 220, x: -1, y: -1 };
 let hotkeys = { microphoneToggle: 'CTRL+ALT+M', curtainToggle: 'CTRL+ALT+H', radioEnabled: false, pushToTalk: 'MOUSE4' };
@@ -102,7 +101,7 @@ let voiceDevices = { inputDeviceId: '', outputDeviceId: '', inputVolume: 100, ou
 // How the LLM answer is displayed next to the character: 'bubble' = rectangular speech
 // bubble with text, 'orb' = just the animated orb+dots (no text).
 // hideAfter: seconds the finished answer stays on screen (0 = until the next answer).
-let speechBubble = { enabled: true, mode: 'bubble', backgroundColor: '#211e2a', borderColor: '#b5a3f5', opacity: 0.94, fontColor: '#f5f3fa', fontSize: 14, width: 330, height: 300, hideAfter: 10, orb: {} };
+let speechBubble = { enabled: true, mode: 'bubble', backgroundColor: '#211e2a', borderColor: '#b5a3f5', opacity: 0.94, fontColor: '#f5f3fa', fontSize: 14, width: 220, height: 140, hideAfter: 10, orb: {} };
 function clampHideAfter(v) { return Math.min(600, Math.max(0, Math.round(v))); }
 // Per-agent-state orb look shared with the Orbs settings tab:
 // { [state]: { color?: '#rrggbb', display?: 'both' | 'orb' | 'dots', shape?: string } }.
@@ -122,14 +121,14 @@ function sanitizeOrbLook(value) {
   return out;
 }
 let menuOffset = null; // DIP offset from the character window's top-left, recorded at menu-open time.
-const pendingChat = [];                                          // { at, text } for the DSH web app's chat
+const pendingChat = [];                                          // { at, text?, stop? } for the DSH web app's chat
 const PHRASE_TTL = 120000;                                       // a phrase nobody fetched in time is not sent later
-function pushChat(text) { pendingChat.push({ at: Date.now(), text }); }
+function pushChat(value) { pendingChat.push({ at: Date.now(), ...(typeof value === 'string' ? { text: value } : value) }); }
 function nextChat() {
   for (;;) {
     const m = pendingChat.shift();
     if (!m) return '';
-    if (Date.now() - m.at < PHRASE_TTL) return m.text;
+    if (Date.now() - m.at < (m.stop ? 5000 : PHRASE_TTL)) return m;
   }
 }
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
@@ -149,7 +148,10 @@ function loadPersisted() {
         if (typeof data.voiceReplies.muted === 'boolean') voiceReplies.muted = data.voiceReplies.muted;
         voiceExtras(data.voiceReplies, voiceReplies);
       }
-      if (typeof data.sttUrl === 'string' && STT_URL.test(data.sttUrl)) sttUrl = data.sttUrl;
+      if (data.listen && typeof data.listen === 'object') {
+        if (typeof data.listen.enabled === 'boolean') listen.enabled = data.listen.enabled;
+        if (typeof data.listen.wake === 'string' && data.listen.wake.trim()) listen.wake = data.listen.wake.trim().toLowerCase().slice(0, 24);
+      }
       if (typeof data.modelScale === 'number' && isFinite(data.modelScale) && data.modelScale >= 0.2 && data.modelScale <= 3) modelScale = data.modelScale;
       if (data.portrait && typeof data.portrait === 'object') {
         if (typeof data.portrait.enabled === 'boolean') portrait.enabled = data.portrait.enabled;
@@ -176,15 +178,15 @@ function loadPersisted() {
         if (data.speechBubble.orb !== undefined) speechBubble.orb = sanitizeOrbLook(data.speechBubble.orb);
         if (typeof data.speechBubble.hideAfter === 'number' && isFinite(data.speechBubble.hideAfter)) speechBubble.hideAfter = clampHideAfter(data.speechBubble.hideAfter);
         if (typeof data.speechBubble.fontSize === 'number' && isFinite(data.speechBubble.fontSize)) speechBubble.fontSize = Math.min(32, Math.max(10, data.speechBubble.fontSize));
-        if (typeof data.speechBubble.width === 'number' && isFinite(data.speechBubble.width)) speechBubble.width = Math.min(620, Math.max(260, Math.round(data.speechBubble.width)));
-        if (typeof data.speechBubble.height === 'number' && isFinite(data.speechBubble.height)) speechBubble.height = Math.min(520, Math.max(180, Math.round(data.speechBubble.height)));
+        if (typeof data.speechBubble.width === 'number' && isFinite(data.speechBubble.width)) speechBubble.width = Math.min(620, Math.max(120, Math.round(data.speechBubble.width)));
+        if (typeof data.speechBubble.height === 'number' && isFinite(data.speechBubble.height)) speechBubble.height = Math.min(520, Math.max(80, Math.round(data.speechBubble.height)));
       }
     }
   } catch {}
 }
 function persist() {
   try {
-    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ activeModelId, hidden, behaviors, voiceReplies, modelScale, portrait, hotkeys, voiceDevices, speechBubble, sttUrl }, null, 2));
+    fs.writeFileSync(SETTINGS_FILE, JSON.stringify({ activeModelId, hidden, behaviors, voiceReplies, modelScale, portrait, hotkeys, voiceDevices, speechBubble, listen }, null, 2));
   } catch {}
 }
 loadPersisted();
@@ -416,12 +418,13 @@ function settings() {
     behaviors: { ...behaviors },
     hotkeys: { ...hotkeys },
     voiceDevices: { ...voiceDevices },
+    listen: { ...listen },
   };
 }
 
 /** The settings page's view. */
 function publicSettings() {
-  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: QWEN_SPEAKERS, modelScale, portrait: { ...portrait }, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, sttUrl, voiceError, rendering: software ? 'cpu' : 'gpu' };
+  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: QWEN_SPEAKERS, modelScale, portrait: { ...portrait }, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, listen: { ...listen }, voiceError, rendering: software ? 'cpu' : 'gpu' };
 }
 // Apply a partial settings patch { hidden?, behaviors?: { wander?, perch?, cursor? } }.
 // Returns the new state; forwards behaviors to the renderer via link:settings.
@@ -459,9 +462,10 @@ function applySettingsPatch(patch) {
     if (voiceReplies.speaker !== before || voiceReplies.instruct !== beforeInstruct) changed = true;
     qwenWarm();
   }
-  if (typeof patch.sttUrl === 'string' && (patch.sttUrl === '' || STT_URL.test(patch.sttUrl)) && patch.sttUrl.replace(/\/+$/, '') !== sttUrl) {
-    sttUrl = patch.sttUrl.replace(/\/+$/, '');
-    changed = true;
+
+  if (patch.listen && typeof patch.listen === 'object') {
+    if (typeof patch.listen.enabled === 'boolean' && patch.listen.enabled !== listen.enabled) { listen.enabled = patch.listen.enabled; changed = true; if (listen.enabled) sttEnsure(1).catch(() => {}); }
+    if (typeof patch.listen.wake === 'string') { const wake = patch.listen.wake.toLowerCase().replace(/[^a-zа-яё ]/gi, '').trim().replace(/\s+/g, ' ').slice(0, 24); if (wake.length >= 3 && wake !== listen.wake) { listen.wake = wake; changed = true; } }
   }
   if (typeof patch.scale === 'number' && isFinite(patch.scale) && patch.scale >= 0.2 && patch.scale <= 3 && Math.abs(patch.scale - modelScale) > 0.0001) {
     modelScale = patch.scale;
@@ -574,24 +578,52 @@ async function transcribeLocal(buf, mime) {
   const j = await r.json().catch(() => ({}));
   return { ok: !!j.ok, text: String(j.text || '').trim(), error: j.error };
 }
-const providerUrl = () => String(sttUrl || process.env.LITELLM_BASE_URL || '').replace(/\/+$/, '');
 async function transcribe(dataB64, type, filename) {
   if (typeof dataB64 !== 'string' || !dataB64) return { ok: false, error: 'Нет аудиоданных.' };
   const buf = Buffer.from(dataB64, 'base64');
   if (buf.length < 1000) return { ok: false, error: 'Аудио слишком короткое.' };
   const mime = typeof type === 'string' && /^audio\/[\w.+-]+$/.test(type) ? type : 'audio/wav';
-  const baseUrl = providerUrl();
-  if (!baseUrl) return transcribeLocal(buf, mime);
-  const fname = typeof filename === 'string' && filename ? filename : (mime.includes('webm') ? 'audio.webm' : 'audio.wav');
-  const fd = new FormData();
-  fd.append('model', 'groq/whisper-large-v3-turbo');
-  fd.append('file', new Blob([buf], { type: mime }), fname);
-  const headers = {};
-  if (process.env.LITELLM_API_KEY) headers.authorization = `Bearer ${process.env.LITELLM_API_KEY}`;
-  const res = await fetch(`${baseUrl}/audio/transcriptions`, { method: 'POST', headers, body: fd, signal: AbortSignal.timeout(60000) });
-  if (!res.ok) return { ok: false, error: `Сервер распознавания ответил ошибкой ${res.status}.` };
-  const j = await res.json().catch(() => ({}));
-  return { ok: true, text: String(j.text || '').trim() };
+  return transcribeLocal(buf, mime);
+}
+function wakeNames() {
+  const wake = String(listen.wake || 'алиса').toLowerCase().trim().replace(/\s+/g, ' ');
+  const variants = wake === 'алиса' ? ['алис', 'alice', 'элис', 'олис'] : [];
+  return [wake, ...variants].map((name) => name.split(' ')).filter((parts) => parts.length && parts.every(Boolean));
+}
+const bareWord = (word) => String(word || '').toLowerCase().replace(/[^a-zа-яё]/gi, '');
+function wakeAt(words, index) {
+  for (const name of wakeNames()) {
+    if (name.every((part, offset) => { const word = bareWord(words[index + offset]); return word.length >= 3 && word.startsWith(part.slice(0, Math.max(3, part.length - 1))); })) return name.length;
+  }
+  return 0;
+}
+function isWakeStop(text) {
+  const words = String(text || '').trim().split(/\s+/).filter((word) => bareWord(word));
+  const count = words.length ? wakeAt(words, 0) : 0;
+  return count > 0 && words.length === count + 1 && /^(стоп|stop)$/.test(bareWord(words[count]));
+}
+function removeWakeName(text) {
+  const words = String(text || '').trim().split(/\s+/);
+  for (let i = 0; i < words.length; i++) {
+    const count = wakeAt(words, i);
+    if (count) { words.splice(i, count); break; }
+  }
+  return words.join(' ').replace(/^[\s,.!?;:—-]+/, '').replace(/\s+([,.!?])/g, '$1').trim();
+}
+async function listenPhrase(wav, follow = false, onlyStop = false) {
+  if (!listen.enabled) return { ok: true, heard: '', sent: false };
+  if (!Buffer.isBuffer(wav) || wav.length < 8000) return { ok: true, heard: '', sent: false };
+  const result = await transcribe(wav.toString('base64'), 'audio/wav', 'wake.wav');
+  if (!result.ok) return { ok: false, error: result.error || 'Не удалось распознать речь.' };
+  const heard = String(result.text || '').trim();
+  if (isWakeStop(heard)) { speech.hush(); pushChat({ stop: true }); return { ok: true, heard, stop: true }; }
+  if (onlyStop) return { ok: true, heard, sent: false };
+  const phrase = removeWakeName(heard);
+  const named = phrase !== heard;
+  if (named && !phrase) return { ok: true, heard, named: true, sent: false };
+  const text = named ? phrase : follow ? heard : '';
+  if (text) { pushChat(text); return { ok: true, heard, phrase: text, sent: true }; }
+  return { ok: true, heard, sent: false };
 }
 
 async function modelFileResponse(filePath) {
@@ -794,8 +826,15 @@ function rendererAlive(timeoutMs = 4000) {
 }
 
 /** Anchor the speech bubble beside the character's head (tail points at it). */
+let lastBubbleSpeech = null;
+function fittedBubbleWidth(text, maxWidth, fontSize) {
+  const chars = Array.from(String(text || '').trim()).length;
+  return Math.min(maxWidth, Math.max(120, Math.ceil(52 + chars * (fontSize || 14) * 0.54)));
+}
 function bubbleSize() {
-  return speechBubble.mode === 'orb' ? LIVE2D_ORB_SIZE : { width: speechBubble.width, height: speechBubble.height };
+  if (speechBubble.mode === 'orb') return LIVE2D_ORB_SIZE;
+  const text = lastBubbleSpeech ? lastBubbleSpeech.text || lastBubbleSpeech.status : '';
+  return { width: fittedBubbleWidth(text, speechBubble.width || 220, speechBubble.fontSize), height: speechBubble.height || 140 };
 }
 
 /** The style object bubble.js render() expects on every speech (mirrors the renderer's DEFAULT_STYLE). */
@@ -839,11 +878,13 @@ function sendBubbleSide(side) {
 }
 
 function sendBubbleSpeech(speech) {
+  lastBubbleSpeech = speech && typeof speech === 'object' ? speech : null;
   if (!bubbleReady || !bubble || bubble.isDestroyed()) {
     pendingBubbleSpeech = speech;
     return;
   }
   pendingBubbleSpeech = null;
+  placeBubble();
   bubble.webContents.send('bubble:speech', speech);
 }
 
@@ -1041,7 +1082,7 @@ function registerIpc() {
   });
   ipcMain.on('voice:recording', (_e, on) => {
     recording = on === true;
-    if (recording && !providerUrl()) sttEnsure(1).catch(() => {}); // warm Whisper while the user is speaking
+    if (recording || listen.enabled) sttEnsure(1).catch(() => {}); // warm local Whisper
     if (menu && !menu.isDestroyed()) menu.webContents.send('menu:recording', recording);
   });
   ipcMain.on('voice:level', (_e, level) => {
@@ -1063,6 +1104,14 @@ function registerIpc() {
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+  ipcMain.handle('voice:listen', async (_e, wav, follow, onlyStop) => {
+    const buf = Buffer.isBuffer(wav) ? wav
+      : wav instanceof ArrayBuffer ? Buffer.from(wav)
+      : ArrayBuffer.isView(wav) ? Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength)
+      : null;
+    try { return await listenPhrase(buf, !!follow, !!onlyStop); }
+    catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   });
   ipcMain.handle('desktop:windows', () => []);
   ipcMain.handle('desktop:windowBounds', () => null);
@@ -1213,7 +1262,8 @@ const server = http.createServer((req, res) => {
     } else if (req.method === 'GET' && route === '/ping') {
       json(200, { ok: true, pong: true });
     } else if (req.method === 'GET' && route === '/chat-message') {
-      json(200, { ok: true, text: nextChat() });
+      const message = nextChat();
+      json(200, { ok: true, text: message && message.text || '', stop: !!(message && message.stop) });
     } else if (req.method === 'POST' && route === '/shutdown') {
       json(200, { ok: true });
       setTimeout(() => app.quit(), 150);
