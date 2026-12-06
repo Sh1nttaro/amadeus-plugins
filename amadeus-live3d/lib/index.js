@@ -481,6 +481,7 @@ function apply(ctx) {
     route('/amadeus-live3d/remove', 'POST', (b) => http('/remove', { id: b.id }));
     route('/amadeus-live3d/settings', 'ANY', (b) => (b ? http('/settings', b) : http('/settings')));
     route('/amadeus-live3d/command', 'POST', async (b) => ({ ok: true, result: await command(b.name, b.args) }));
+    route('/amadeus-live3d/voice-test', 'POST', (b) => http('/voice-test', b, 300000));
     route('/amadeus-live3d/import-dialog', 'POST', (b) => http('/import_dialog', { kind: b.kind === 'animation' ? 'animation' : 'model' }, IMPORT_TIMEOUT));
     route('/amadeus-live3d/downloads', 'GET', () => ({ dir: DOWNLOADS_DIR, files: recentFiles() }));
     route('/amadeus-live3d/import-downloads', 'POST', (b) => {
@@ -490,7 +491,7 @@ function apply(ctx) {
       return http('/import', { paths: [file] }, IMPORT_TIMEOUT);
     });
     route('/amadeus-live3d/animations/assign', 'POST', (b) => http('/animations/assign', b));
-    // voice like live2D: recognised speech for the DSH message box, Whisper, Kokoro voices
+    // Voice output uses the local Qwen3-TTS service; recognition remains Whisper.
     route('/amadeus-live3d/client-log', 'ANY', async (b) => { if (b && b.msg) { clientLog.push(new Date().toISOString().slice(11, 19) + ' ' + String(b.msg).slice(0, 600)); if (clientLog.length > 40) clientLog.shift(); } return { ok: true, log: clientLog }; });
     route('/amadeus-live3d/companion-chat', 'ANY', async (b) => {
       const st = readChat();
@@ -518,7 +519,6 @@ function apply(ctx) {
       return r;
     });
     route('/amadeus-live3d/transcribe', 'POST', (b) => http('/transcribe', b, 90000));
-    route('/amadeus-live3d/voice-import', 'POST', (b) => http('/voice-import', b, 60000));
     route('/amadeus-live3d/voices', 'GET', () => http('/voices'));
     webServer.register({
       kind: 'exact', path: '/amadeus-live3d/import-upload',

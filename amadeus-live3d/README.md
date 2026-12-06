@@ -64,18 +64,23 @@ See the repository [README](../README.md) for the full install into DSH.
 
 ## Runtime folder
 
-The plugin carries only code (including the Kokoro server in `companion/speech`). Everything
-heavy lives in one shared folder, `W:\amadeus-runtime` by default (set `AMADEUS_RUNTIME` to move it):
+The plugin carries only code. Qwen3-TTS and speech-recognition runtimes are stored in one shared
+folder, `W:\amadeus-runtime` by default (set `AMADEUS_RUNTIME` to move it):
 
 | Path | What |
 |---|---|
 | `electron\electron.exe` | standalone Electron for the companion window |
-| `python\tts` | Edge voices (edge-tts) + Silero (PyTorch CPU) |
-| `python\kokoro` | Kokoro-ru (onnxruntime, RUAccent, espeak) |
+| `python\qwen` | Qwen3-TTS + CUDA-enabled PyTorch |
 | `python\stt` | local speech recognition (faster-whisper) |
-| `models\silero\v5_6_ru.pt` | Silero Russian voices |
-| `models\speech\kokoro-ru`, `models\speech\ruaccent` | Kokoro-ru model, voices, espeak data; stress model |
+| `models\qwen3-tts\cache` | Qwen3-TTS 1.7B CustomVoice model weights |
 | `models\whisper` | faster-whisper "small" (downloaded on first local recognition) |
+
+Speech output uses Qwen3-TTS 1.7B CustomVoice only. Its built-in speakers can synthesize Russian, though their original
+voice timbres are from other languages and may have an accent. Audio is generated locally, in
+sentence-sized chunks; Qwen is not an audio-streaming service in this integration. The installer
+downloads and loads the model once to verify it. CustomVoice 1.7B supports natural-language
+instructions for delivery and intonation. This requires several GB of disk and GPU memory; an NVIDIA GPU
+is recommended for responsive speech. On an 8 GB card, available VRAM may limit other GPU workloads.
 
 ## Notes / limits
 

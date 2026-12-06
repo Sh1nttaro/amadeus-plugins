@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
     var react = require("react");
     var jsx = react.createElement;
+    var AUI_REFINEMENT = ".aui-page{--aui-accent:#b19aff;--aui-line:color-mix(in srgb,var(--aui-text) 13%,transparent);--aui-hover:color-mix(in srgb,var(--aui-text) 7%,transparent);max-width:1040px;gap:22px;padding-top:8px}.aui-hero{gap:20px;padding:24px 26px;border-color:color-mix(in srgb,var(--aui-accent) 22%,var(--aui-line));border-radius:20px;background:radial-gradient(80% 180% at 0% 50%,color-mix(in srgb,var(--aui-accent) 17%,transparent),transparent 72%),linear-gradient(115deg,color-mix(in srgb,var(--aui-accent) 6%,var(--aui-bg)),var(--aui-bg))}.aui-hero-icon{width:56px;height:56px;border-radius:18px;background:color-mix(in srgb,var(--aui-accent) 16%,transparent);font-size:16px}.aui-hero-title{font-size:19px;line-height:26px;letter-spacing:-.02em}.aui-hero-sub{font-size:13px;line-height:19px}.aui-tabs{position:static;align-self:flex-start;max-width:100%;gap:8px;padding:0 0 8px;border:0;border-bottom:1px solid var(--aui-line);border-radius:0;background:transparent;backdrop-filter:none}.aui-tab{flex:0 0 auto;height:38px;padding:0 14px;border-radius:9px}.aui-tab-active,.aui-tab-active:hover{background:color-mix(in srgb,var(--aui-accent) 12%,transparent);color:var(--aui-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--aui-accent) 28%,transparent)}.aui-stack{gap:24px}.aui-card{overflow:visible;border:0;border-top:1px solid var(--aui-line);border-radius:0;background:transparent}.aui-card-head{padding:20px 0 12px}.aui-card-head h3{font-size:16px;line-height:24px;letter-spacing:-.01em}.aui-card-head p{max-width:72ch;line-height:19px}.aui-card-body{padding:0 0 10px}.aui-card-pad{padding:0 0 12px}.aui-row{min-height:54px;gap:24px;border-top-color:color-mix(in srgb,var(--aui-line) 80%,transparent)}.aui-row-label{font-weight:550}.aui-row-control{max-width:58%}.aui-btn{height:36px;border-radius:10px;transition:background .16s ease,border-color .16s ease,transform .16s ease}.aui-btn:hover:not(:disabled){transform:translateY(-1px)}.aui-select,.aui-search,.aui-name-input{border-radius:10px}.aui-select:focus-visible,.aui-search:focus-visible,.aui-btn:focus-visible,.aui-tab:focus-visible,.aui-seg-btn:focus-visible,.aui-chip:focus-visible,.aui-action:focus-visible,.aui-link:focus-visible{outline:2px solid var(--aui-accent);outline-offset:3px}.aui-choice{border-radius:14px;transition:border-color .16s ease,background .16s ease,transform .16s ease}.aui-choice:hover:not(:disabled){transform:translateY(-1px)}.aui-page ::selection{background:color-mix(in srgb,var(--aui-accent) 36%,transparent);color:var(--aui-text)}.aui-page ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--aui-accent) 34%,var(--aui-line))}@media(max-width:680px){.aui-page{gap:18px}.aui-hero{align-items:flex-start;padding:18px}.aui-hero-icon{width:48px;height:48px;border-radius:15px}.aui-tabs{align-self:stretch;overflow-x:auto}.aui-tab{padding:0 11px}.aui-card-head{padding-top:16px}.aui-row{gap:10px}.aui-row-control{max-width:100%}}";
 
     var CSS = ".amadeus-characters{flex-direction:column;gap:12px;width:100%;display:flex;padding:8px 0}.amadeus-characters-toolbar{display:flex;gap:8px;align-items:center}.amadeus-characters-search{flex:1;min-width:0;box-sizing:border-box;height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px}.amadeus-characters-search:focus{outline:none;border-color:var(--dsw-alias-state-business-primary)}.amadeus-characters-add{flex:none;height:34px;padding:0 14px;border-radius:8px;border:1px solid transparent;background:var(--dsw-alias-state-business-primary);color:#fff;font:inherit;font-size:14px;cursor:pointer}.amadeus-characters-add:disabled{opacity:.5;cursor:default}.amadeus-characters-note{font-size:13px;line-height:18px;color:var(--dsw-alias-label-caption)}.amadeus-characters-note-error{color:var(--dsw-alias-state-danger,var(--dsw-alias-label-caption))}.amadeus-characters-empty{font-size:14px;line-height:20px;color:var(--dsw-alias-label-tertiary);padding:16px 0}.amadeus-characters-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}.amadeus-character-card{position:relative;box-sizing:border-box;display:flex;flex-direction:column;border-radius:12px;border:1px solid var(--dsw-alias-border-l3);background:transparent;overflow:hidden;cursor:pointer;padding:0;text-align:left;font:inherit;color:var(--dsw-alias-label-primary);transition:border-color .12s,background .12s}.amadeus-character-card:hover{background:var(--dsw-alias-interactive-bg-hover)}.amadeus-character-card-active{border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary)}.amadeus-character-preview{position:relative;display:block;width:100%;aspect-ratio:1;background:linear-gradient(135deg,var(--dsw-alias-interactive-bg-hover),var(--dsw-alias-bg-base));overflow:hidden}.amadeus-character-preview img{width:100%;height:100%;object-fit:cover;display:block}.amadeus-character-preview-empty{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:600;color:var(--dsw-alias-label-caption)}.amadeus-character-badge{position:absolute;top:8px;right:8px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:var(--dsw-alias-state-business-primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}.amadeus-character-remove{position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:6px;border:none;background:rgba(0,0,0,.45);color:#fff;font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .12s}.amadeus-character-card:hover .amadeus-character-remove{opacity:1}.amadeus-character-remove:hover{background:rgba(0,0,0,.65)}.amadeus-character-body{display:flex;flex-direction:column;gap:2px;padding:10px 12px 12px}.amadeus-character-name{font-size:14px;line-height:20px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.amadeus-character-summary{font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.amadeus-interface{display:flex;flex-direction:column;gap:16px;width:100%;padding:4px 0}.amadeus-interface-card{display:flex;flex-direction:column;gap:14px;border:1px solid var(--dsw-alias-border-l3);border-radius:18px;padding:18px}.amadeus-interface-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.amadeus-interface-head h3{margin:0;font-size:15px;font-weight:600;line-height:22px}.amadeus-interface-head p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--dsw-alias-label-caption)}.amadeus-interface-reset{flex:none;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;cursor:pointer;transition:background .14s}.amadeus-interface-reset:hover{background:var(--dsw-alias-interactive-bg-hover)}.amadeus-interface-hero{display:flex;align-items:center;gap:24px;padding:22px;border:1px solid var(--dsw-alias-border-l3);border-radius:18px;background:radial-gradient(130% 160% at 18% 0%,var(--dsw-alias-interactive-bg-hover,#ffffff08),transparent 55%)}.amadeus-interface-preview{flex:none;width:148px;height:148px;display:flex;align-items:center;justify-content:center}.amadeus-interface-hero-side{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}.amadeus-interface-hero-title{font-size:15px;font-weight:600;line-height:22px}.amadeus-interface-hero-sub{font-size:13px;line-height:18px;color:var(--dsw-alias-label-tertiary)}.amadeus-interface-states{display:flex;flex-wrap:wrap;gap:8px}.amadeus-interface-state-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:13px;cursor:pointer;transition:border-color .14s,color .14s,background .14s}.amadeus-interface-state-chip:hover{background:var(--dsw-alias-interactive-bg-hover)}.amadeus-interface-state-chip-active{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font-weight:600}.amadeus-interface-state-chip-dot{flex:none;width:10px;height:10px;border-radius:50%}.amadeus-interface-editor{display:flex;flex-direction:column;gap:16px;padding:18px;border:1px solid var(--dsw-alias-border-l3);border-radius:18px}.amadeus-interface-editor-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.amadeus-interface-editor-title{font-size:15px;font-weight:600;line-height:22px}.amadeus-interface-fields{display:flex;flex-direction:column;gap:14px}.amadeus-interface-field{display:flex;align-items:center;gap:14px;min-width:0}.amadeus-interface-field-label{flex:none;width:88px;font-size:13px;line-height:18px;color:var(--dsw-alias-label-secondary)}.amadeus-interface-field-control{flex:1;min-width:0}.amadeus-interface-field-control select{width:100%;box-sizing:border-box;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px}.amadeus-interface-field-control select:focus{outline:none;border-color:var(--dsw-alias-state-business-primary)}.amadeus-interface-colorfield{display:flex;align-items:center;gap:10px}.amadeus-interface-gradient{flex:1;min-width:0;height:38px;border-radius:10px;border:1px solid var(--dsw-alias-border-l2);overflow:hidden;display:flex}.amadeus-interface-gradient>span{flex:1}.amadeus-interface-colorfield input[type=color]{flex:none;width:42px;height:38px;padding:2px;border:1px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-base);cursor:pointer}.amadeus-interface-swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.amadeus-interface-accent-swatch{width:38px;height:38px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;color:#151517;font-size:16px;font-weight:700;transition:transform .12s}.amadeus-interface-accent-swatch:hover{transform:scale(1.1)}.amadeus-interface-accent-swatch-active{border-color:var(--dsw-alias-label-primary)}.amadeus-interface-color{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dsw-alias-label-primary)}.amadeus-interface-color input[type=color]{width:42px;height:32px;padding:2px;border:1px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-bg-base);cursor:pointer}.amadeus-interface-select{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dsw-alias-label-primary)}.amadeus-interface-select select{flex:1;min-width:0;box-sizing:border-box;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px}";
     var ACTIONS_CSS = ".amadeus-character-actions{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-top:1px solid var(--dsw-alias-border-l3)}.amadeus-character-actions-title{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-character-actions-grid{display:flex;flex-wrap:wrap;gap:6px}.amadeus-character-action{height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:24px;cursor:pointer;white-space:nowrap}.amadeus-character-action:hover{border-color:var(--dsw-alias-state-business-primary)}.amadeus-character-action-emotion{color:var(--dsw-alias-state-business-primary)}.amadeus-character-action-reset{border-color:transparent;background:var(--dsw-alias-state-business-primary);color:#fff}.amadeus-character-actions-empty{font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.amadeus-interface-themes{flex-wrap:wrap}.amadeus-interface-theme{display:flex;flex-direction:column;align-items:center;gap:4px}.amadeus-interface-theme-swatch{position:relative;width:44px;height:44px;border-radius:10px;border:2px solid var(--dsw-alias-border-l3);cursor:pointer;padding:0;overflow:hidden;flex:none}.amadeus-interface-theme-swatch-active{border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary)}.amadeus-interface-theme-swatch span{position:absolute;right:5px;bottom:5px;width:12px;height:12px;border-radius:50%;display:block;box-shadow:0 0 0 1px #00000040}.amadeus-interface-theme-name{font-size:11px;line-height:14px;color:var(--dsw-alias-label-caption)}.amadeus-interface-palette-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.amadeus-interface-font-size{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--dsw-alias-border-l3)}.amadeus-interface-font-size>span{flex:none;font-size:13px;color:var(--dsw-alias-label-primary)}.amadeus-interface-font-size input[type=range]{flex:1;min-width:0;accent-color:var(--dsw-alias-state-business-primary,#7aaaff)}.amadeus-interface-font-size input[type=number]{flex:none;width:56px;height:32px;padding:0 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;text-align:center}";
@@ -372,7 +373,7 @@ function auiNote(note) {
 
 var DEFAULT_SPEECH_BUBBLE = { enabled: true, mode: "bubble", backgroundColor: "#211e2a", borderColor: "#b5a3f5", opacity: 0.94, fontColor: "#f5f3fa", fontSize: 14, width: 330, height: 300, hideAfter: 10 };
 function settingsFrom(d) {
-  return { hidden: d.hidden, portrait: d.portrait || { enabled: false, size: 220 }, behaviors: d.behaviors || {}, voiceReplies: d.voiceReplies || {}, voices: d.voices || ["sveta", "masha", "dima"], voiceDevices: d.voiceDevices || {}, speechBubble: d.speechBubble || DEFAULT_SPEECH_BUBBLE, voiceError: d.voiceError || null };
+  return { hidden: d.hidden, portrait: d.portrait || { enabled: false, size: 220 }, behaviors: d.behaviors || {}, voiceReplies: d.voiceReplies || {}, voices: d.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], voiceDevices: d.voiceDevices || {}, speechBubble: d.speechBubble || DEFAULT_SPEECH_BUBBLE, voiceError: d.voiceError || null };
 }
 
 // Settings writes: the UI updates at once, requests go one at a time and any
@@ -480,10 +481,12 @@ function BubblePreview(props) {
 /** One settings area of the companion (props.part: "screen" | "answers" | "voice"). */
 function CharacterSettingsBar(props) {
   var part = props.part;
-  var cfgState = react.useState({ hidden: false, behaviors: {}, voiceReplies: {}, voices: ["sveta", "masha", "dima"], speechBubble: DEFAULT_SPEECH_BUBBLE });
+  var cfgState = react.useState({ hidden: false, behaviors: {}, voiceReplies: {}, voices: ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], speechBubble: DEFAULT_SPEECH_BUBBLE });
   var cfg = cfgState[0], setCfg = cfgState[1];
   var noteState = react.useState(null);
   var note = noteState[0], setNote = noteState[1];
+  var testState = react.useState(false);
+  var testingVoice = testState[0], setTestingVoice = testState[1];
   var busy = false;
   react.useEffect(function () {
     var alive = true;
@@ -520,33 +523,45 @@ function CharacterSettingsBar(props) {
 
   if (part === "voice") {
     var vd = cfg.voiceDevices || {};
-    var edge = (vr.engine || "edge") === "edge";
-    return auiCard("voice-replies", "Озвучка ответов", "Персонаж читает ответ агента вслух по предложениям, пока агент ещё пишет: Edge (онлайн) или Kokoro (локально) — оба бесплатные; губы и субтитры идут в такт голосу. Звучит только выбранный движок.", [
+    var voices = cfg.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"];
+    var labels = { Serena: "Серена — мягкий женский", Vivian: "Вивиан — яркий женский", Ono_Anna: "Оно Анна — лёгкий японский женский", Sohee: "Со-хи — тёплый женский", Uncle_Fu: "Дядя Фу — низкий мужской", Dylan: "Дилан — молодой мужской", Eric: "Эрик — мужской", Ryan: "Райан — мужской", Aiden: "Эйден — мужской" };
+    return auiCard("voice-replies", "Озвучка ответов", "Локальный Qwen3-TTS CustomVoice 1.7B. Текст остаётся на компьютере. Модель позволяет задавать интонацию и манеру речи.", [
       auiRow("enabled", "Озвучивать ответы", null, auiSwitch(!!vr.enabled, busy, function () { applyPatch({ voiceReplies: { enabled: !vr.enabled } }); })),
       auiRow("mute", "Без звука", "Она говорит беззвучно: рот и субтитры двигаются, но вы её не слышите.", auiSwitch(!!vr.muted, busy || !vr.enabled, function () { applyPatch({ voiceReplies: { muted: !vr.muted } }); }), !vr.enabled),
-      auiRow("engine", "Движок", null, jsx("div", { className: "aui-seg", children: [["edge", "Edge (онлайн)"], ["kokoro", "Kokoro (локально)"]].map(function (m) {
-        return jsx("button", { key: m[0], type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + ((vr.engine || "edge") === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { engine: m[0] } }); }, children: m[1] });
-      }) }), !vr.enabled),
-      (vr.engine || "edge") === "edge" ? auiRow("evoice", "Голос", "Нейроголоса Microsoft: живая интонация. Нужен интернет, текст ответа уходит в Microsoft.", jsx("select", { className: "aui-select", disabled: busy || !vr.enabled, value: vr.edgeVoice || "en-US-AvaMultilingualNeural", onChange: function (e) { applyPatch({ voiceReplies: { edgeVoice: e.target.value } }); }, children: [["ru-RU-SvetlanaNeural", "Светлана (русский)"], ["en-US-AvaMultilingualNeural", "Ava (многоязычный)"], ["en-US-EmmaMultilingualNeural", "Emma (многоязычный)"], ["ru-RU-DmitryNeural", "Дмитрий (русский, мужской)"]].map(function (x) { return jsx("option", { key: x[0], value: x[0], children: x[1] }); }) }), !vr.enabled) : null,
-      (vr.engine || "edge") === "edge" ? auiRow("erate", "Темп", null, jsx("div", { className: "aui-seg", children: [-10, 0, 10, 20].map(function (x) {
-        var cur = vr.edgeRate == null ? 10 : vr.edgeRate;
-        return jsx("button", { key: x, type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + (cur === x ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { edgeRate: x } }); }, children: (x > 0 ? "+" : "") + x + "%" });
-      }) }), !vr.enabled) : null,
-      (vr.engine || "edge") === "edge" ? auiRow("epitch", "Высота голоса", null, jsx("div", { className: "aui-seg", children: [0, 8, 15, 25].map(function (x) {
-        var cur = vr.edgePitch == null ? 15 : vr.edgePitch;
-        return jsx("button", { key: x, type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + (cur === x ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { edgePitch: x } }); }, children: x === 0 ? "обычная" : "+" + x });
-      }) }), !vr.enabled) : null,
-      (vr.engine || "edge") === "edge" ? null : auiRow("voice", "Голос", null, jsx("select", { className: "aui-select", disabled: busy || !vr.enabled, value: vr.voice || "sveta", onChange: function (e) { applyPatch({ voiceReplies: { voice: e.target.value } }); }, children: voices.map(function (v) { return jsx("option", { key: v, value: v, children: v }); }) }), !vr.enabled),
-      (vr.engine || "edge") === "edge" ? null : auiRow("speed", "Скорость речи", null, jsx("div", { className: "aui-seg", children: ["0.75", "1", "1.25", "1.5"].map(function (s) {
-        var active = String(vr.speed != null ? vr.speed : 1) === s;
-        return jsx("button", { key: s, type: "button", disabled: busy || !vr.enabled, className: "aui-seg-btn" + (active ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ voiceReplies: { speed: Number(s) } }); }, children: s + "×" });
-      }) }), !vr.enabled),
-      auiRow("vol", "Громкость", null, auiRange(vd.outputVolume == null ? 70 : vd.outputVolume, 0, 100, 5, "%", busy || !vr.enabled, function (v) { applyPatch({ voiceDevices: { outputVolume: v } }); }), !vr.enabled),
-      auiRow("test", "Проверить", edge ? null : "Первый запуск Kokoro занимает несколько секунд.", jsx("button", { className: "aui-btn", type: "button", disabled: busy || !vr.enabled, onClick: function () { fetch("/amadeus-live2d/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Привет! Так звучит мой голос." }) }).catch(function () {}); }, children: "▶ Сказать фразу" }), !vr.enabled),
-      vr.enabled && cfg.voiceError ? jsx("div", { key: "verr", className: "aui-row-hint", children: "Последняя фраза не прозвучала (" + (cfg.voiceError.engine === "edge" ? "Edge" : "Kokoro") + "): " + cfg.voiceError.error }) : null
+      auiRow("speaker", "Голос Qwen", "Встроенные тембры изначально не русскоязычные; выбранный тембр говорит по-русски.", jsx("select", { className: "aui-select", disabled: busy, value: vr.speaker || "Serena", onChange: function (e) { applyPatch({ voiceReplies: { speaker: e.target.value } }); }, children: voices.map(function (v) { return jsx("option", { key: v, value: v, children: labels[v] || v }); }) })),
+      auiRow("instruct", "Интонация и подача", "Автоматически подстраивает эмоцию и темп под смысл; текст можно отредактировать.", jsx("textarea", { className: "aui-select", disabled: busy, maxLength: 300, rows: 3, defaultValue: vr.instruct || "Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания.", style: { width: "100%", minWidth: 0, height: "auto", padding: "8px 10px", resize: "vertical", boxSizing: "border-box" }, onBlur: function (e) { applyPatch({ voiceReplies: { instruct: e.target.value.slice(0, 300) } }); } })),
+      auiRow("vol", "Громкость", null, auiRange(vd.outputVolume == null ? 70 : vd.outputVolume, 0, 100, 5, "%", busy, function (v) { applyPatch({ voiceDevices: { outputVolume: v } }); })),
+      auiRow("test", "Проверить", "Пробная фраза синтезируется выбранным голосом и подачей, даже если озвучка ответов выключена.", jsx("button", { className: "aui-btn", type: "button", disabled: busy || testingVoice, onClick: function () {
+        if (testingVoice) return;
+        var AudioContextType = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextType) { setNote({ text: "В этом окне недоступно воспроизведение аудио.", error: true }); return; }
+        var audioContext = new AudioContextType();
+        var resume = audioContext.resume().catch(function () {});
+        if (vd.outputDeviceId && audioContext.setSinkId) audioContext.setSinkId(vd.outputDeviceId).catch(function () {});
+        setTestingVoice(true); setNote({ text: "Готовлю фразу голосом " + (vr.speaker || "Serena") + "…", error: false });
+        fetch("/amadeus-live2d/voice-test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ speaker: vr.speaker || "Serena", instruct: vr.instruct || "Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания." }) })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d || !d.ok || !d.audio) throw new Error((d && d.error) || "Не удалось синтезировать тестовую фразу.");
+            var binary = atob(d.audio), bytes = new Uint8Array(binary.length);
+            for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return Promise.all([resume, audioContext.decodeAudioData(bytes.buffer)]);
+          })
+          .then(function (decoded) {
+            var source = audioContext.createBufferSource(), gain = audioContext.createGain();
+            source.buffer = decoded[1]; gain.gain.value = Math.max(0, Math.min(1, (vd.outputVolume == null ? 70 : vd.outputVolume) / 100));
+            source.connect(gain); gain.connect(audioContext.destination);
+            return new Promise(function (resolve) {
+              source.onended = function () { audioContext.close().catch(function () {}); setNote({ text: "Тестовая фраза завершена.", error: false }); resolve(); };
+              source.start(); setNote({ text: "Звучит голос " + (vr.speaker || "Serena") + ".", error: false });
+            });
+          })
+          .catch(function (e) { audioContext.close().catch(function () {}); setNote({ text: "Не удалось проверить голос: " + (e.message || e), error: true }); })
+          .finally(function () { setTestingVoice(false); });
+      }, children: testingVoice ? "⏳ Готовлю голос…" : "▶ Сказать фразу" })),
+      vr.enabled && cfg.voiceError ? jsx("div", { key: "verr", className: "aui-row-hint", children: "Последняя фраза Qwen не прозвучала: " + cfg.voiceError.error }) : null
     ], auiNote(note));
   }
-
   // part === "answers"
   var on = sb.enabled !== false;
   var mode = sb.mode === "orb" || sb.mode === "subtitles" ? sb.mode : "bubble";
@@ -760,7 +775,7 @@ function Live2DPage() {
   ] });
 }
 function AudioControlsSection(props) {
-  var cfgState = react.useState({ modelScale: 1, radioEnabled: false, voiceDevices: {}, voices: ["sveta", "masha", "dima"] });
+  var cfgState = react.useState({ modelScale: 1, radioEnabled: false, voiceDevices: {}, voices: ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"] });
   var cfg = cfgState[0], setCfg = cfgState[1];
   var devState = react.useState({ inputs: [], outputs: [] });
   var dev = devState[0], setDev = devState[1];
@@ -775,7 +790,7 @@ function AudioControlsSection(props) {
 
   var loadCfg = function () {
     fetch("/amadeus-live2d/settings").then(function (r) { return r.json(); }).then(function (d) {
-      if (d && d.ok) setCfg({ modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || ["sveta", "masha", "dima"], sttUrl: d.sttUrl || "" });
+      if (d && d.ok) setCfg({ modelScale: d.modelScale != null ? d.modelScale : 1, radioEnabled: !!(d.hotkeys && d.hotkeys.radioEnabled), voiceDevices: d.voiceDevices || {}, voices: d.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], sttUrl: d.sttUrl || "" });
     }).catch(function () {});
   };
   var loadDevices = function () {
@@ -866,7 +881,7 @@ function AudioControlsSection(props) {
           fetch("/amadeus-live2d/transcribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: b64, type: mime.split(";")[0], filename: "audio.webm" }) })
             .then(function (x) { return x.json(); })
             .then(function (d) {
-              if (d && d.ok && d.text) { setNote({ text: "Распознано: " + d.text }); injectChat(d.text); }
+              if (d && d.ok && d.text) { var spoken = d.text.replace(/^\s*(?:алис(?:а|у|е|ой)?|alice|элис)[\s,.:;—-]*/i, "").trim() || d.text; setNote({ text: "Отправлено: " + spoken }); injectChat(spoken, true); }
               else setNote({ text: (d && d.error) || "Не удалось распознать.", error: true });
             })
             .catch(function () { setNote({ text: "Ошибка распознавания.", error: true }); })
@@ -880,26 +895,6 @@ function AudioControlsSection(props) {
     }).catch(function (e) { setNote({ text: "Нет доступа к микрофону: " + (e && e.name), error: true }); });
   };
   var stopRecording = function () { var r = refs.current; if (r.recorder && r.recorder.state !== "inactive") r.recorder.stop(); };
-
-  var importVoice = function (file) {
-    if (!file) return;
-    if (!/\.bin$/i.test(file.name)) { setNote({ text: "Нужен файл .bin (стиль голоса Kokoro).", error: true }); return; }
-    var name = file.name.replace(/\.bin$/i, "").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 40);
-    var fr = new FileReader();
-    fr.onload = function () {
-      var dataUrl = String(fr.result || "");
-      var b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
-      setNote({ text: "Загружаю голос \"" + name + "\"…" });
-      fetch("/amadeus-live2d/voice-import", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name, data: b64 }) })
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (d && d.ok) { setNote({ text: "Голос добавлен: " + d.name }); loadCfg(); }
-          else setNote({ text: (d && d.error) || "Не удалось добавить голос.", error: true });
-        })
-        .catch(function () { setNote({ text: "Ошибка загрузки голоса.", error: true }); });
-    };
-    fr.readAsDataURL(file);
-  };
 
   var scalePct = Math.round((cfg.modelScale != null ? cfg.modelScale : 1) * 100);
   if (props && props.part === "scale") {
@@ -933,21 +928,22 @@ function AudioControlsSection(props) {
         jsx("button", { className: "aui-btn" + (refs.current.micOn ? " aui-btn-danger" : ""), type: "button", onClick: toggleMicTest, children: refs.current.micOn ? "Стоп" : "Проверить" })
       ] })),
     ], auiNote(note)),
-    auiCard("voices", "Голоса", "Свои стили голоса Kokoro (.bin) появятся в списке голосов.", [
-      auiRow("import", "Добавить голос", null, jsx("div", { className: "aui-inline", children: [
-        jsx("button", { className: "aui-btn", type: "button", onClick: function () { refs.current.fileInput && refs.current.fileInput.click(); }, children: "Загрузить .bin" }),
-        jsx("input", { className: "aui-hidden", type: "file", accept: ".bin", ref: function (el) { refs.current.fileInput = el; }, onChange: function (e) { importVoice(e.target.files && e.target.files[0]); e.target.value = ""; } })
-      ] }))
-    ])
   ] });
 }
-function injectChat(text) {
+function injectChat(text, send) {
   if (!text) return;
   var el = document.querySelector("textarea") || document.querySelector("[contenteditable=\"true\"]") || document.querySelector("[role=\"textbox\"]");
   if (!el) return;
   el.focus();
   if (el.tagName === "TEXTAREA") { el.value = text; el.dispatchEvent(new Event("input", { bubbles: true })); }
   else { el.textContent = text; el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text })); }
+  if (send) setTimeout(function () {
+    var scope = (el.closest && (el.closest("form") || el.closest("[class*=composer]") || el.closest("[class*=Composer]") || el.closest("[class*=input]"))) || document;
+    var buttons = Array.prototype.slice.call(scope.querySelectorAll("button"));
+    var btn = buttons.find(function (b) { var label = ((b.getAttribute("aria-label") || "") + " " + (b.getAttribute("title") || "") + " " + (b.textContent || "")).toLowerCase(); return !b.disabled && /send|отправ|submit/.test(label); }) || (scope !== document && scope.querySelector("button[type=submit]:not([disabled])"));
+    if (btn) btn.click();
+    else { var opts = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }; el.dispatchEvent(new KeyboardEvent("keydown", opts)); el.dispatchEvent(new KeyboardEvent("keypress", opts)); el.dispatchEvent(new KeyboardEvent("keyup", opts)); }
+  }, 120);
 }
 
 // ---- the companion's own chat: Workspace "live2D", one chat per character (named after her)
@@ -999,7 +995,7 @@ function pollChatMessage() {
   setInterval(function () {
     fetch("/amadeus-live2d/chat-message").then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.ok || !d.text) return;
-      sendToCompanionChat(d.text).then(function (ok) { if (!ok && typeof injectChat === "function") injectChat(d.text); });
+      sendToCompanionChat(d.text).then(function (ok) { if (!ok && typeof injectChat === "function") injectChat(d.text, true); });
     }).catch(function () {});
   }, 1500);
 }
@@ -1031,6 +1027,7 @@ function makeApi(base) {
         var tag = document.createElement("style");
         tag.dataset.pluginCss = "amadeus-live2d";
         tag.textContent = CSS + ACTIONS_CSS + AUI_CSS + ".amadeus-character-card{transition:transform .15s ease,box-shadow .15s ease}.amadeus-character-card:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.14)}.amadeus-character-preview{border-radius:10px;overflow:hidden}.amadeus-character-action{transition:transform .12s ease}.amadeus-character-action:hover{transform:translateY(-1px)}.amadeus-character-settings{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l3);border-radius:12px;background:var(--dsw-alias-bg-base)}.amadeus-cs-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.amadeus-cs-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-cs-row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}.amadeus-cs-sep{width:1px;height:20px;background:var(--dsw-alias-border-l3);flex:none}.amadeus-cs-toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;user-select:none;white-space:nowrap;color:var(--dsw-alias-label-primary)}.amadeus-cs-toggle input{position:absolute;opacity:0;width:0;height:0}.amadeus-cs-switch{width:38px;height:22px;border-radius:999px;background:var(--dsw-alias-border-l3);transition:background .18s ease;position:relative;flex:none}.amadeus-cs-switch::after{content:\"\";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-bg-base);transition:transform .18s ease;box-shadow:0 1px 3px rgba(0,0,0,.35)}.amadeus-cs-toggle input:checked + .amadeus-cs-switch{background:var(--dsw-alias-state-business-primary)}.amadeus-cs-toggle input:checked + .amadeus-cs-switch::after{transform:translateX(16px)}.amadeus-cs-toggle input:disabled + .amadeus-cs-switch{opacity:.5}.amadeus-cs-select{appearance:none;padding:5px 26px 5px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}.amadeus-cs-select:disabled{opacity:.5;cursor:default}.amadeus-cs-note{margin-left:auto;font-size:12px;color:var(--dsw-alias-label-caption)}.amadeus-cs-note-error{color:#f38f9c}.amadeus-cs-tool{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px 14px}.amadeus-cs-color{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary)}.amadeus-cs-color input[type=color]{width:30px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l3);border-radius:6px;background:transparent;cursor:pointer}.amadeus-cs-range{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary)}.amadeus-cs-range input[type=range]{width:110px;accent-color:var(--dsw-alias-state-business-primary)}.amadeus-audio{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l3);border-radius:12px;background:var(--dsw-alias-bg-base)}.amadeus-audio-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.amadeus-audio-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-audio-label{font-size:12px;color:var(--dsw-alias-label-caption);min-width:64px}.amadeus-audio-scale{flex:1;min-width:120px;accent-color:var(--dsw-alias-state-business-primary)}.amadeus-audio-val{font-size:12px;color:var(--dsw-alias-label-primary);min-width:42px;text-align:right}.amadeus-audio-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}.amadeus-audio-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}.amadeus-audio-btn.recording{background:#f43146;color:#fff;border-color:transparent}.amadeus-audio-level{flex:1;min-width:100px;height:6px;border-radius:999px;background:var(--dsw-alias-border-l3);overflow:hidden}.amadeus-audio-level i{display:block;height:100%;width:0;background:var(--dsw-alias-state-business-primary);transition:width .08s linear}.amadeus-audio-file{display:none}.amadeus-audio-note{font-size:12px;color:var(--dsw-alias-label-caption)}.amadeus-audio-note-error{color:#f38f9c}.amadeus-ptt{min-width:140px;padding:12px 18px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;cursor:pointer;user-select:none;touch-action:none}.amadeus-ptt:active,.amadeus-ptt.recording{background:var(--dsw-alias-state-business-primary);color:#fff}";
+        tag.textContent += AUI_REFINEMENT;
         document.head.appendChild(tag);
       }
       try { ctx.inject(["remote", "remote.session", "remote.workspace"], function (c) { companionChat.remote = c.remote; setTimeout(function () { ensureCompanionChat(); }, 4000); }); } catch (e) { clog("inject remote: " + e); }   // her Workspace and chat appear in the sidebar

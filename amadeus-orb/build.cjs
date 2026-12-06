@@ -388,7 +388,7 @@ const client = `window.__ModuleLoader__.load({
 			] });
 		}
 
-		function registerSection(ctx) {
+		function registerStandaloneSection(ctx) {
 			if (!ctx || !ctx.slots) return;
 			ctx.slots.inject("settings.section", function () {
 				return ctx.slots.register({ name: "settings.section", id: "orb", order: 91, label: function () { return "Orbs"; } }, OrbsSection);
@@ -397,13 +397,16 @@ const client = `window.__ModuleLoader__.load({
 
 		var inject = ["slots", "uiSession", "uiConversation"];
 		function apply(ctx) {
+			window.__amadeusOrbSettingsComponent = OrbsSection;
+			window.dispatchEvent(new Event("amadeus-orb-settings-ready"));
+			// If Mascot is not installed, keep Orb usable as a standalone plugin.
+		setTimeout(function () { if (!window.__amadeusMascotPluginActive) registerStandaloneSection(ctx); }, 1000);
 			if (!document.getElementById("amadeus-orb-settings-css")) {
 				var style = document.createElement("style");
 				style.id = "amadeus-orb-settings-css";
 				style.textContent = ${auiCssJson};
 				document.head.appendChild(style);
 			}
-			registerSection(ctx);
 			var run = function () { mountOrb(); driveFromSession(ctx); };
 			if (document.readyState === "loading") {
 				document.addEventListener("DOMContentLoaded", run);

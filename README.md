@@ -4,26 +4,30 @@
 
 | Плагин | Что делает | Нужна папка runtime |
 |---|---|---|
-| [`amadeus-live3d`](amadeus-live3d/README.md) | 3D-персонаж (VRM) на рабочем столе: жесты, эмоции, озвучка ответов, голосовое управление «Алиса, …» | да |
-| `amadeus-live2d` | Live2D-персонаж на рабочем столе, пузырь с ответом агента, озвучка | да |
-| `amadeus-orb` | анимированный орб состояния агента в шапке чата | нет |
-| `amadeus-mascot` | SVG-маскот в шапке чата вместо орба: выражения по состоянию, кольца ldrs, спиннеры react-spinners, Lottie-иконки | нет |
-| [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | нет |
-| `amadeus-desktop-use` | инструменты рабочего стола и отдельный видимый указатель агента | нет |
+| [`amadeus-live3d`](amadeus-live3d/README.md) | 3D-персонаж VRM на рабочем столе: жесты, эмоции, голос и голосовое управление | runtime |
+| `amadeus-live2d` | Live2D-персонаж на рабочем столе, пузырь с ответом агента, голос | runtime |
+| `amadeus-orb` | анимированный индикатор состояния агента в шапке чата | нет |
+| `amadeus-mascot` | настраиваемый SVG-маскот в шапке чата, выражения и анимационные эффекты | нет |
+| [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | npm-runtime ставится плагином |
+| `amadeus-desktop-use` | инструменты управления Windows и видимый указатель действий агента | нет |
 
-Плагины несут только код. Всё тяжёлое — Electron для окон персонажей, окружения Python, модели
-голоса и распознавания речи (~5 ГБ) — ставится одним скриптом в общую папку runtime
-(по умолчанию `W:\amadeus-runtime`). В git она не входит.
+В репозитории хранятся исходники плагинов. Для live2D и live3D отдельный скрипт устанавливает
+Electron, окружения Python, модели синтеза и распознавания речи (около 5–6 ГБ) в общую папку
+runtime, по умолчанию `W:\amadeus-runtime`. Runtime не входит в git. Остальные плагины используют
+средства DSH; `amadeus-harness` устанавливает выбранный исполнитель отдельно из своей вкладки настроек.
 
 ---
 
 ## Установка
 
-Нужно: Windows 10/11, установленный DeepSeek Harness, `git`. Для live2D / live3D ещё
-[`uv`](https://docs.astral.sh/uv/) и ~6 ГБ на диске.
+Для всех плагинов нужен установленный DeepSeek Harness и этот репозиторий. `amadeus-live2d`,
+`amadeus-live3d` и `amadeus-desktop-use` рассчитаны на Windows 10/11. Для live2D/live3D нужны
+[`uv`](https://docs.astral.sh/uv/), интернет на время установки и около 6 ГБ свободного места
+для общего runtime. Для `amadeus-harness` нужны Node.js с npm и интернет для установки Claude Code
+или Codex из интерфейса плагина. `amadeus-orb` и `amadeus-mascot` не требуют отдельных сред.
 
-Команды ниже — для PowerShell. В примерах репозиторий клонируется в `W:\plugins-dsh`, а профиль
-DSH называется `desktop`; если у вас иначе — поправьте две переменные в шаге 3.
+Команды ниже — для PowerShell. В примерах репозиторий клонируется в `W:\plugins-dsh`, профиль
+DSH называется `desktop`. Если у вас другой путь или профиль, поправьте `$repo` и `$profileDir`.
 
 ### 1. Клонировать
 
@@ -31,7 +35,7 @@ DSH называется `desktop`; если у вас иначе — попра
 git clone https://github.com/Sh1nttaro/amadeus-plugins.git W:\plugins-dsh
 ```
 
-### 2. Поставить runtime (только для live2D и live3D)
+### 2. Установить общий runtime (только для live2D и live3D)
 
 ```powershell
 winget install astral-sh.uv
@@ -44,15 +48,14 @@ winget install astral-sh.uv
 powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\install-runtime.ps1
 ```
 
-Скрипт скачивает и ставит в `W:\amadeus-runtime` (~2–3 ГБ загрузок):
+Скрипт скачивает и ставит в `W:\amadeus-runtime` (Qwen weights занимают несколько ГБ):
 
 | Папка | Что |
 |---|---|
 | `electron\` | отдельный Electron для окна персонажа (DSH сам не может его открыть) |
-| `python\tts` | голоса Edge (онлайн) и Silero (локально, PyTorch для процессора) |
-| `python\kokoro` | голос Kokoro-ru (локально) |
+| `python\qwen` | Qwen3-TTS с CUDA для синтеза на видеокарте |
 | `python\stt` | локальное распознавание речи (faster-whisper) |
-| `models\silero`, `models\speech` | модели Silero и Kokoro-ru |
+| `models\qwen3-tts\cache` | локальная модель Qwen3-TTS 1.7B CustomVoice |
 | `models\whisper` | Whisper small — скачается сам при первом локальном распознавании |
 
 Уже установленное скрипт пропускает, так что его можно запускать повторно. Посмотреть, чего
@@ -73,7 +76,7 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 [Environment]::SetEnvironmentVariable('AMADEUS_RUNTIME', 'D:\amadeus-runtime', 'User')
 ```
 
-### 3. Подключить плагины к DSH
+### 3. Подключить выбранные плагины к DSH
 
 Закройте DeepSeek Harness (и из трея). Плагин подключается в профиле DSH так: папка
 `plugins\<имя>` — ссылка (junction) на папку из клона, `node_modules\<имя>` — ссылка на неё, а в
@@ -83,7 +86,8 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 ```powershell
 $repo = 'W:\plugins-dsh'
 $profileDir = "$env:USERPROFILE\.dsh\profiles\desktop"
-$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-harness', 'amadeus-desktop-use'
+# Оставьте здесь только плагины, которые хотите подключить.
+$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-mascot', 'amadeus-harness', 'amadeus-desktop-use'
 
 New-Item -ItemType Directory -Force "$profileDir\plugins", "$profileDir\node_modules" | Out-Null
 foreach ($p in $plugins) {
@@ -95,8 +99,9 @@ foreach ($p in $plugins) {
 }
 ```
 
-Затем в `%USERPROFILE%\.dsh\profiles\desktop\package.json` добавьте плагины в оба места
-(остальное содержимое файла не трогайте; сделайте копию файла перед правкой):
+Затем в `%USERPROFILE%\.dsh\profiles\desktop\package.json` добавьте **те же имена**, что выбрали
+в `$plugins`, в `dependencies` и `dsh.profile.bundles`. Пример для всех шести плагинов (при выборе
+части удалите лишние строки; остальное содержимое файла сохраните):
 
 ```json
 {
@@ -110,7 +115,7 @@ foreach ($p in $plugins) {
   },
   "dsh": {
     "profile": {
-      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-harness", "amadeus-desktop-use"]
+      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-mascot", "amadeus-harness", "amadeus-desktop-use"]
     }
   }
 }
@@ -130,12 +135,13 @@ foreach ($p in $plugins) {
   персонаж появляется на рабочем столе. Модели в репозиторий не входят (у них свои лицензии):
   `.vrm` / `.glb` для 3D, архивы Cubism 3–5 для Live2D — через «Добавить модель».
 - **Озвучка** (live3D: настройки → «Озвучка ответов») — «▶ Сказать фразу» звучит голосом
-  Silero.
+  локального Qwen3-TTS. При первой установке скачайте модель через `install-runtime.ps1`.
 - **orb** — орб в шапке чата меняется: думает / вызывает инструмент / отвечает.
-- **mascot** — настройки → «Облик»: переключение «Точки / Маскот», пресеты, выражения по
-  состояниям и эффекты из ldrs / react-spinners / react-useanimations.
+- **mascot** — настройки → «Облик»: переключение «Точки / Маскот», форма, цвета, выражения по
+  состояниям, движения глаз и эффекты из ldrs / react-spinners / react-useanimations.
 - **desktop-use** — отдельный прозрачный указатель агента и инструменты снимка экрана, перемещения, клика, прокрутки и ввода.
-- **providers / harness** — страница «Провайдеры» в настройках и харнесы в выборе модели чата.
+- **harness** — выбор DSH / Claude Code / Codex в композере чата. Для Claude Code или Codex
+  дополнительно подключите провайдера с совместимым API и установите нужный runtime на вкладке «Харнесы».
 
 ## Обновление
 
@@ -150,11 +156,13 @@ git -C W:\plugins-dsh pull
 
 ## Голос и микрофон (live3D)
 
-- **Озвучка ответов** по предложениям, пока агент ещё пишет; новый вопрос прерывает старый ответ.
-  Движки (бесплатные; модели Silero — [только для некоммерческого использования](https://github.com/snakers4/silero-models/blob/master/LICENSE), CC BY-NC):
-  **Silero** (локально, по умолчанию; голоса Ксения, Бая, Айдар, Евгений), **Edge** (онлайн,
-  нейроголоса Microsoft), **Kokoro** (локально). Код, JSON и таблицы вслух не читаются; числа,
-  годы, проценты и английские слова — читаются словами.
+- **Озвучка ответов** — единственный движок Qwen3-TTS 1.7B CustomVoice, работает локально,
+  выдаёт фразы по мере генерации ответа; новый вопрос прерывает старый. Можно выбрать один из
+  встроенных тембров, включая женские Serena, Vivian, Ono Anna и Sohee. Голоса изначально обучены
+  на других языках, поэтому русская речь может иметь акцент. Текст синтеза не отправляется в облако.
+  Модель скачивается отдельно и требует несколько ГБ диска и видеопамяти; на NVIDIA используется CUDA.
+  В настройках можно задать интонацию и манеру речи через текстовую инструкцию модели.
+  Код, JSON и таблицы вслух не читаются.
 - **«Алиса, …»** — фраза с именем персонажа уходит агенту (кнопка микрофона на круге в режиме
   пузыря или настройка «Слушать»). Имя меняется в настройках.
 - **«Алиса, стоп»** — ровно эта фраза (имя и «стоп») заставляет её замолчать и прерывает работу
@@ -174,8 +182,7 @@ git -C W:\plugins-dsh pull
 | Что | Почему / что делать |
 |---|---|
 | Персонаж не появляется | нет Electron в runtime → `install-runtime.ps1 -Check` |
-| Нет голоса | нет окружения или модели → `-Check`; Edge нужен интернет |
-| Голос Edge «Светлана» иногда молчит | нестабильна на стороне Microsoft; выберите другой голос |
+| Нет голоса | установите runtime: `install-runtime.ps1`; для Qwen нужны CUDA PyTorch и модель |
 | Runtime не на `W:` | задайте `AMADEUS_RUNTIME` (шаг 2) и перезапустите DSH |
 | Плагин не появился в DSH | проверьте ссылки в `plugins\` и `node_modules\` и обе записи в `package.json`; перезапустите DSH полностью (из трея тоже) |
 
@@ -225,11 +232,10 @@ git -C W:\plugins-dsh pull
 
 ### `amadeus-mascot` — SVG-маскот в шапке
 
-Занимает то же место, что и орб: живой персонаж (128 SVG-выражений, 8 форм) меняет выражение по
-состоянию агента. Три независимых слоя эффектов — кольцо `ldrs` (44), бейдж `react-spinners` (23) и
-Lottie-иконка `react-useanimations` (300) — настраиваются на каждое состояние, перетаскиваются по
-всему периметру превью и имеют свой цвет, размер и прозрачность. Пять пресетов; режим «Точки»
-оставляет орб как есть. Библиотеки лежат в `assets/vendor` и отдаются по HTTP, в профиль не
+Занимает ту же область, что и орб: персонаж (128 SVG-выражений, 8 форм) меняет выражение по
+состоянию агента. Кольцо `ldrs`, бейдж `react-spinners` и Lottie-иконка `react-useanimations`
+настраиваются отдельно для каждого состояния. Можно менять форму, цвета, взгляд и параметры
+эффектов; режим «Точки» показывает орб. Библиотеки лежат в `assets/vendor` и отдаются по HTTP, в профиль не
 ставятся. Подробнее — [`amadeus-mascot/README.md`](amadeus-mascot/README.md).
 
 ### `amadeus-harness`

@@ -191,3 +191,33 @@
 .aui-name-input{height:32px;max-width:100%;padding:0 10px;border-radius:9px;border:1px dashed var(--aui-accent);background:transparent;color:var(--aui-text);font:inherit;font-size:16px;font-weight:600}
 .aui-name-input:focus{outline:none;border-style:solid}
 .aui-edit-hint{padding:0 18px 10px}
+
+/* Nocturne settings system: crisp navigation, open sections and a quieter violet accent. */
+.aui-page{--aui-accent:#b19aff;--aui-line:color-mix(in srgb,var(--aui-text) 13%,transparent);--aui-hover:color-mix(in srgb,var(--aui-text) 7%,transparent);max-width:1040px;gap:22px;padding-top:8px}
+.aui-hero{gap:20px;padding:24px 26px;border-color:color-mix(in srgb,var(--aui-accent) 22%,var(--aui-line));border-radius:20px;background:radial-gradient(80% 180% at 0% 50%,color-mix(in srgb,var(--aui-accent) 17%,transparent),transparent 72%),linear-gradient(115deg,color-mix(in srgb,var(--aui-accent) 6%,var(--aui-bg)),var(--aui-bg))}
+.aui-hero-icon{width:56px;height:56px;border-radius:18px;background:color-mix(in srgb,var(--aui-accent) 16%,transparent);font-size:16px}
+.aui-hero-title{font-size:19px;line-height:26px;letter-spacing:-.02em}
+.aui-hero-sub{font-size:13px;line-height:19px}
+.aui-tabs{position:static;align-self:flex-start;max-width:100%;gap:8px;padding:0 0 8px;border:0;border-bottom:1px solid var(--aui-line);border-radius:0;background:transparent;backdrop-filter:none}
+.aui-tab{flex:0 0 auto;height:38px;padding:0 14px;border-radius:9px}
+.aui-tab-active,.aui-tab-active:hover{background:color-mix(in srgb,var(--aui-accent) 12%,transparent);color:var(--aui-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--aui-accent) 28%,transparent)}
+.aui-stack{gap:24px}
+.aui-card{overflow:visible;border:0;border-top:1px solid var(--aui-line);border-radius:0;background:transparent}
+.aui-card-head{padding:20px 0 12px}
+.aui-card-head h3{font-size:16px;line-height:24px;letter-spacing:-.01em}
+.aui-card-head p{max-width:72ch;line-height:19px}
+.aui-card-body{padding:0 0 10px}
+.aui-card-pad{padding:0 0 12px}
+.aui-row{min-height:54px;gap:24px;border-top-color:color-mix(in srgb,var(--aui-line) 80%,transparent)}
+.aui-row-label{font-weight:550}
+.aui-row-control{max-width:58%}
+.aui-btn{height:36px;border-radius:10px;transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.aui-btn:hover:not(:disabled){transform:translateY(-1px)}
+.aui-select,.aui-search,.aui-name-input{border-radius:10px}
+.aui-select:focus-visible,.aui-search:focus-visible,.aui-btn:focus-visible,.aui-tab:focus-visible,.aui-seg-btn:focus-visible,.aui-chip:focus-visible,.aui-action:focus-visible,.aui-link:focus-visible{outline:2px solid var(--aui-accent);outline-offset:3px}
+.aui-choice{border-radius:14px;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.aui-choice:hover:not(:disabled){transform:translateY(-1px)}
+.aui-orb-stage{width:168px;height:168px;border-radius:20px;background:radial-gradient(circle at 50% 46%,color-mix(in srgb,var(--aui-accent) 19%,transparent),transparent 68%),color-mix(in srgb,var(--aui-text) 4%,var(--aui-bg))}
+.aui-page ::selection{background:color-mix(in srgb,var(--aui-accent) 36%,transparent);color:var(--aui-text)}
+.aui-page ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--aui-accent) 34%,var(--aui-line))}
+@media(max-width:680px){.aui-page{gap:18px}.aui-hero{align-items:flex-start;padding:18px}.aui-hero-icon{width:48px;height:48px;border-radius:15px}.aui-tabs{align-self:stretch;overflow-x:auto}.aui-tab{padding:0 11px}.aui-card-head{padding-top:16px}.aui-row{gap:10px}.aui-row-control{max-width:100%}.aui-orb-hero{flex-direction:column;align-items:flex-start}.aui-orb-stage{align-self:center}}

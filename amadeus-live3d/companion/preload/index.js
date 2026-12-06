@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('amadeus', {
   voiceListen: (wav, follow, onlyStop, session) => ipcRenderer.invoke('voice:listen', wav, !!follow, !!onlyStop, String(session || '')),
   voiceOnset: () => ipcRenderer.send('voice:onset'),
   voiceTurn: (wav) => ipcRenderer.invoke('voice:turn', wav),
+  voiceRecording: (recording) => ipcRenderer.send('voice:recording', Boolean(recording)),
   onVoiceToggle: (fn) => subscribe('voice:toggle', fn),
   patch: (p) => ipcRenderer.send('pet:patch', p),
 });

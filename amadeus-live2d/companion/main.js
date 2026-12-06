@@ -85,14 +85,14 @@ let menu = null;
 let activeModelId = '';
 let behaviors = { wander: true, perch: true, cursor: true };
 let hidden = false;
-let voiceReplies = { enabled: false, muted: false, voice: 'sveta', speed: 1, engine: 'edge', edgeVoice: 'en-US-AvaMultilingualNeural', edgeRate: 10, edgePitch: 15 };
-function voiceExtras(src, dst) {                                // engine and the Edge voice settings
-  if (src.engine === 'edge' || src.engine === 'kokoro') dst.engine = src.engine;
-  if (typeof src.edgeVoice === 'string' && /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(src.edgeVoice)) dst.edgeVoice = src.edgeVoice;
-  for (const k of ['edgeRate', 'edgePitch']) if (typeof src[k] === 'number' && isFinite(src[k])) dst[k] = Math.min(50, Math.max(-50, Math.round(src[k])));
+const DEFAULT_VOICE_INSTRUCT = 'Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания.';
+const LEGACY_VOICE_INSTRUCT = 'Естественная русская речь, выразительная интонация по смыслу, спокойные паузы и чёткая дикция.';
+let voiceReplies = { enabled: false, muted: false, speaker: 'Serena', instruct: DEFAULT_VOICE_INSTRUCT };
+const QWEN_SPEAKERS = ['Serena', 'Vivian', 'Ono_Anna', 'Sohee', 'Uncle_Fu', 'Dylan', 'Eric', 'Ryan', 'Aiden'];
+function voiceExtras(src, dst) {
+  if (typeof src.speaker === 'string' && QWEN_SPEAKERS.includes(src.speaker)) dst.speaker = src.speaker;
+  if (typeof src.instruct === 'string') dst.instruct = src.instruct.trim() === LEGACY_VOICE_INSTRUCT ? DEFAULT_VOICE_INSTRUCT : src.instruct.trim().slice(0, 300);
 }
-const BUILTIN_VOICES = ['sveta', 'masha', 'dima'];
-const VOICE_NAME = /^[a-z0-9_-]{1,40}$/;
 let sttUrl = '';                                                 // the user's own OpenAI-compatible Whisper server ('' = recognise here)
 const STT_URL = /^https?:\/\/[^\s]{3,300}$/;
 let modelScale = 1.0;
@@ -147,8 +147,6 @@ function loadPersisted() {
       if (data.voiceReplies && typeof data.voiceReplies === 'object') {
         if (typeof data.voiceReplies.enabled === 'boolean') voiceReplies.enabled = data.voiceReplies.enabled;
         if (typeof data.voiceReplies.muted === 'boolean') voiceReplies.muted = data.voiceReplies.muted;
-        if (typeof data.voiceReplies.voice === 'string' && VOICE_NAME.test(data.voiceReplies.voice)) voiceReplies.voice = data.voiceReplies.voice;
-        if (typeof data.voiceReplies.speed === 'number' && isFinite(data.voiceReplies.speed)) voiceReplies.speed = data.voiceReplies.speed;
         voiceExtras(data.voiceReplies, voiceReplies);
       }
       if (typeof data.sttUrl === 'string' && STT_URL.test(data.sttUrl)) sttUrl = data.sttUrl;
@@ -190,7 +188,7 @@ function persist() {
   } catch {}
 }
 loadPersisted();
-// The plugin carries all of its code (companion/speech is the Kokoro server); the heavy runtime —
+// The plugin carries its companion code; the heavy runtime —
 // Electron, Python environments and voice models — is in one shared folder, W:\amadeus-runtime
 // (AMADEUS_RUNTIME), filled by setup/install-runtime.ps1.
 const RUNTIME = process.env.AMADEUS_RUNTIME || 'W:\\amadeus-runtime';
@@ -202,123 +200,99 @@ function runtimePython(name) {
 /** Environment of the local voice / recognition servers: they never need the user's API key or our token. */
 const childEnv = () => { const e = { ...process.env, AMADEUS_RUNTIME: RUNTIME }; delete e.LITELLM_API_KEY; delete e.AMADEUS_TOKEN; return e; };
 
-// ---- Kokoro-ru (companion/speech): shared with live3D on port 58321, reused when it is already running
-const KOKORO_PORT = 58321;
-let kokoroProcess = null;
-function kokoroPython() { return runtimePython('kokoro') || 'python.exe'; }
-const kokoroVoicesDir = () => runtimePath('models', 'speech', 'kokoro-ru', 'voices');   // the style .bin files the server reads
-function kokoroVoices() {
-  const out = [...BUILTIN_VOICES];
-  try {
-    for (const f of fs.readdirSync(kokoroVoicesDir())) {
-      const n = f.replace(/\.bin$/i, '');
-      if (/\.bin$/i.test(f) && !out.includes(n)) out.push(n);
-    }
-  } catch {}
-  return out;
+// Local Qwen3-TTS server shared by both companion plugins. It binds before loading the
+// model, so enabling both characters never creates a second CUDA model copy.
+const QWEN_PORT = 58325;
+let qwenProcess = null;
+let qwenStarting = null;
+let qwenAcquired = false;
+async function qwenStatus() {
+  try { const r = await fetch('http://127.0.0.1:' + QWEN_PORT + '/health', { signal: AbortSignal.timeout(1000) }); return r.ok ? await r.json() : null; } catch { return null; }
 }
-async function kokoroHealthy() {
-  try { const r = await fetch(`http://127.0.0.1:${KOKORO_PORT}/health`, { signal: AbortSignal.timeout(800) }); return r.ok; } catch { return false; }
+async function qwenHealthy() { const s = await qwenStatus(); return !!(s && s.ready === true); }
+async function qwenAcquire() {
+  if (qwenAcquired) return;
+  const r = await fetch('http://127.0.0.1:' + QWEN_PORT + '/acquire', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: String(process.pid) }), signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw new Error('Не удалось подключиться к Qwen TTS.');
+  qwenAcquired = true;
 }
-let kokoroStarting = null;
-async function kokoroEnsure() {
-  if (await kokoroHealthy()) return KOKORO_PORT;
-  if (!kokoroStarting) {
-    kokoroStarting = (async () => {
-      if (!kokoroProcess || kokoroProcess.exitCode !== null) {
-        kokoroProcess = spawn(kokoroPython(), ['-m', 'speech.server', String(KOKORO_PORT)], { cwd: __dirname, env: childEnv(), stdio: 'ignore', windowsHide: true });
-        kokoroProcess.on('error', () => {});
+function qwenRelease() {
+  qwenProcess = null;
+  if (!qwenAcquired) return;
+  qwenAcquired = false;
+  fetch('http://127.0.0.1:' + QWEN_PORT + '/release', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: String(process.pid) }), signal: AbortSignal.timeout(1000) }).catch(() => {});
+}
+async function qwenEnsure(preview = false) {
+  const current = await qwenStatus();
+  if (!current) qwenAcquired = false;
+  if (current && current.ready === true) {
+    if (!preview && (hidden || !voiceReplies.enabled)) throw new Error('Озвучка выключена.');
+    await qwenAcquire();
+    return QWEN_PORT;
+  }
+  if (!qwenStarting) {
+    qwenStarting = (async () => {
+      const py = runtimePython('qwen');
+      if (!py) throw new Error('Qwen runtime не найден: ' + runtimePath('python', 'qwen') + '. Запустите setup\\install-runtime.ps1.');
+      if (!qwenProcess || qwenProcess.exitCode !== null) {
+        qwenProcess = spawn(py, [path.join(__dirname, 'tts_qwen_server.py'), String(QWEN_PORT)], { env: childEnv(), stdio: 'ignore', windowsHide: true });
+        qwenProcess.on('error', () => {});
       }
-      const deadline = Date.now() + 25000;
+      const deadline = Date.now() + 180000;
       while (Date.now() < deadline) {
-        if (await kokoroHealthy()) return true;
-        await new Promise((r) => setTimeout(r, 300));
+        const status = await qwenStatus();
+        if (status && status.ready === true) {
+          if (!preview && (hidden || !voiceReplies.enabled)) throw new Error('Озвучка выключена.');
+          await qwenAcquire();
+          return QWEN_PORT;
+        }
+        if (status && status.state === 'error') throw new Error('Qwen не загрузился: ' + (status.error || 'неизвестная ошибка'));
+        await new Promise((r) => setTimeout(r, 250));
       }
-      return false;
-    })().finally(() => { kokoroStarting = null; });
+      throw new Error('Qwen загружается слишком долго. Проверьте runtime и свободную память видеокарты.');
+    })().finally(() => { qwenStarting = null; });
   }
-  if (!(await kokoroStarting)) throw new Error('Kokoro не запустился');
-  return KOKORO_PORT;
+  return qwenStarting;
 }
-// ---- Edge neural voices (online): the same small edge-tts server as live3D (shared port)
-const EDGE_PORT = 58323;
-const EDGE_VOICES = ['ru-RU-SvetlanaNeural', 'ru-RU-DmitryNeural', 'en-US-AvaMultilingualNeural', 'en-US-EmmaMultilingualNeural', 'fr-FR-VivienneMultilingualNeural', 'pt-BR-ThalitaMultilingualNeural'];
-let edgeProcess = null;
-function edgePython() { return runtimePython('tts'); }
-async function edgeHealthy() {
-  try { const r = await fetch(`http://127.0.0.1:${EDGE_PORT}/health`, { signal: AbortSignal.timeout(800) }); return r.ok; } catch { return false; }
-}
-let edgeStarting = null;
-async function edgeEnsure() {
-  if (await edgeHealthy()) return true;
-  if (!edgeStarting) {
-    edgeStarting = (async () => {
-      if (!edgeProcess || edgeProcess.exitCode !== null) {
-        const py = edgePython();
-        if (!py) return false;
-        edgeProcess = spawn(py, [path.join(__dirname, 'tts_edge_server.py'), String(EDGE_PORT)], { env: childEnv(), stdio: 'ignore', windowsHide: true });
-        edgeProcess.on('error', () => {});
-      }
-      const deadline = Date.now() + 15000;
-      while (Date.now() < deadline) { if (await edgeHealthy()) return true; await new Promise((r) => setTimeout(r, 250)); }
-      return false;
-    })().finally(() => { edgeStarting = null; });
-  }
-  return edgeStarting;
+async function qwenSynthesize(text, speaker, instruct, preview = false) {
+  const port = await qwenEnsure(preview);
+  const res = await fetch('http://127.0.0.1:' + port + '/synthesize', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text, speaker: QWEN_SPEAKERS.includes(speaker) ? speaker : 'Serena', instruct: typeof instruct === 'string' ? instruct.slice(0, 300) : voiceReplies.instruct }),
+    signal: AbortSignal.timeout(240000),
+  });
+  if (res.ok) return await res.arrayBuffer();
+  const error = await res.json().catch(() => ({}));
+  throw new Error(error.error || 'Qwen TTS HTTP ' + res.status);
 }
 function stopServers() {
-  for (const p of [kokoroProcess, edgeProcess, sttProcess]) { try { if (p && p.exitCode === null) p.kill(); } catch {} }
-  kokoroProcess = edgeProcess = sttProcess = null;               // a killed process keeps exitCode null: forget it, or it would never start again
+  qwenRelease();
+  if (sttProcess) { try { if (sttProcess.exitCode === null) sttProcess.kill(); } catch {} }
+  sttProcess = null;
 }
 app.on('will-quit', () => { stopServers(); gpuLoading(false); });
-async function edgeSynthesize(text) {
-  if (!(await edgeEnsure())) throw new Error(`Edge-голоса недоступны (нет окружения ${runtimePath('python', 'tts')}; запустите setup\\install-runtime.ps1).`);
-  const lim = (v, d) => Math.min(50, Math.max(-50, Math.round(Number.isFinite(Number(v)) ? Number(v) : d)));
-  const res = await fetch(`http://127.0.0.1:${EDGE_PORT}/synthesize`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, voice: EDGE_VOICES.includes(voiceReplies.edgeVoice) ? voiceReplies.edgeVoice : EDGE_VOICES[0], rate: lim(voiceReplies.edgeRate, 10), pitch: lim(voiceReplies.edgePitch, 15) }),
-    signal: AbortSignal.timeout(100000),
-  });
-  if (res.ok) return await res.arrayBuffer();
-  const error = await res.json().catch(() => ({}));
-  throw new Error(error.error || `edge http ${res.status}`);
-}
-async function kokoroSynthesize(text, voice, speed) {
-  const wanted = kokoroVoices().includes(voice) ? voice : 'sveta';
-  const rate = Math.min(2, Math.max(0.5, Number(speed) || 1));
-  const port = await kokoroEnsure();
-  const res = await fetch(`http://127.0.0.1:${port}/synthesize`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, voice: wanted, speed: rate }),
-    signal: AbortSignal.timeout(120000),
-  });
-  if (res.ok) return await res.arrayBuffer();
-  const error = await res.json().catch(() => ({}));
-  throw new Error(error.error || `tts http ${res.status}`);
-}
 const pending = new Map(); // commandId -> { resolve, t }
 function dlog(_s) {}
 // ---- what she says: the sentences wait here, the character window asks for the next one when it is ready.
 const toCharacter = (...a) => { if (character && !character.isDestroyed() && !character.webContents.isDestroyed()) character.webContents.send(...a); };
 const speech = new Speech({ onStop: (epoch) => toCharacter('voice:stop', epoch), onKick: (epoch) => toCharacter('voice:kick', epoch) });
 const aloud = () => voiceReplies.enabled && !voiceReplies.muted && !hidden; // a hidden live2D must not read answers on top of the 3D companion
-let voiceError = null;                                           // { engine, error, at }: the last sentence that could not be said
-/** Only the chosen engine, never another voice; a sentence that fails is skipped. */
+let voiceError = null;
+let qwenWarmed = false;
+function qwenWarm() {
+  if (!voiceReplies.enabled || hidden || qwenWarmed) return;
+  qwenWarmed = true;
+  qwenSynthesize('Привет.', voiceReplies.speaker || 'Serena').catch(() => { qwenWarmed = false; });
+}
+/** Qwen is the only synthesizer. A failed sentence is skipped; never switch voices. */
 async function synthesize(text) {
-  const engine = voiceReplies.engine === 'kokoro' ? 'kokoro' : 'edge';
   try {
-    let audio;
-    if (engine === 'edge') audio = await edgeSynthesize(text);   // the server retries by itself
-    else {
-      try { audio = await kokoroSynthesize(text, voiceReplies.voice, voiceReplies.speed); }
-      catch { audio = await kokoroSynthesize(text, voiceReplies.voice, voiceReplies.speed); }
-    }
+    const audio = await qwenSynthesize(text, voiceReplies.speaker);
     voiceError = null;
     return { ok: true, text, audio };
   } catch (error) {
-    voiceError = { engine, error: String((error && error.message) || error).slice(0, 240), at: Date.now() };
-    process.stderr.write(`[live2d] voice ${engine}: ${voiceError.error}\n`);
+    voiceError = { engine: 'qwen', error: String((error && error.message) || error).slice(0, 240), at: Date.now() };
+    process.stderr.write('[live2d] voice qwen: ' + voiceError.error + '\n');
     return { ok: false, text, error: voiceError.error };
   }
 }
@@ -333,12 +307,14 @@ function switchOff() {
   recording = false; adjusting = ''; front = null; lastBubblePhase = ''; room = { x: 0, top: 0 };
   for (const [id, p] of pending) { clearTimeout(p.t); pending.delete(id); p.resolve({ ok: false, error: OFF_TEXT }); }
   stopServers();
+  qwenWarmed = false;
 }
 function switchOn() {
   if (character && !character.isDestroyed()) return;
   createCharacterWindow();
   createBubbleWindow();
   createMenuWindow();
+  setTimeout(qwenWarm, 4000);
   restoreActiveModel();
 }
 const OFF_TEXT = 'Персонаж выключен: включите «Показывать персонажа» в настройках live2D.';
@@ -445,7 +421,7 @@ function settings() {
 
 /** The settings page's view. */
 function publicSettings() {
-  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: kokoroVoices(), modelScale, portrait: { ...portrait }, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, sttUrl, voiceError, rendering: software ? 'cpu' : 'gpu' };
+  return { ok: true, behaviors: { ...behaviors }, hidden, voiceReplies: { ...voiceReplies }, voices: QWEN_SPEAKERS, modelScale, portrait: { ...portrait }, hotkeys: { ...hotkeys }, voiceDevices: { ...voiceDevices }, speechBubble: { ...speechBubble }, sttUrl, voiceError, rendering: software ? 'cpu' : 'gpu' };
 }
 // Apply a partial settings patch { hidden?, behaviors?: { wander?, perch?, cursor? } }.
 // Returns the new state; forwards behaviors to the renderer via link:settings.
@@ -477,17 +453,11 @@ function applySettingsPatch(patch) {
       if (voiceReplies.muted) speech.hush();
       changed = true;
     }
-    if (typeof patch.voiceReplies.voice === 'string' && kokoroVoices().includes(patch.voiceReplies.voice) && patch.voiceReplies.voice !== voiceReplies.voice) {
-      voiceReplies.voice = patch.voiceReplies.voice;
-      changed = true;
-    }
-    if (typeof patch.voiceReplies.speed === 'number' && isFinite(patch.voiceReplies.speed) && patch.voiceReplies.speed > 0 && patch.voiceReplies.speed !== voiceReplies.speed) {
-      voiceReplies.speed = patch.voiceReplies.speed;
-      changed = true;
-    }
-    const before = JSON.stringify(voiceReplies);
+    const before = voiceReplies.speaker;
+    const beforeInstruct = voiceReplies.instruct;
     voiceExtras(patch.voiceReplies, voiceReplies);
-    if (JSON.stringify(voiceReplies) !== before) changed = true;
+    if (voiceReplies.speaker !== before || voiceReplies.instruct !== beforeInstruct) changed = true;
+    qwenWarm();
   }
   if (typeof patch.sttUrl === 'string' && (patch.sttUrl === '' || STT_URL.test(patch.sttUrl)) && patch.sttUrl.replace(/\/+$/, '') !== sttUrl) {
     sttUrl = patch.sttUrl.replace(/\/+$/, '');
@@ -570,21 +540,6 @@ function applySettingsPatch(patch) {
     if (bubble && !bubble.isDestroyed() && bubble.isVisible()) placeBubble();
   }
   return publicSettings();
-}
-
-async function importVoice(body) {
-  const name = String((body && body.name) || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
-  if (!name || typeof body.data !== 'string') return { ok: false, error: 'Нужны имя и файл .bin.' };
-  if (BUILTIN_VOICES.includes(name)) return { ok: false, error: 'Имя «' + name + '» занято встроенным голосом — переименуйте файл.' };
-  const buf = Buffer.from(body.data, 'base64');
-  if (buf.length < 1024 * 64 || buf.length % 1024) return { ok: false, error: 'Это не стиль голоса Kokoro (.bin из строк по 256 чисел float32).' };
-  const voicesDir = kokoroVoicesDir();
-  fs.mkdirSync(voicesDir, { recursive: true });
-  fs.writeFileSync(path.join(voicesDir, name + '.bin'), buf);
-  try {
-    if (await kokoroHealthy()) await fetch(`http://127.0.0.1:${KOKORO_PORT}/voices`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }), signal: AbortSignal.timeout(30000) });
-  } catch {}
-  return { ok: true, name, voices: kokoroVoices() };
 }
 
 // ---- recognition: the user's own Whisper server when its address is set, the local faster-whisper otherwise.
@@ -1086,6 +1041,7 @@ function registerIpc() {
   });
   ipcMain.on('voice:recording', (_e, on) => {
     recording = on === true;
+    if (recording && !providerUrl()) sttEnsure(1).catch(() => {}); // warm Whisper while the user is speaking
     if (menu && !menu.isDestroyed()) menu.webContents.send('menu:recording', recording);
   });
   ipcMain.on('voice:level', (_e, level) => {
@@ -1100,8 +1056,10 @@ function registerIpc() {
     if (!buf || buf.length < 1000) return { ok: false, error: 'Пустая запись.' };
     try {
       const r = await transcribe(buf.toString('base64'), 'audio/wav', 'audio.wav');
-      if (r.ok && r.text) pushChat(r.text);
-      return { ok: r.ok, text: r.text || '', error: r.error };
+      const heard = String(r.text || '').trim();
+      const text = heard.replace(/^\s*(?:алис(?:а|у|е|ой)?|alice|элис)[\s,.:;—-]*/i, '').trim() || heard;
+      if (r.ok && text) pushChat(text);
+      return { ok: r.ok, text, error: r.error };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -1235,6 +1193,13 @@ const server = http.createServer((req, res) => {
     } else if (req.method === 'POST' && route === '/speak') {
       speakMessage(body);
       json(200, { ok: true });
+    } else if (req.method === 'POST' && route === '/voice-test') {
+      try {
+        const speaker = QWEN_SPEAKERS.includes(body.speaker) ? body.speaker : voiceReplies.speaker;
+        const instruct = typeof body.instruct === 'string' ? body.instruct.slice(0, 300) : voiceReplies.instruct;
+        const audio = await qwenSynthesize('Привет! Так звучит мой голос.', speaker, instruct, true);
+        json(200, { ok: true, audio: Buffer.from(audio).toString('base64') });
+      } catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
     } else if (req.method === 'POST' && route === '/props') {
       json(200, await propsDo(body));
     } else if (req.method === 'POST' && route === '/wait_ready') {
@@ -1244,37 +1209,6 @@ const server = http.createServer((req, res) => {
       json(200, publicSettings());
     } else if (req.method === 'POST' && route === '/settings') {
       try { json(200, applySettingsPatch(body)); }
-      catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
-    } else if (req.method === 'POST' && route === '/voice-import') {
-      try { json(200, await importVoice(body)); }
-      catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
-    } else if (req.method === 'POST' && route === '/provider') {
-      if (typeof body.key === 'string' && body.key) process.env.LITELLM_API_KEY = body.key;
-      json(200, { ok: true });
-    } else if (req.method === 'POST' && route === '/transcribe') {
-      try { json(200, await transcribe(body.data, body.type, body.filename)); }
-      catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
-    } else if (req.method === 'POST' && route === '/import') {
-      const paths = Array.isArray(body.paths) ? body.paths.filter((p) => typeof p === 'string' && p) : [];
-      if (!paths.length) json(200, { ok: false, error: 'Нечего импортировать.' });
-      else json(200, await runImport(paths));
-    } else if (req.method === 'POST' && route === '/import_dialog') {
-      const folder = body.kind === 'folder';
-      const picked = await dialog.showOpenDialog({
-        title: folder ? 'Папка с моделью Live2D' : 'Архив с моделью Live2D',
-        defaultPath: app.getPath('downloads'),
-        properties: folder ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
-        filters: folder ? [] : [{ name: 'Архивы с моделями', extensions: ['zip', 'rar', '7z'] }],
-      });
-      if (picked.canceled || !picked.filePaths.length) json(200, { ok: true, canceled: true, results: [] });
-      else json(200, await runImport(picked.filePaths));
-    } else if (req.method === 'POST' && route === '/relabel') {
-      try {
-        if (typeof body.id !== 'string' || !MODEL_ID.test(body.id)) throw new Error('Некорректный id модели.');
-        json(200, { ok: true, ...importer.relabel(path.join(MODELS_DIR, body.id)) });
-      } catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
-    } else if (req.method === 'POST' && route === '/rename') {
-      try { json(200, renameLabels(body)); }
       catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
     } else if (req.method === 'GET' && route === '/ping') {
       json(200, { ok: true, pong: true });

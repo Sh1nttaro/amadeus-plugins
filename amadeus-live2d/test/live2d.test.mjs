@@ -177,18 +177,17 @@ test('the page does not feed the companion; the host does, in order, per chat', 
     assert.ok(m.some((x) => x.phase === 'answer' && x.final && x.text === t));
   }
 });
-test('an answer only goes to the chosen engine', () => {
-  const body = between(main, 'async function synthesize(', '/** Everything that is on screen');
-  const run = async (engine, fail) => {
+test('Qwen is the only voice backend and failure never falls back to another engine', () => {
+  const body = between(main, 'async function synthesize(', '/** Hidden = off');
+  const run = async (fail) => {
     const calls = [];
-    const f = new Function('voiceReplies', 'edgeSynthesize', 'kokoroSynthesize', 'process', 'let voiceError = null;' + body + '; return synthesize;')(
-      { engine }, async () => { calls.push('edge'); if (fail) throw new Error('down'); return 'E'; }, async () => { calls.push('kokoro'); if (fail) throw new Error('down'); return 'K'; }, { stderr: { write() {} } });
+    const f = new Function('voiceReplies', 'qwenSynthesize', 'process', 'let voiceError = null;' + body + '; return synthesize;')(
+      { speaker: 'Serena' }, async (_text, speaker) => { calls.push(speaker); if (fail) throw new Error('down'); return 'Q'; }, { stderr: { write() {} } });
     return { r: await f('Текст.'), calls };
   };
   return (async () => {
-    assert.deepEqual(await run('edge', true), { r: { ok: false, text: 'Текст.', error: 'down' }, calls: ['edge'] });
-    assert.deepEqual((await run('kokoro', true)).calls, ['kokoro', 'kokoro']);
-    assert.equal((await run('edge', false)).r.audio, 'E');
+    assert.deepEqual(await run(true), { r: { ok: false, text: 'Текст.', error: 'down' }, calls: ['Serena'] });
+    assert.deepEqual(await run(false), { r: { ok: true, text: 'Текст.', audio: 'Q' }, calls: ['Serena'] });
   })();
 });
 

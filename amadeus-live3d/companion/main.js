@@ -26,6 +26,9 @@ const SETTINGS_FILE = path.join(__dirname, 'settings.json');
 const SCHEME = 'amadeus-3d';
 const MODEL_ID = /^(?!\.+$)[A-Za-z0-9._-]+$/;                 // not "." / "..": those are the folder itself and its parent
 const ANIM_ROLES = ['idle', 'walk', 'sit', 'sit_edge', 'sleep', 'wave', 'dance', 'stretch', 'think', 'happy', 'sad', 'angry', 'surprised', 'jump', 'fall', 'land', 'held', 'talk', 'typing', 'pose', 'extra'];
+const QWEN_SPEAKERS = ['Serena', 'Vivian', 'Ono_Anna', 'Sohee', 'Uncle_Fu', 'Dylan', 'Eric', 'Ryan', 'Aiden'];
+const DEFAULT_VOICE_INSTRUCT = 'Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания.';
+const LEGACY_VOICE_INSTRUCT = 'Естественная русская речь, выразительная интонация по смыслу, спокойные паузы и чёткая дикция.';
 
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true, bypassCSP: true } },
@@ -44,8 +47,8 @@ const settings = {
   behaviors: { walk: true, climb: true, sleep: true, cursor: true, hideFullscreen: true, physics: true },
   speechBubble: { enabled: true, mode: 'bubble', hideAfter: 10, backgroundColor: '#211e2a', fontColor: '#f5f3fa', opacity: 0.94, fontSize: 14, orb: {} },
   clipRoles: {},                     // animation file -> role
-  // voice: Edge neural voices (online) or Kokoro-ru (local, shared with live2D); only the chosen one plays
-  voice: { enabled: false, muted: false, edgeVoice: 'en-US-AvaMultilingualNeural', edgeRate: 10, edgePitch: 15, engine: 'silero', kokoroVoice: 'sveta', speed: 1, sileroVoice: 'xenia', sileroSpeed: 1, reactions: true },
+  // Local Qwen3-TTS speaker preset; live2D/live3D share one local model service.
+  voice: { enabled: false, muted: false, speaker: 'Serena', reactions: true, instruct: DEFAULT_VOICE_INSTRUCT },
   voiceDevices: { inputDeviceId: '', outputDeviceId: '', inputVolume: 100, outputVolume: 70 },
   radio: false,                                                // push-to-talk button in the settings
   // bubble (portrait) mode: head and shoulders in a round frame in a corner, like Kyndred's watch & play
@@ -58,15 +61,8 @@ const settings = {
 function sanitizeVoice(p) {
   const out = {};
   for (const k of ['enabled', 'reactions', 'muted']) if (typeof p[k] === 'boolean') out[k] = p[k];
-  if (p.engine === 'kokoro' || p.engine === 'edge' || p.engine === 'silero') out.engine = p.engine;
-  else if (p.engine === 'google' || p.engine === 'windows') out.engine = 'silero';   // engines that no longer exist
-  if (typeof p.sileroVoice === 'string' && SILERO_VOICES.includes(p.sileroVoice)) out.sileroVoice = p.sileroVoice;
-  if (typeof p.sileroSpeed === 'number' && isFinite(p.sileroSpeed)) out.sileroSpeed = clamp(p.sileroSpeed, 0.5, 2);
-  if (typeof p.edgeVoice === 'string' && /^[a-z]{2}-[A-Z]{2}-[A-Za-z]+Neural$/.test(p.edgeVoice)) out.edgeVoice = p.edgeVoice;
-  if (typeof p.edgeRate === 'number' && isFinite(p.edgeRate)) out.edgeRate = clamp(Math.round(p.edgeRate), -50, 50);
-  if (typeof p.edgePitch === 'number' && isFinite(p.edgePitch)) out.edgePitch = clamp(Math.round(p.edgePitch), -50, 50);
-  if (typeof p.kokoroVoice === 'string' && /^[a-z0-9_-]{1,40}$/i.test(p.kokoroVoice)) out.kokoroVoice = p.kokoroVoice;
-  if (typeof p.speed === 'number' && isFinite(p.speed)) out.speed = clamp(p.speed, 0.5, 2);
+  if (typeof p.speaker === 'string' && QWEN_SPEAKERS.includes(p.speaker)) out.speaker = p.speaker;
+  if (typeof p.instruct === 'string') out.instruct = p.instruct.trim() === LEGACY_VOICE_INSTRUCT ? DEFAULT_VOICE_INSTRUCT : p.instruct.trim().slice(0, 300);
   return out;
 }
 function sanitizeDevices(p) {
@@ -125,7 +121,7 @@ function sanitizeBubble(p) {
   return out;
 }
 function publicSettings() {
-  return { ok: true, ...JSON.parse(JSON.stringify(settings)), roles: ANIM_ROLES, voices: kokoroVoices() };
+  return { ok: true, ...JSON.parse(JSON.stringify(settings)), roles: ANIM_ROLES, voices: QWEN_SPEAKERS };
 }
 function applySettingsPatch(p) {
   if (!p || typeof p !== 'object') return publicSettings();
@@ -137,7 +133,7 @@ function applySettingsPatch(p) {
   if (['neutral', 'author'].includes(p.shadeTint)) settings.shadeTint = p.shadeTint;
   if (p.behaviors && typeof p.behaviors === 'object') for (const k of Object.keys(settings.behaviors)) if (typeof p.behaviors[k] === 'boolean') settings.behaviors[k] = p.behaviors[k];
   if (p.speechBubble && typeof p.speechBubble === 'object') Object.assign(settings.speechBubble, sanitizeBubble(p.speechBubble));
-  if (p.voice && typeof p.voice === 'object') { Object.assign(settings.voice, sanitizeVoice(p.voice)); kokoroWarm(); }
+  if (p.voice && typeof p.voice === 'object') { Object.assign(settings.voice, sanitizeVoice(p.voice)); qwenWarm(); }
   Object.assign(settings.touch, pickBools(p.touch, ['enabled', 'lines']));
   Object.assign(settings.look, pickBools(p.look, ['shadow', 'rim', 'symbols']));
   if (p.voiceDevices && typeof p.voiceDevices === 'object') Object.assign(settings.voiceDevices, sanitizeDevices(p.voiceDevices));
@@ -154,158 +150,72 @@ function pushSettings() {
   if (win && !win.isDestroyed()) win.webContents.send('pet:settings', { ...settings, animations: listAnimations() });
 }
 
-// ---------------------------------------------------------------- voice (same pipeline as live2D)
-// The plugin carries all of its code (companion/speech is the Kokoro server); the heavy runtime —
-// Electron, Python environments, voice and recognition models — is in one shared folder,
-// W:\amadeus-runtime (AMADEUS_RUNTIME), filled by setup/install-runtime.ps1:
-//   python\tts (Edge + Silero), python\kokoro, python\stt, models\silero, models\speech, models\whisper
-const RUNTIME = process.env.AMADEUS_RUNTIME || 'W:\\amadeus-runtime';
-const runtimePath = (...p) => path.join(RUNTIME, ...p);
-function runtimePython(name) {
-  const py = runtimePath('python', name, 'Scripts', 'python.exe');
-  return fs.existsSync(py) ? py : null;
+// Local Qwen3-TTS server shared by both companion plugins. It binds before loading the
+// model, so enabling both characters never creates a second CUDA model copy.
+const QWEN_PORT = 58325;
+let qwenProcess = null;
+let qwenStarting = null;
+let qwenAcquired = false;
+async function qwenStatus() {
+  try { const r = await fetch('http://127.0.0.1:' + QWEN_PORT + '/health', { signal: AbortSignal.timeout(1000) }); return r.ok ? await r.json() : null; } catch { return null; }
 }
-/** Environment of the local voice / recognition servers: they never need the user's API key. */
-const childEnv = () => { const e = { ...process.env, AMADEUS_RUNTIME: RUNTIME }; delete e.LITELLM_API_KEY; return e; };
-
-// TTS: Kokoro-ru, a local Python server (companion/speech) shared with the live2D companion on
-// port 58321 — reused when live2D already started it. STT: Whisper via LiteLLM or locally.
-const KOKORO_PORT = 58321;
-let kokoroProcess = null;
-const kokoroVoicesDir = () => runtimePath('models', 'speech', 'kokoro-ru', 'voices');   // the style .bin files the server reads
-function kokoroPython() { return runtimePython('kokoro') || 'python.exe'; }
-const BUILTIN_VOICES = ['sveta', 'masha', 'dima'];
-function kokoroVoices() {
-  const out = [...BUILTIN_VOICES];
-  try {
-    for (const f of fs.readdirSync(kokoroVoicesDir())) {
-      const n = f.replace(/\.bin$/i, '');
-      if (/\.bin$/i.test(f) && !out.includes(n)) out.push(n);
-    }
-  } catch {}
-  return out;
+async function qwenHealthy() { const s = await qwenStatus(); return !!(s && s.ready === true); }
+async function qwenAcquire() {
+  if (qwenAcquired) return;
+  const r = await fetch('http://127.0.0.1:' + QWEN_PORT + '/acquire', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: String(process.pid) }), signal: AbortSignal.timeout(2000) });
+  if (!r.ok) throw new Error('Не удалось подключиться к Qwen TTS.');
+  qwenAcquired = true;
 }
-async function kokoroHealthy() {
-  try { const r = await fetch(`http://127.0.0.1:${KOKORO_PORT}/health`, { signal: AbortSignal.timeout(800) }); return r.ok; } catch { return false; }
+function qwenRelease() {
+  qwenProcess = null;
+  if (!qwenAcquired) return;
+  qwenAcquired = false;
+  fetch('http://127.0.0.1:' + QWEN_PORT + '/release', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: String(process.pid) }), signal: AbortSignal.timeout(1000) }).catch(() => {});
 }
-let kokoroStarting = null;
-async function kokoroEnsure() {
-  if (await kokoroHealthy()) return KOKORO_PORT;
-  if (!kokoroStarting) {
-    kokoroStarting = (async () => {
-      if (!kokoroProcess || kokoroProcess.exitCode !== null) {
-        kokoroProcess = spawn(kokoroPython(), ['-m', 'speech.server', String(KOKORO_PORT)], { cwd: __dirname, env: childEnv(), stdio: 'ignore', windowsHide: true });
-        kokoroProcess.on('error', () => {});
-      }
-      const deadline = Date.now() + 25000;
-      while (Date.now() < deadline) {
-        if (await kokoroHealthy()) return true;
-        await new Promise((r) => setTimeout(r, 300));
-      }
-      return false;
-    })().finally(() => { kokoroStarting = null; });
+async function qwenEnsure(preview = false) {
+  const current = await qwenStatus();
+  if (!current) qwenAcquired = false;
+  if (current && current.ready === true) {
+    if (!preview && (settings.hidden || !settings.voice.enabled)) throw new Error('Озвучка выключена.');
+    await qwenAcquire();
+    return QWEN_PORT;
   }
-  if (!(await kokoroStarting)) throw new Error('Kokoro не запустился');
-  return KOKORO_PORT;
-}
-async function kokoroSynthesize(text, voice, speed) {
-  const port = await kokoroEnsure();
-  const res = await fetch(`http://127.0.0.1:${port}/synthesize`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, voice: kokoroVoices().includes(voice) ? voice : 'sveta', speed: clamp(Number(speed) || 1, 0.5, 2) }),
-    signal: AbortSignal.timeout(120000),
-  });
-  if (res.ok) return await res.arrayBuffer();
-  const error = await res.json().catch(() => ({}));
-  throw new Error(error.error || `tts http ${res.status}`);
-}
-// ---------------------------------------------------------------- Edge neural voices (online)
-// Microsoft's voices through edge-tts in a small local Python server: lively intonation, tempo and
-// pitch adjustable. Russian: Svetlana, Dmitry; multilingual Ava and Emma speak Russian too.
-const EDGE_PORT = 58323;
-const EDGE_VOICES = ['ru-RU-SvetlanaNeural', 'ru-RU-DmitryNeural', 'en-US-AvaMultilingualNeural', 'en-US-EmmaMultilingualNeural', 'fr-FR-VivienneMultilingualNeural', 'pt-BR-ThalitaMultilingualNeural'];
-let edgeProcess = null;
-function edgePython() { return runtimePython('tts'); }
-async function edgeHealthy() {
-  try { const r = await fetch(`http://127.0.0.1:${EDGE_PORT}/health`, { signal: AbortSignal.timeout(800) }); return r.ok; } catch { return false; }
-}
-let edgeStarting = null;
-async function edgeEnsure() {
-  if (await edgeHealthy()) return true;
-  if (!edgeStarting) {
-    edgeStarting = (async () => {
-      if (!edgeProcess || edgeProcess.exitCode !== null) {
-        const py = edgePython();
-        if (!py) return false;
-        edgeProcess = spawn(py, [path.join(__dirname, 'tts_edge_server.py'), String(EDGE_PORT)], { env: childEnv(), stdio: 'ignore', windowsHide: true });
-        edgeProcess.on('error', () => {});
+  if (!qwenStarting) {
+    qwenStarting = (async () => {
+      const py = runtimePython('qwen');
+      if (!py) throw new Error('Qwen runtime не найден: ' + runtimePath('python', 'qwen') + '. Запустите setup\\install-runtime.ps1.');
+      if (!qwenProcess || qwenProcess.exitCode !== null) {
+        qwenProcess = spawn(py, [path.join(__dirname, 'tts_qwen_server.py'), String(QWEN_PORT)], { env: childEnv(), stdio: 'ignore', windowsHide: true });
+        qwenProcess.on('error', () => {});
       }
-      const deadline = Date.now() + 15000;
-      while (Date.now() < deadline) { if (await edgeHealthy()) return true; await new Promise((r) => setTimeout(r, 250)); }
-      return false;
-    })().finally(() => { edgeStarting = null; });
-  }
-  return edgeStarting;
-}
-async function edgeSynthesize(text, voice, rate, pitch) {
-  if (!(await edgeEnsure())) throw new Error(`Edge-голоса недоступны (нет окружения ${runtimePath('python', 'tts')}; запустите setup\\install-runtime.ps1).`);
-  const res = await fetch(`http://127.0.0.1:${EDGE_PORT}/synthesize`, {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, voice: EDGE_VOICES.includes(voice) ? voice : EDGE_VOICES[0], rate: clamp(Number(rate) || 0, -50, 50), pitch: clamp(Number(pitch) || 0, -50, 50) }),
-    signal: AbortSignal.timeout(100000),
-  });
-  if (res.ok) return await res.arrayBuffer();
-  const error = await res.json().catch(() => ({}));
-  throw new Error(error.error || `edge http ${res.status}`);
-}
-// ---------------------------------------------------------------- Silero v5 (local, light)
-// Russian voices on the CPU in the same Python environment as Edge: ~0.2 s per sentence,
-// ~0.7 GB of memory, no GPU. The model file is <runtime>\models\silero\v5_6_ru.pt.
-const SILERO_PORT = 58324;
-const SILERO_VOICES = ['xenia', 'baya', 'aidar', 'eugene'];       // kseniya removed: sounds bad
-let sileroProcess = null;
-function sileroModel() {
-  for (const c of [process.env.AMADEUS_SILERO_MODEL, runtimePath('models', 'silero', 'v5_6_ru.pt'), runtimePath('models', 'silero', 'v5_ru.pt')]) if (c && fs.existsSync(c)) return c;
-  return null;
-}
-async function sileroState() {
-  try { const r = await fetch(`http://127.0.0.1:${SILERO_PORT}/health`, { signal: AbortSignal.timeout(800) }); const j = await r.json(); return j.ready ? 'ready' : j.error ? 'error' : 'loading'; } catch { return ''; }
-}
-let sileroStarting = null;
-async function sileroEnsure() {
-  if ((await sileroState()) === 'ready') return true;
-  if (!sileroStarting) {
-    sileroStarting = (async () => {
-      if (!sileroProcess || sileroProcess.exitCode !== null) {
-        const py = edgePython(), model = sileroModel();
-        if (!py || !model) return false;
-        sileroProcess = spawn(py, ['-X', 'utf8', path.join(__dirname, 'tts_silero_server.py'), String(SILERO_PORT), model], { env: childEnv(), stdio: 'ignore', windowsHide: true });
-        sileroProcess.on('error', () => {});
-      }
-      const deadline = Date.now() + 30000;
+      const deadline = Date.now() + 180000;
       while (Date.now() < deadline) {
-        const st = await sileroState();
-        if (st === 'ready') return true;
-        if (st === 'error') return false;
+        const status = await qwenStatus();
+        if (status && status.ready === true) {
+          if (!preview && (settings.hidden || !settings.voice.enabled)) throw new Error('Озвучка выключена.');
+          await qwenAcquire();
+          return QWEN_PORT;
+        }
+        if (status && status.state === 'error') throw new Error('Qwen не загрузился: ' + (status.error || 'неизвестная ошибка'));
         await new Promise((r) => setTimeout(r, 250));
       }
-      return false;
-    })().finally(() => { sileroStarting = null; });
+      throw new Error('Qwen загружается слишком долго. Проверьте runtime и свободную память видеокарты.');
+    })().finally(() => { qwenStarting = null; });
   }
-  return sileroStarting;
+  return qwenStarting;
 }
-async function sileroSynthesize(text, voice, speed) {
-  if (!(await sileroEnsure())) throw new Error(`Голос Silero недоступен (нет модели в ${runtimePath('models', 'silero')}; запустите setup\\install-runtime.ps1).`);
-  const res = await fetch(`http://127.0.0.1:${SILERO_PORT}/synthesize`, {
+async function qwenSynthesize(text, speaker, instruct, preview = false) {
+  const port = await qwenEnsure(preview);
+  const res = await fetch('http://127.0.0.1:' + port + '/synthesize', {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text, voice: SILERO_VOICES.includes(voice) ? voice : 'xenia', speed: clamp(Number(speed) || 1, 0.5, 2) }),
-    signal: AbortSignal.timeout(30000),
+    body: JSON.stringify({ text, speaker: QWEN_SPEAKERS.includes(speaker) ? speaker : 'Serena', instruct: typeof instruct === 'string' ? instruct.slice(0, 300) : settings.voice.instruct }),
+    signal: AbortSignal.timeout(240000),
   });
   if (res.ok) return await res.arrayBuffer();
   const error = await res.json().catch(() => ({}));
-  throw new Error(error.error || `silero http ${res.status}`);
+  throw new Error(error.error || 'Qwen TTS HTTP ' + res.status);
 }
+/** The user's Whisper server:
 /** The user's Whisper server: the key and the recording go there and nowhere else ('' = none). */
 function sttUrl() { return String(settings.listen.sttUrl || process.env.LITELLM_BASE_URL || '').replace(/\/+$/, ''); }
 const useProviderStt = () => !!(process.env.LITELLM_API_KEY && sttUrl());
@@ -326,20 +236,6 @@ async function transcribe(dataB64, type, filename) {
   if (!res.ok) return { ok: false, error: `stt http ${res.status}` };
   const j = await res.json().catch(() => ({}));
   return { ok: true, text: String(j.text || '').trim() };
-}
-async function importVoice(body) {
-  const name = String((body && body.name) || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40);
-  if (!name || typeof body.data !== 'string') return { ok: false, error: 'Нужны имя и данные .bin.' };
-  const buf = Buffer.from(body.data, 'base64');
-  if (BUILTIN_VOICES.includes(name)) return { ok: false, error: 'Имя «' + name + '» занято встроенным голосом — переименуйте файл.' };
-  if (buf.length < 1024 * 64 || buf.length % 1024) return { ok: false, error: 'Это не стиль голоса Kokoro (.bin из строк по 256 чисел float32).' };
-  const dir = kokoroVoicesDir();
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name + '.bin'), buf);
-  try {
-    if (await kokoroHealthy()) await fetch(`http://127.0.0.1:${KOKORO_PORT}/voices`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-  } catch {}
-  return { ok: true, name, voices: kokoroVoices() };
 }
 const pendingChat = [];                                         // recognised speech for the DSH composer: { text, send }
 const chatWaiters = new Set();                                  // long-polling /chat-message requests
@@ -489,17 +385,15 @@ async function listenPhrase(buf, follow, onlyStop, session) {
   return { ok: true, heard, phrase, sent: true, via: r.via };
 }
 
-/** The first synthesis loads the model (~30 s): do it in the background as soon as the voice is on. */
-let kokoroWarmed = false;
-function kokoroWarm() {
-  if (!settings.voice.enabled || settings.hidden) return;
-  if (settings.voice.engine === 'edge') { edgeEnsure().catch(() => {}); return; }   // Edge: start its server before the first answer
-  if (settings.voice.engine === 'silero') { sileroEnsure().catch(() => {}); return; }   // Silero: load the model (~3 s)
-  if (kokoroWarmed) return;
-  kokoroWarmed = true;
-  kokoroSynthesize('Привет.', settings.voice.kokoroVoice, 1).catch(() => { kokoroWarmed = false; });
+/** Load Qwen in the background when speech is enabled; both companions share its service. */
+let qwenWarmed = false;
+function qwenWarm() {
+  if (!settings.voice.enabled || settings.hidden || qwenWarmed) return;
+  qwenWarmed = true;
+  qwenSynthesize('Привет.', settings.voice.speaker || 'Serena').catch(() => { qwenWarmed = false; });
 }
 
+// ---------------------------------------------------------------- models
 // ---------------------------------------------------------------- models
 function readJson(file) { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, '')); }
 function modelInfo(id) {
@@ -791,16 +685,21 @@ function queryWorld() {
 }
 let worldTimer = null;
 let winFaded = null;
+let lastWorldAt = 0;
 function startWorldLoop() {
   const tick = async () => {
     if (win && !win.isDestroyed() && !settings.hidden) {
       const d = await queryWorld();
-      if (d) lastWorld = d;
-      if (d && win && !win.isDestroyed()) {
+      if (d) { lastWorld = d; lastWorldAt = Date.now(); }
+      const sample = d || (lastWorldAt && Date.now() - lastWorldAt > 1800 ? { windows: [], fg: 0, full: false } : null);
+      if (sample && win && !win.isDestroyed()) {
         const area = overlayArea();
-        const windows = (d.windows || []).map((w) => ({ id: w.id, x: w.x - area.x, y: w.y - area.y, w: w.w, h: w.h, max: w.max, title: w.title }));
-        const faded = !!settings.behaviors.hideFullscreen && !!d.full && !settings.portrait.auto && !windows.some((w) => w.id === d.fg && /amadeus/i.test(w.title));
-        win.webContents.send('pet:world', { windows, fg: d.fg, full: !!d.full, faded, idle: powerMonitor.getSystemIdleTime() });
+        const windows = (sample.windows || []).map((w) => ({ id: w.id, x: w.x - area.x, y: w.y - area.y, w: w.w, h: w.h, max: w.max, title: w.title }));
+        // A minimized window can leave a stale fullscreen flag on some desktops.
+        // Only use it while its foreground HWND is still a visible, non-minimized window.
+        const foregroundFullscreen = !!sample.full && windows.some((w) => w.id === sample.fg);
+        const faded = !!settings.behaviors.hideFullscreen && foregroundFullscreen && !settings.portrait.auto && !windows.some((w) => w.id === sample.fg && /amadeus/i.test(w.title));
+        win.webContents.send('pet:world', { windows, fg: sample.fg, full: foregroundFullscreen, faded, idle: powerMonitor.getSystemIdleTime() });
         if (faded !== winFaded) { winFaded = faded; win.setOpacity(faded ? 0 : 1); }
       }
     }
@@ -844,18 +743,19 @@ function switchOff() {
   win = null; winFaded = null; lastWorld = null;
   for (const [id, p] of pending) { clearTimeout(p.t); pending.delete(id); p.resolve({ ok: false, error: OFF_TEXT }); }
   stopServers();
-  kokoroWarmed = false;
+  qwenWarmed = false;
 }
 function switchOn() {
   if (!win || win.isDestroyed()) createWindow();
   startHelper();
-  setTimeout(kokoroWarm, 4000);                                  // voice on: load the voice before the first answer
+  setTimeout(qwenWarm, 4000);                                     // load Qwen once before the first answer
   setTimeout(() => { if (settings.listen.enabled && !settings.hidden && !useProviderStt()) sttEnsure(1).catch(() => {}); }, 3000);   // listening on: load Whisper before the first phrase
   if (settings.activeModelId && modelInfo(settings.activeModelId)) selectModel(settings.activeModelId).catch((e) => process.stderr.write('[pet] restore failed: ' + e.message + '\n'));
 }
 function stopServers() {
-  for (const p of [helper, kokoroProcess, sttProcess, edgeProcess, sileroProcess]) { try { if (p && p.exitCode === null) p.kill(); } catch {} }
-  kokoroProcess = sttProcess = edgeProcess = sileroProcess = null;   // a killed process keeps exitCode null: forget it, or it would never start again
+  qwenRelease();
+  for (const p of [helper, sttProcess]) { try { if (p && p.exitCode === null) p.kill(); } catch {} }
+  sttProcess = null;
 }
 
 function sendCommand(command, timeoutMs = 15000) {
@@ -891,12 +791,13 @@ async function selectModel(id) {
   if (!result || !result.ok) throw new Error((result && result.error) || 'Не удалось загрузить модель.');
   settings.activeModelId = id;
   saveSettings();
-  if (!fs.existsSync(path.join(MODELS_DIR, id, 'preview.png'))) {
-    // after the first second the character stands in its idle pose (not the T-pose)
-    new Promise((r) => setTimeout(r, 1200)).then(() => sendCommand({ name: 'render_preview', args: {} }, 20000)).then((r) => {
-      if (r && r.png) { fs.writeFileSync(path.join(MODELS_DIR, id, 'preview.png'), Buffer.from(r.png, 'base64')); }
-    }).catch(() => {});
-  }
+  // Refresh generated previews after each selection so old action/raised-arm frames don't stick forever.
+  new Promise((r) => setTimeout(r, 1200)).then(() => {
+    if (settings.activeModelId !== id) return null;
+    return sendCommand({ name: 'render_preview', args: {} }, 20000);
+  }).then((r) => {
+    if (r && r.png && settings.activeModelId === id) fs.writeFileSync(path.join(MODELS_DIR, id, 'preview.png'), Buffer.from(r.png, 'base64'));
+  }).catch(() => {});
   return result;
 }
 
@@ -937,14 +838,11 @@ function registerIpc() {
   ipcMain.handle('voice:synthesize', async (_e, req) => {
     const text = typeof req?.text === 'string' ? req.text.trim() : '';
     if (!text) return { ok: false, error: 'Пустой текст.' };
-    try {
-      if (req.engine === 'edge') return { ok: true, audio: await edgeSynthesize(text, req.voice, req.rate, req.pitch) };
-      if (req.engine === 'silero') return { ok: true, audio: await sileroSynthesize(text, req.voice, req.speed) };
-      return { ok: true, audio: await kokoroSynthesize(text, req.voice, req.speed) };
-    }
+    try { return { ok: true, audio: await qwenSynthesize(text, req.speaker) }; }
     catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   });
   ipcMain.on('voice:onset', () => startScreenNote());
+  ipcMain.on('voice:recording', (_e, recording) => { if (recording && !useProviderStt()) sttEnsure(1).catch(() => {}); });
   ipcMain.handle('voice:listen', async (_e, wav, follow, onlyStop, session) => {
     const buf = Buffer.isBuffer(wav) ? wav : wav instanceof ArrayBuffer ? Buffer.from(wav) : ArrayBuffer.isView(wav) ? Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength) : null;
     try { return await listenPhrase(buf, !!follow, !!onlyStop, typeof session === 'string' ? session : ''); } catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
@@ -952,7 +850,7 @@ function registerIpc() {
   ipcMain.handle('voice:turn', async (_e, wav) => {
     const buf = Buffer.isBuffer(wav) ? wav : wav instanceof ArrayBuffer ? Buffer.from(wav) : ArrayBuffer.isView(wav) ? Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength) : null;
     if (!buf || buf.length < 1000) return { ok: false, error: 'Пустая запись.' };
-    try { const r = await transcribeAny(buf); if (r.ok && r.text) pushChat({ text: r.text, send: false }); return { ok: r.ok, text: r.text || '', error: r.error }; }
+    try { const r = await transcribeAny(buf); const heard = String(r.text || '').trim(); const addressedText = addressed(heard); const text = addressedText === null ? heard : (addressedText || heard); if (r.ok && text) pushChat({ text, send: true }); return { ok: r.ok, text, error: r.error }; }
     catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   });
 }
@@ -1025,6 +923,13 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ...applySettingsPatch(body), animations: listAnimations() });
     } else if (req.method === 'POST' && route === '/speak') {
       json(res, 200, { ok: true, result: await sendCommand({ name: 'speech', args: body }, 5000).catch(() => null) });
+    } else if (req.method === 'POST' && route === '/voice-test') {
+      try {
+        const speaker = QWEN_SPEAKERS.includes(body.speaker) ? body.speaker : settings.voice.speaker;
+        const instruct = typeof body.instruct === 'string' ? body.instruct.slice(0, 300) : settings.voice.instruct;
+        const audio = await qwenSynthesize('Привет! Так звучит мой голос.', speaker, instruct, true);
+        json(res, 200, { ok: true, audio: Buffer.from(audio).toString('base64') });
+      } catch (e) { json(res, 200, { ok: false, error: String((e && e.message) || e) }); }
     } else if (req.method === 'POST' && route === '/import') {
       const paths = Array.isArray(body.paths) ? body.paths.filter((p) => typeof p === 'string') : [];
       json(res, 200, { ok: true, results: await importFiles(paths) });
@@ -1079,10 +984,8 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true });
     } else if (req.method === 'POST' && route === '/transcribe') {
       json(res, 200, await transcribe(body.data, body.type, body.filename));
-    } else if (req.method === 'POST' && route === '/voice-import') {
-      json(res, 200, await importVoice(body));
     } else if (req.method === 'GET' && route === '/voices') {
-      json(res, 200, { ok: true, voices: kokoroVoices(), ready: await kokoroHealthy() });
+      json(res, 200, { ok: true, voices: QWEN_SPEAKERS, ready: await qwenHealthy() });
     } else if (req.method === 'GET' && route === '/ping') {
       json(res, 200, { ok: true, pong: true });
     } else if (req.method === 'POST' && route === '/shutdown') {

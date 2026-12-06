@@ -144,6 +144,8 @@ async function loadModel(url, id) {
   measureArms();
   measureBody(vrm);
   { const rest = measureRest(vrm).nodes; pet.restHand = { left: rest.leftHand && rest.leftHand.q, right: rest.rightHand && rest.rightHand.q }; pet.restHead = rest.head && rest.head.q; }
+  // Pose smoothing is model-specific. Never carry cached rotations from a previously loaded rig.
+  poseCur.clear(); layerClip.clear(); layerOut.clear();
   root.add(vrm.scene);
   applyScale();
   pet.mixer = new THREE.AnimationMixer(vrm.scene);
@@ -169,7 +171,9 @@ function unloadModel() {
   root.remove(pet.vrm.scene);
   VRMUtils.deepDispose(pet.vrm.scene);
   pet.vrm = null; pet.mixer = null; pet.base = null;
-  clips.current = null;
+  clips.current = null; clips.currentRole = '';
+  pet.gesture = null; pet.manual.clear();
+  poseCur.clear(); layerClip.clear(); layerOut.clear();
 }
 function listExpressions() {
   const m = pet.vrm && pet.vrm.expressionManager;
@@ -180,6 +184,16 @@ function listExpressions() {
 // Files from companion/animations with a role (idle, walk, sit, sleep, wave, …). VRMA plays
 // natively; Mixamo FBX is retargeted onto the VRM humanoid. Root motion is removed.
 const clips = { byRole: {}, loaded: new Set(), current: null, currentRole: '' };
+const clipTrackCache = new WeakMap();
+function tracksFor(action) {
+  if (!action) return new Set();
+  let tracks = clipTrackCache.get(action);
+  if (!tracks) {
+    tracks = new Set(action.getClip().tracks.map((track) => track.name));
+    clipTrackCache.set(action, tracks);
+  }
+  return tracks;
+}
 const MIXAMO = {
   mixamorigHips: 'hips', mixamorigSpine: 'spine', mixamorigSpine1: 'chest', mixamorigSpine2: 'upperChest', mixamorigNeck: 'neck', mixamorigHead: 'head',
   mixamorigLeftShoulder: 'leftShoulder', mixamorigLeftArm: 'leftUpperArm', mixamorigLeftForeArm: 'leftLowerArm', mixamorigLeftHand: 'leftHand',
@@ -1739,7 +1753,11 @@ const sideSign = (side) => (side === 'left' ? 1 : -1);    // model's left is +x
 function applyPose(dt, t, useClip, opts = {}) {
   mo.ik = { left: null, right: null };
   if (useClip) { mo.curlL = mo.curlR = 0.32; mo.bob = 0; }
-  const p = useClip ? {} : base(poseState(), t);
+  // Some downloaded clips animate the torso but omit arm tracks. Without a fallback, Three.js
+  // leaves those bones at the model's bind pose (usually a permanent T/A-pose). Fill only the
+  // missing tracks with the relaxed procedural stance; clips still own every bone they key.
+  const p = useClip ? base('idle', t) : base(poseState(), t);
+  const clipTracks = useClip ? tracksFor(clips.current) : null;
   // gesture layer
   pet.gestureFace = null;
   if (pet.gesture && !opts.still) {
@@ -1800,7 +1818,20 @@ function applyPose(dt, t, useClip, opts = {}) {
       // clip owns the body: only layer look/manual onto head & neck. The mixer skips writing a
       // bone whose clip value did not change (a held pose), so layer onto the remembered clip
       // value, never onto last frame's result (that would spin the head further every frame).
-      if (name !== 'head' && name !== 'neck' && !pet.manual.has(name)) continue;
+      const keyed = clipTracks && clipTracks.has(node.name + '.quaternion');
+      if (!keyed && v != null && !pet.manual.has(name)) {
+        // A sparse clip leaves this bone at bind pose. Drive it with the same relaxed fallback
+        // used when no clip is active, instead of layering the fallback on top of a T-pose.
+        tmpQ.setFromEuler(tmpE.set(v[0], v[1], v[2]));
+        let cur = poseCur.get(name);
+        if (!cur) { cur = node.quaternion.clone(); poseCur.set(name, cur); }
+        cur.slerp(tmpQ, damp((RATE[name] || 6) * fast, dt));
+        node.quaternion.copy(cur);
+        layerClip.delete(name); layerOut.delete(name);
+        continue;
+      }
+      if (keyed && name !== 'head' && name !== 'neck' && !pet.manual.has(name)) continue;
+      if (!keyed && v == null && !pet.manual.has(name)) continue;
       tmpQ.setFromEuler(tmpE.set(v ? v[0] : 0, v ? v[1] : 0, v ? v[2] : 0));
       const out = layerOut.get(name);
       let base = layerClip.get(name);
@@ -1940,7 +1971,7 @@ function updateFace(dt, now) {
   setExpr('blink', clamp(Math.max(face.blink, happyEyes, lids), 0, 1) * (1 - (face.emoBlend.surprised || 0) * 0.85));
   // mouth: speak the text at a natural pace with pauses; neighbouring sounds blend
   const m = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
-  if (audioMouth(m)) { /* Kokoro audio drives the mouth */ }
+  if (audioMouth(m)) { /* Qwen audio drives the mouth */ }
   else if (face.spoken < face.speech.length && !asleep) {
     face.charT += dt;
     let ch = (face.speech[face.spoken] || ' ').toLowerCase();
@@ -2152,7 +2183,12 @@ function gesture(name) {
   pet.gesture = { name, t0: clock.t, clip, dur: clip ? hold : 0 };
   if (clip) {
     const action = clips.current;
-    setTimeout(() => { if (clips.current === action && clips.currentRole === name) { setState('idle'); playRole('idle'); } }, hold * 1000);
+    setTimeout(() => {
+      if (clips.current !== action || clips.currentRole !== name) return;
+      pet.gesture = null;
+      if (pet.state !== 'idle') setState('idle');
+      syncIdleClip(true);
+    }, hold * 1000);
   }
   return true;
 }
@@ -2434,9 +2470,8 @@ function onSpeech(args) {
 }
 
 
-// ------------------------------------------------------------------ voice (same as live2D: Kokoro-ru)
-// The answer is cut into sentences; each is synthesised by the local Kokoro server (the one the
-// live2D companion uses) while the previous one plays, so speech starts quickly and has no gaps.
+// ------------------------------------------------------------------ voice (same local Qwen service as live2D)
+// The answer is cut into sentences; each is synthesised by Qwen while the previous one plays.
 // The mouth opens with the real loudness of the audio, its shape follows the letters of the
 // sentence at the playback position. Only the chosen engine plays (no switching to another voice).
 const voice = { speaking: false, limit: Infinity, audio: null, lines: [], pump: -1 };
@@ -2646,25 +2681,19 @@ function nextPhrase() {
 const havePhrases = () => voice.lines.length > 0 || [...streams.values()].some((st) => st.queue.length);
 function kickVoice() { if (api.synthesize && voice.pump !== aud.gen && havePhrases()) voicePump(aud.gen); }
 setInterval(kickVoice, 2000);                    // a stream that went quiet gives the floor up
-function synthOne(t, engine) {
+function synthOne(t) {
   const v = settings.voice || {};
-  return (engine === 'edge'
-    ? api.synthesize({ engine: 'edge', text: t, voice: v.edgeVoice || 'en-US-AvaMultilingualNeural', rate: v.edgeRate == null ? 10 : v.edgeRate, pitch: v.edgePitch == null ? 15 : v.edgePitch })
-    : engine === 'silero'
-      ? api.synthesize({ engine: 'silero', text: t, voice: v.sileroVoice || 'xenia', speed: v.sileroSpeed || 1 })
-      : api.synthesize({ text: t, voice: v.kokoroVoice || 'sveta', speed: v.speed || 1 })).catch((e) => ({ ok: false, error: String(e) }));
+  return api.synthesize({ text: t, speaker: v.speaker || 'Serena' }).catch((e) => ({ ok: false, error: String(e) }));
 }
-/** Only the chosen engine, never another voice: one retry (Edge retries by itself), then the sentence is skipped. */
-async function synthWithFallback(t) {
-  const engine = ['edge', 'kokoro'].includes((settings.voice || {}).engine) ? settings.voice.engine : 'silero';   // Silero by default
-  let r = await synthOne(t, engine);
-  if (!(r && r.ok) && engine !== 'edge') r = await synthOne(t, engine);
-  if (!(r && r.ok)) log('voice ' + engine + ': ' + (r && r.error));
+/** Qwen is the only synthesizer. On failure, skip this sentence; never switch voice. */
+async function synthVoice(t) {
+  const r = await synthOne(t);
+  if (!(r && r.ok)) log('voice qwen: ' + (r && r.error));
   return r;
 }
 /**
  * How to play one synthesised sentence so that all engines sound alike:
- * - the engine's own silence before and after the speech is cut off (Kokoro had ~0.3 s + ~0.6 s);
+ * - the engine's own silence before and after the speech is trimmed;
  * - every sentence gets the same loudness of speech (RMS ≈ −18 dBFS), peaks kept under 0.97 —
  *   before, each sentence was normalised by its peak and the volume jumped by up to 4 dB;
  * - the pause after it depends on how it ends: comma < full stop < question / exclamation < "…".
@@ -2693,7 +2722,7 @@ async function voicePump(gen) {
   voice.pump = gen; voice.speaking = true;
   voice.nextAt = 0;
   const ahead = [];                                                  // [{ t, p }] in flight, in order
-  const fill = () => { while (ahead.length < 2) { const t = nextPhrase(); if (!t) break; ahead.push({ t, p: synthWithFallback(t) }); } };
+  const fill = () => { while (ahead.length < 2) { const t = nextPhrase(); if (!t) break; ahead.push({ t, p: synthVoice(t) }); } };
   while (gen === aud.gen) {
     fill();
     if (!ahead.length) break;
@@ -2777,19 +2806,33 @@ async function micToggle() {
   const gain = ctx.createGain(); gain.gain.value = (dev.inputVolume == null ? 100 : dev.inputVolume) / 100;
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   const chunks = [];
+  const speech = { active: false, voiced: 0, silent: 0, floor: 0.003, total: 0 };
   proc.onaudioprocess = (e) => {
     const d = e.inputBuffer.getChannelData(0);
     chunks.push(new Float32Array(d));
-    if (chunks.length * 4096 > 60 * ctx.sampleRate) micStop(true);           // one minute at most
+    speech.total += d.length;
+    let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+    const rms = Math.sqrt(sum / d.length);
+    if (!speech.active) {
+      speech.floor = clamp(speech.floor * 0.995 + rms * 0.005, 0.0015, 0.02);
+      if (rms > Math.max(0.008, speech.floor * 2.8)) speech.voiced += d.length;
+      else speech.voiced = Math.max(0, speech.voiced - d.length);
+      if (speech.voiced >= 0.18 * ctx.sampleRate) speech.active = true;
+    } else if (rms > Math.max(0.005, speech.floor * 1.6)) speech.silent = 0;
+    else speech.silent += d.length;
+    if (speech.active && speech.silent >= 0.85 * ctx.sampleRate) micStop(true);
+    if (speech.total > 60 * ctx.sampleRate) micStop(true);
   };
   src.connect(gain); gain.connect(proc); proc.connect(ctx.destination);
   mic.rec = { stream, ctx, proc, chunks, rate: ctx.sampleRate };
-  line2('🎙 Слушаю… (ещё раз «Микрофон» в меню — отправить)');
+  if (api.voiceRecording) api.voiceRecording(true);
+  line2('🎙 Говорите… отправлю после паузы.');
 }
 async function micStop(send) {
   const r = mic.rec;
   if (!r) return;
   mic.rec = null;
+  if (api.voiceRecording) api.voiceRecording(false);
   try { r.proc.disconnect(); r.stream.getTracks().forEach((t) => t.stop()); r.ctx.close(); } catch {}
   if (!send) return;
   const total = r.chunks.reduce((n, c) => n + c.length, 0);
@@ -3110,7 +3153,8 @@ const ringEl = document.getElementById('ring');
 const portrait = { on: false, cx: 0, cy: 0, r: 110, s: 1, F: null, drag: null, saveT: 0 };
 function portraitWanted() {
   const p = settings.portrait || {};
-  return !!pet.vrm && !settings.hidden && (!!p.enabled || (p.auto !== false && settings.behaviors.hideFullscreen !== false && !!world.full));
+  const fullscreenForeground = world.full && world.fg && world.windows.some((w) => w.id === world.fg);
+  return !!pet.vrm && !settings.hidden && (!!p.enabled || (p.auto !== false && settings.behaviors.hideFullscreen !== false && fullscreenForeground));
 }
 function portraitPlace() {
   const p = settings.portrait || {};
@@ -3245,7 +3289,12 @@ function playAction(act) {
   const hold = c.isPose ? 6 : clamp(loop ? Math.max(c.duration, 5) : c.duration - 0.3, 1.5, 240);
   pet.gesture = { name: 'play', t0: clock.t, clip: true, dur: hold };
   pet.yawTarget = 0;
-  setTimeout(() => { if (clips.current === act) { pet.gesture = null; setState('idle'); playRole('idle'); } }, hold * 1000);
+  setTimeout(() => {
+    if (clips.current !== act) return;
+    pet.gesture = null;
+    if (pet.state !== 'idle') setState('idle');
+    syncIdleClip(true);
+  }, hold * 1000);
   return { ok: true, role, duration: c.duration };
 }
 /** An imported clip by (part of) its name; a role name ("dance", "pose") picks one of that role. */
@@ -3660,9 +3709,10 @@ async function handle(name, a) {
     case 'unload': unloadModel(); return { ok: true };
     case 'render_preview': {
       // portrait in a calm standing pose, whatever the character is doing right now
-      const keep = { state: pet.state, sleeping: pet.sleeping, yaw: pet.yaw, gesture: pet.gesture, emotion: pet.emotion, until: pet.emotionUntil };
+      const keep = { state: pet.state, sleeping: pet.sleeping, yaw: pet.yaw, gesture: pet.gesture, emotion: pet.emotion, until: pet.emotionUntil, manual: new Map(pet.manual), position: root.position.clone(), rotation: root.rotation.clone(), scale: root.scale.clone() };
       pet.state = 'idle'; pet.sleeping = false; pet.gesture = null; pet.emotion = { happy: 0.35 }; pet.emotionUntil = performance.now() + 5000;
       const keepTalk = pet.talking; pet.talking = false; mo.gait = 0;
+      pet.manual.clear(); poseCur.clear(); layerClip.clear(); layerOut.clear();
       root.rotation.set(0, 0, 0, 'XYZ'); root.position.set(pet.x / pet.scale, pet.y / pet.scale, 0); root.scale.set(1, 1, 1);
       for (let i = 0; i < 20; i++) applyPose(1 / 30, 0, false, { still: true, snap: true });
       const head = headWorld();
@@ -3677,6 +3727,8 @@ async function handle(name, a) {
       const png = renderPreview(false);
       pet.talking = keepTalk; pet.resetSprings = true;
       Object.assign(pet, { state: keep.state, sleeping: keep.sleeping, yaw: keep.yaw, gesture: keep.gesture, emotion: keep.emotion, emotionUntil: keep.until });
+      pet.manual.clear(); for (const [name, value] of keep.manual) pet.manual.set(name, value);
+      root.position.copy(keep.position); root.rotation.copy(keep.rotation); root.scale.copy(keep.scale);
       return { ok: true, png };
     }
     case 'mat_info': {
