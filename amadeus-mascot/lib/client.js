@@ -63,9 +63,9 @@ window.__ModuleLoader__.load({
 		// Per-project layer style. Empty colour means "inherit the mascot ink",
 		// opacity multiplies the whole layer (ring/badge/icon) in header and preview.
 		var FX_SLOTS = [
-			{ id: "ring", name: "ldrs", note: "кольцо" },
-			{ id: "badge", name: "react-spinners", note: "бейдж" },
-			{ id: "icon", name: "react-useanimations", note: "иконка" },
+			{ id: "ring", name: "Кольцо", note: "ldrs" },
+			{ id: "badge", name: "Бейдж", note: "react-spinners" },
+			{ id: "icon", name: "Иконка", note: "react-useanimations" },
 		];
 		var DEFAULT_FX = {
 			ring: { color: "", opacity: 1, size: 1 },
@@ -725,6 +725,20 @@ window.__ModuleLoader__.load({
 			return "#8b7cf6";
 		}
 
+		// A dark mascot on a dark preview stage disappears: the stage picks a
+		// halo in the opposite tone, so the silhouette always has an edge. The
+		// cue is the perceived brightness of the ink the mascot is painted with.
+		function toneFor(hex) {
+			var text = String(hex || "").replace("#", "");
+			if (text.length === 3) text = text.charAt(0) + text.charAt(0) + text.charAt(1) + text.charAt(1) + text.charAt(2) + text.charAt(2);
+			if (text.length < 6) return "dark";
+			var red = parseInt(text.slice(0, 2), 16) / 255;
+			var green = parseInt(text.slice(2, 4), 16) / 255;
+			var blue = parseInt(text.slice(4, 6), 16) / 255;
+			if (isNaN(red) || isNaN(green) || isNaN(blue)) return "dark";
+			return 0.2126 * red + 0.7152 * green + 0.0722 * blue < 0.45 ? "dark" : "light";
+		}
+
 		// The bloub dump ships the root <svg> with `xmlns` twice. An <img> data
 		// URL is parsed as strict XML, where a repeated attribute is fatal and
 		// the image silently fails to decode, so collapse it before caching.
@@ -773,18 +787,72 @@ window.__ModuleLoader__.load({
 			return svg.slice(0, open + 1) + block + svg.slice(end - 1);
 		}
 
-		function gazeSvg(svg, bodyHex, eyeHex, motion) {
+		// `cercle-neutre` (and the same dump for the other shapes) parks the eye
+		// pair in the upper right: on `cercle` the holes sit at (+44,-49) while
+		// the body is drawn around 0,0, and the two eyes even rest at different
+		// heights. Read as a face, it looks away over its shoulder. Every other
+		// expression rests near the middle of the body, so this is that one
+		// asset, not a design choice. The mask holes are the eyes (each path is
+		// centred on its own origin) and pinEyeDrift has already frozen their
+		// drift, so the rest pose can be read from the keyframes and cancelled
+		// with a static translate: the pair ends up level and centred.
+		var EYE_CLASSES = ["oeil0", "oeil1"];
+
+		function eyeRestCenters(svg) {
+			var centers = [];
+			for (var i = 0; i < EYE_CLASSES.length; i++) {
+				var match = new RegExp("@keyframes\\s+" + EYE_CLASSES[i] + "\\s*\\{[^}]*?transform:matrix\\(([^)]+)\\)").exec(svg);
+				if (!match) return null;
+				var parts = match[1].split(",");
+				if (parts.length !== 6) return null;
+				centers.push({ x: parseFloat(parts[4]), y: parseFloat(parts[5]) });
+			}
+			return centers;
+		}
+
+		function straightenEyes(svg) {
+			var centers = eyeRestCenters(svg);
+			if (!centers) return svg;
+			var shiftX = Math.round((centers[0].x + centers[1].x) * -50) / 100;
+			for (var i = 0; i < EYE_CLASSES.length; i++) {
+				var shiftY = Math.round(centers[i].y * -100) / 100;
+				var pattern = new RegExp('<path\\b(?=[^>]*\\bclass="' + EYE_CLASSES[i] + '")[^>]*\\/>');
+				svg = svg.replace(pattern, '<g class="ams-eye-fix" transform="translate(' + shiftX + " " + shiftY + ')">$&</g>');
+			}
+			return svg;
+		}
+
+		// The assets already blink on their own: every ~3 s both eyes squash to
+		// ~20 % height for a few frames. That is the life; this wrapper only adds
+		// the glance, so exactly one writer owns the eyes' transform.
+		var GAZE_CSS = ".ams-gaze-eye{transform-box:fill-box;transform-origin:center;transition:transform 180ms ease-out;transform:translate(var(--ams-eye-x,0px),var(--ams-eye-y,0px))}";
+
+		// "Motion off" for the inlined SVG. It must never be a bare `*`: the header
+		// and the preview inject this markup into the document, and `*` there kills
+		// every animation in the app, not just the mascot. Scoped to the eye groups,
+		// which hold the baked blink and drift paths.
+		var STILL_CSS = ".ams-gaze-eye,.ams-gaze-eye *{animation:none!important;animation-play-state:paused!important}";
+
+		function gazeSvg(svg, bodyHex, eyeHex, motion, expression) {
 			var output = colorize(svg, bodyHex, eyeHex);
-			// Keep the source SVG's blink scale animation, but pin its wandering
-			// translation. Cursor gaze is then the only thing that moves the eyes.
+			// The source animation keeps its blink, but its wandering translation
+			// is pinned: the cursor glance and the idle saccades own the position.
 			output = pinEyeDrift(pinEyeDrift(output, "oeil0"), "oeil1");
+			// `neutre` is the one asset whose eyes are parked off the face; put
+			// them level and centred before the glance wrapper is added.
+			if (expression === "neutre") output = straightenEyes(output);
+			// One wrapper per eye carries only the cursor glance translate. The
+			// blink stays on the paths, so no animation can overwrite this one.
 			output = output.replace(/<path\b(?=[^>]*\bclass="oeil0")[^>]*\/>/g, function (path) {
 				return '<g class="ams-gaze-eye ams-gaze-eye0">' + path + "</g>";
 			}).replace(/<path\b(?=[^>]*\bclass="oeil1")[^>]*\/>/g, function (path) {
 				return '<g class="ams-gaze-eye ams-gaze-eye1">' + path + "</g>";
 			});
-			output = output.replace("</svg>", "<style>.ams-gaze-eye{transform-box:fill-box;transform-origin:center;transition:transform 180ms ease-out;transform:translate(var(--ams-eye-x,0px),var(--ams-eye-y,0px))}</style></svg>");
-			if (motion === false) output = output.replace("</svg>", "<style>*{animation:none!important;animation-play-state:paused!important}</style></svg>");
+			output = output.replace("</svg>", "<style>" + GAZE_CSS + "</style></svg>");
+			// gazeSvg output is injected into the live document (header, preview),
+			// so a bare `*` would freeze every animation in the whole UI. Scope it
+			// to the eye groups — they carry both the blink and the baked drift.
+			if (motion === false) output = output.replace("</svg>", "<style>" + STILL_CSS + "</style></svg>");
 			return output;
 		}
 
@@ -798,6 +866,11 @@ window.__ModuleLoader__.load({
 			if (urlCache[key]) return Promise.resolve(urlCache[key]);
 			return loadSvg(shape, expression).then(function (svg) {
 				var output = colorize(svg, hex, eyeHex);
+				// Same straight face as the live one: the settings grid must not
+				// show the broken resting pose while the preview shows the fixed one.
+				if (expression === "neutre") output = straightenEyes(output);
+				// This one becomes a data URL inside <img>: a separate document, so a
+				// bare `*` is contained there and is exactly what we want.
 				if (!animate) output = output.replace("</svg>", "<style>*{animation:none!important;animation-play-state:paused!important}</style></svg>");
 				var url = "data:image/svg+xml," + encodeURIComponent(output);
 				urlCache[key] = url;
@@ -1246,22 +1319,43 @@ window.__ModuleLoader__.load({
 			".ams-card{border-color:color-mix(in srgb,var(--ams-accent) 15%,var(--dsw-alias-border-l3,#ffffff1f));border-radius:20px;background:linear-gradient(145deg,color-mix(in srgb,var(--ams-accent) 4%,var(--dsw-alias-bg-base,transparent)),transparent 55%)}",
 			".ams-card-head{padding:22px 24px 14px}.ams-card-head h3{font-size:18px;line-height:26px;letter-spacing:-.02em}.ams-card-head p{max-width:68ch;line-height:20px}",
 			".ams-body{padding:0 24px 20px}.ams-row{min-height:56px;gap:22px;border-top-color:color-mix(in srgb,var(--dsw-alias-label-primary,#ededf0) 12%,transparent)}.ams-label{font-weight:550}.ams-hint{max-width:68ch;line-height:18px}",
-			".ams-stage-wide{height:clamp(280px,34vh,380px);margin:8px 0 18px;border-radius:20px;border-color:color-mix(in srgb,var(--ams-accent) 22%,var(--dsw-alias-border-l3,#ffffff1f));background:radial-gradient(ellipse at 50% 52%,color-mix(in srgb,var(--ams-accent) 13%,transparent),transparent 58%),linear-gradient(145deg,#19171f,#17171b)}",
+			// The stage must never melt into the mascot: the background comes from
+			// the theme (not a hardcoded near-black), and a halo in the opposite
+			// tone sits behind the face, chosen at render time by toneFor().
+			".ams-stage-wide{height:clamp(280px,34vh,380px);margin:8px 0 18px;border-radius:20px;border-color:color-mix(in srgb,var(--ams-accent) 22%,var(--dsw-alias-border-l3,#ffffff1f));background:radial-gradient(ellipse at 50% 52%,color-mix(in srgb,var(--ams-accent) 11%,transparent),transparent 62%),color-mix(in srgb,var(--ams-accent) 6%,var(--dsw-alias-bg-layer-1,#16151b))}",
+			".ams-stage-wide .ams-stage-inner::before{content:'';position:absolute;left:50%;top:50%;width:260px;height:260px;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;z-index:0}",
+			// The glow must sit *outside* the silhouette: the face is 180 px, so its
+			// edge is ~69% of a 260 px halo. Stops start past 58% — otherwise the
+			// bright centre would simply hide behind the mascot.
+			".ams-stage-wide[data-tone='dark'] .ams-stage-inner::before{background:radial-gradient(circle at 50% 50%,transparent 58%,#ffffff30 70%,#ffffff14 84%,transparent 100%)}",
+			".ams-stage-wide[data-tone='light'] .ams-stage-inner::before{background:radial-gradient(circle at 50% 50%,transparent 58%,#00000042 70%,#0000001c 84%,transparent 100%)}",
+			".ams-stage-wide[data-tone='dark'] .ams-preview-face{position:relative;z-index:1;filter:drop-shadow(0 0 13px #ffffff26)}",
+			".ams-stage-wide[data-tone='light'] .ams-preview-face{position:relative;z-index:1;filter:drop-shadow(0 10px 26px #00000066)}",
 			".ams-seg{gap:4px;padding:4px;border-radius:12px}.ams-seg button{height:32px;padding:0 16px;border-radius:9px}.ams-btn{height:34px;border-radius:10px;transition:background .16s ease,transform .16s ease}.ams-btn:hover{transform:translateY(-1px)}",
 			".ams-select,.ams-pick,.ams-pop-search{border-radius:10px}.ams-select:focus-visible,.ams-pick:focus-visible,.ams-btn:focus-visible,.ams-seg button:focus-visible,.ams-cell:focus-visible,.ams-opt:focus-visible,.ams-pop-search:focus-visible{outline:2px solid var(--ams-accent,#b19aff);outline-offset:3px}",
 			".ams-grid{gap:5px;padding:10px;border-radius:14px;background:color-mix(in srgb,var(--ams-accent,#b19aff) 4%,var(--dsw-alias-bg-base,#16151b))}.ams-cell,.ams-opt{min-height:56px;border-radius:10px}.ams-cell[data-active],.ams-opt[data-active]{background:color-mix(in srgb,var(--ams-accent,#b19aff) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ams-accent,#b19aff) 46%,transparent)}",
 			".ams-pop{border-radius:16px;box-shadow:0 14px 36px #0007}.ams-fx-style-item{gap:10px 16px;padding:12px 0}.ams-fx-style-name{font-size:13px;font-weight:600}",
+			".ams-mood{border-top:1px solid color-mix(in srgb,var(--dsw-alias-label-primary,#ededf0) 12%,transparent)}.ams-mood-head{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 0;border:0;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;text-align:left;cursor:pointer}.ams-mood-label{flex:none;min-width:112px;font-size:14px;font-weight:550}.ams-mood-summary{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;color:var(--dsw-alias-label-caption,#9a98a3)}.ams-mood-caret{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;color:var(--dsw-alias-label-caption,#9a98a3);font-size:11px;line-height:1;transition:transform .18s ease,background .18s ease}.ams-mood-head:hover .ams-mood-caret{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-primary,#ededf0)}.ams-mood-head:focus-visible{outline:2px solid var(--ams-accent,#b19aff);outline-offset:2px;border-radius:8px}.ams-mood-open .ams-mood-caret{transform:rotate(180deg)}.ams-mood-body{display:flex;flex-direction:column;gap:10px;padding:2px 0 16px}.ams-mood-body .ams-fx-row{gap:8px}",
+			".ams-details{border-top:1px solid color-mix(in srgb,var(--dsw-alias-label-primary,#ededf0) 12%,transparent);padding:0}.ams-details>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:10px 0;cursor:pointer;list-style:none;font-size:14px;font-weight:550;color:var(--dsw-alias-label-primary,#ededf0);user-select:none}.ams-details>summary::-webkit-details-marker{display:none}.ams-details>summary::after{content:\"▾\";display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;color:var(--dsw-alias-label-caption,#9a98a3);font-size:11px;line-height:1;transition:transform .18s ease}.ams-details[open]>summary::after{transform:rotate(180deg)}.ams-details-note{font-size:12.5px;font-weight:400;color:var(--dsw-alias-label-caption,#9a98a3)}.ams-details-plain{border-top:0;width:100%}.ams-details-plain>summary{min-height:0;padding:2px 0 6px;justify-content:flex-start;gap:10px;font-size:13px;font-weight:500;color:var(--dsw-alias-label-caption,#9a98a3)}.ams-details-plain>summary::after{margin-left:auto}",
 			".ams-combined{width:100%;max-width:1040px;padding-top:8px}.ams-mode-row{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 18px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--ams-accent,#b19aff) 24%,var(--dsw-alias-border-l3,#ffffff1f));border-radius:12px;background:color-mix(in srgb,var(--ams-accent,#b19aff) 5%,var(--dsw-alias-bg-base,#1a191e))}.ams-mode-label{color:var(--dsw-alias-label-primary,#ededf0);font-size:13px;font-weight:600}.ams-shutter{appearance:none!important;-webkit-appearance:none!important;display:inline-flex!important;align-items:center!important;justify-content:flex-end!important;gap:10px!important;min-width:94px!important;height:38px!important;padding:0 10px 0 12px!important;border:1px solid var(--dsw-alias-border-l3,#ffffff1f)!important;border-radius:999px!important;background:var(--dsw-alias-bg-base,#1a191e)!important;color:var(--dsw-alias-label-caption,#9a98a3)!important;font:inherit!important;font-size:12px!important;font-weight:600!important;cursor:pointer!important;transition:border-color .16s ease,background .16s ease,color .16s ease!important}.ams-shutter:hover{border-color:color-mix(in srgb,var(--ams-accent,#b19aff) 58%,transparent)!important}.ams-shutter[data-on]{border-color:color-mix(in srgb,var(--ams-accent,#b19aff) 52%,transparent)!important;background:color-mix(in srgb,var(--ams-accent,#b19aff) 12%,var(--dsw-alias-bg-base,#1a191e))!important;color:var(--ams-accent,#b19aff)!important}.ams-shutter:focus-visible{outline:2px solid var(--ams-accent,#b19aff)!important;outline-offset:3px!important}.ams-shutter-track{position:relative;display:inline-flex;align-items:center;flex:none;width:32px;height:18px;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-caption,#9a98a3) 34%,transparent);transition:background .16s ease}.ams-shutter[data-on] .ams-shutter-track{background:var(--ams-accent,#b19aff)}.ams-shutter-thumb{display:block;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0005;transform:translateX(0);transition:transform .16s ease}.ams-shutter[data-on] .ams-shutter-thumb{transform:translateX(14px)}.ams-tab-panel[hidden]{display:none!important}.ams-orb-unavailable{max-width:68ch;padding:18px 0;color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px;line-height:20px}",
 			".ams-page ::selection{background:color-mix(in srgb,var(--ams-accent,#b19aff) 38%,transparent);color:var(--dsw-alias-label-primary,#ededf0)}.ams-page ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--ams-accent,#b19aff) 38%,var(--dsw-alias-border-l3,#ffffff1f));border-radius:10px}",
+			// Icons from the mascot's own vendored set, drawn as a single frame.
+			".ams-ico:empty{display:none}.ams-ico{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--dsw-alias-label-caption,#9a98a3);opacity:.95}.ams-ico svg{display:block;width:100%;height:100%}",
+			".ams-card-head h3{display:flex;align-items:center;gap:10px}.ams-card-head h3 .ams-ico{color:var(--ams-accent,#b19aff)}",
+			".ams-row .ams-label{display:flex;align-items:center;gap:8px}.ams-mode-label{display:inline-flex;align-items:center;gap:8px}.ams-mode-label .ams-ico{color:var(--ams-accent,#b19aff)}",
 			"@media(max-width:760px){.ams-card-head{padding:18px 16px 12px}.ams-body{padding:0 16px 16px}.ams-stage-wide{height:280px}.ams-row{gap:10px}.ams-control{max-width:100%}}",
 		].join("\n");
 
 		function injectCss() {
-			if (document.getElementById(CSS_ID)) return;
-			var style = document.createElement("style");
-			style.id = CSS_ID;
+			// Reuse the tag when the panel reloads softly: a stopped old sheet would
+			// keep the previous icon and layout rules alive.
+			var style = document.getElementById(CSS_ID);
+			if (!style) {
+				style = document.createElement("style");
+				style.id = CSS_ID;
+				document.head.appendChild(style);
+			}
 			style.textContent = CSS + "\n" + POLISH_CSS;
-			document.head.appendChild(style);
 		}
 
 		// The orb owns the left strip of the chat header. Reserve enough space for
@@ -1356,6 +1450,68 @@ window.__ModuleLoader__.load({
 			}, 3000);
 		}
 
+		// Idle life: the eyes blink (baked into the SVG) and now and then take a
+		// short glance of one or two pixels, then come back to the centre. The
+		// resting state stays "looking straight ahead" — a glance is an event,
+		// not an offset that slowly creeps away.
+		var glanceNext = 0;
+		var glanceHold = 0;
+
+		function reducedMotion() {
+			return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+		}
+
+		// The glance is applied to the eye group *inside* the SVG, so these
+		// numbers are view-box units, not screen pixels: the view box is 250
+		// units wide while the header draws it at 112 px, so a "2 px" nudge here
+		// would be under one real pixel. 4–7 units is 2–3 px in the header and
+		// 3–5 px in the settings stage — a visible glance that comes right back.
+		function glanceVector() {
+			var angle = Math.random() * Math.PI * 2;
+			var reach = 4.2 + Math.random() * 2.6;
+			return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach * 0.7 };
+		}
+
+		function setEyeOffset(x, y) {
+			var svg = image && image.querySelector("svg");
+			if (!svg) return;
+			svg.style.setProperty("--ams-eye-x", x.toFixed(2) + "px");
+			svg.style.setProperty("--ams-eye-y", y.toFixed(2) + "px");
+		}
+
+		function stopGlance() {
+			if (glanceNext) { window.clearTimeout(glanceNext); glanceNext = 0; }
+			if (glanceHold) { window.clearTimeout(glanceHold); glanceHold = 0; }
+		}
+
+		function scheduleGlance() {
+			if (glanceNext) window.clearTimeout(glanceNext);
+			glanceNext = window.setTimeout(function () {
+				glanceNext = 0;
+				// The pointer owns the eyes while the cursor gaze is live.
+				if (!host || !image || mood !== "idle" || gazeResetTimer) {
+					syncGlance();
+					return;
+				}
+				var step = glanceVector();
+				setEyeOffset(step.x, step.y);
+				if (glanceHold) window.clearTimeout(glanceHold);
+				glanceHold = window.setTimeout(function () {
+					glanceHold = 0;
+					if (!gazeResetTimer) setEyeOffset(0, 0);
+					scheduleGlance();
+				}, 520 + Math.random() * 260);
+			}, 6000 + Math.random() * 4000);
+		}
+
+		function syncGlance() {
+			stopGlance();
+			if (!host || config.mode !== "mascot" || !config.motion) return;
+			if (mood !== "idle" || reducedMotion()) return;
+			if (config.trackCursor && gazeResetTimer) return;
+			scheduleGlance();
+		}
+
 		// The sidebar collapse/expand slides the header over ~200 ms, so a 400 ms
 		// timer visibly trails it. Follow the header every frame instead.
 		function startAnchor() {
@@ -1387,6 +1543,7 @@ window.__ModuleLoader__.load({
 				if (gazeResetTimer) { window.clearTimeout(gazeResetTimer); gazeResetTimer = 0; }
 				resetGaze();
 			}
+			syncGlance();
 			document.documentElement.classList.toggle("amadeus-mascot-on", on);
 			host.style.width = mascotSize() + "px";
 			host.style.height = mascotSize() + "px";
@@ -1406,7 +1563,7 @@ window.__ModuleLoader__.load({
 			shownKey = key;
 			loadSvg(config.shape, expression).then(function (svg) {
 				if (key !== shownKey || !image) return;
-				image.innerHTML = gazeSvg(svg, hex, eyeHex, motionOn);
+				image.innerHTML = gazeSvg(svg, hex, eyeHex, motionOn, expression);
 			}).catch(function () {
 				shownKey = "";
 			});
@@ -1551,9 +1708,10 @@ window.__ModuleLoader__.load({
 		}
 
 		function Row(props) {
+			var icon = uiIconFor(props.label);
 			return jsx("div", { className: props.wide ? "ams-row ams-row-wide" : "ams-row" },
 				jsx("div", { className: "ams-text" },
-					jsx("div", { className: "ams-label", children: props.label }),
+					jsx("div", { className: "ams-label", children: [icon ? jsx(UiIcon, { key: "i", kind: icon, size: 15 }) : null, jsx("span", { key: "t", children: props.label })] }),
 					props.hint ? jsx("div", { className: "ams-hint", children: props.hint }) : null),
 				jsx("div", { className: "ams-control" }, props.children));
 		}
@@ -1647,6 +1805,71 @@ window.__ModuleLoader__.load({
 			});
 		}
 
+		// A static frame of the same artwork, for the settings chrome: the icon in
+		// a row or a card title must not move while the user reads it.
+		function UiIcon(props) {
+			var ref = react.useRef(null);
+			var size = props.size || 15;
+			react.useEffect(function () {
+				var kind = props.kind;
+				if (!kind || kind === "none") return undefined;
+				var node = ref.current;
+				if (!node) return undefined;
+				var alive = true, player = null;
+				var draw = function () {
+					if (!uaPlayer) { ensurePlayer(); window.setTimeout(draw, 100); return; }
+					loadIconData(kind).then(function (data) {
+						if (!alive || !node) return;
+						try {
+							uaPlayer.injectStyles(node);
+							player = uaPlayer.loadAnimation({ container: node, animationData: data, loop: false, autoplay: false });
+							player.goToAndStop(0);
+						} catch (error) {}
+					}).catch(function () {});
+				};
+				draw();
+				return function () {
+					alive = false;
+					if (player) { try { player.destroy(); } catch (error) {} }
+				};
+			}, [props.kind]);
+			return jsx("span", { className: "ams-ico", ref: ref, "data-useanimations": "", "aria-hidden": "true", style: { width: size + "px", height: size + "px" } });
+		}
+
+		// One table for cards, rows and labels: the icon follows what the text says.
+		var UI_ICON_RULES = [
+			[/маскот|персонаж|облик|форма/i, "smile"],
+			[/цвет глаз|глаз/i, "aperture"],
+			[/цвет|палитр|оттенок|фон/i, "droplet"],
+			[/анимаци|движени|клип/i, "film"],
+			[/курсор|мыш|взгляд/i, "mousePointer"],
+			[/размер|ширин|высот/i, "maximize2"],
+			[/положени|перетаск/i, "move"],
+			[/слоёв|стиль|оформлени/i, "layers"],
+			[/кольц/i, "circle"],
+			[/бейдж|значок|нашивк/i, "award"],
+			[/иконк/i, "star"],
+			[/состояни|настроени|эмоци/i, "heart"],
+			[/голос|озвучк|тембр/i, "volume"],
+			[/микрофон|слуш/i, "microphone"],
+			[/ответ|пузыр|субтитр/i, "messageCircle"],
+			[/звук|динамик|громкост/i, "speaker"],
+			[/прозрачн|насыщен/i, "droplet"],
+			[/редуцирован|эффект/i, "zap"],
+			[/сброс|вернуть/i, "refreshCcw"],
+			[/удал|очист/i, "trash"],
+			[/настро|параметр|опци/i, "settings"],
+			[/провер|тест/i, "activity"],
+		];
+		function uiIconFor(text) {
+			if (!text || typeof text !== "string") return "";
+			for (var i = 0; i < UI_ICON_RULES.length; i++) if (UI_ICON_RULES[i][0].test(text)) return UI_ICON_RULES[i][1];
+			return "";
+		}
+
+
+		// Badge, icon and ring can be dragged right here; the position is stored
+		// as a fraction of the mascot size and applied to the header too.
 		// The stage follows the state the user last touched, not the live agent
 		// state: after three idle minutes the agent is "sleepy", and a preview
 		// stuck on it looked empty while the row below showed a ring and a badge.
@@ -1663,12 +1886,13 @@ window.__ModuleLoader__.load({
 			var stageRef = react.useRef(null);
 			var effect = props.effect || { ring: "none", badge: "none", icon: "none" };
 			var color = props.color || resolveColor();
+			var tone = toneFor(color);
 			var stagePx = 180;
 
 			react.useEffect(function () {
 				var alive = true;
 				loadSvg(props.shape, props.expression).then(function (svg) {
-					if (alive) setSvgMarkup(gazeSvg(svg, props.color || resolveColor(), props.eyeColor || DEFAULTS.eyeColor, props.motion));
+					if (alive) setSvgMarkup(gazeSvg(svg, props.color || resolveColor(), props.eyeColor || DEFAULTS.eyeColor, props.motion, props.expression));
 				}).catch(function () {
 					if (alive) setSvgMarkup("");
 				});
@@ -1688,6 +1912,48 @@ window.__ModuleLoader__.load({
 					var svg = face.querySelector("svg");
 					if (svg) { svg.style.setProperty("--ams-eye-x", "0px"); svg.style.setProperty("--ams-eye-y", "0px"); }
 				}, [props.trackCursor]);
+
+				// The stage is what the user actually stares at, so it lives the
+				// same way the header does: a short glance every few seconds, and
+				// the eyes back to centre — "idle looks straight ahead".
+				react.useEffect(function () {
+					if (!props.motion || props.trackCursor) return;
+					if (props.mood && props.mood !== "idle") return;
+					if (reducedMotion()) return;
+					var alive = true;
+					var next = 0;
+					var hold = 0;
+					var eyesOf = function () {
+						var face = stageRef.current && stageRef.current.querySelector(".ams-preview-face");
+						return face && face.querySelector("svg");
+					};
+					var look = function (x, y) {
+						var svg = eyesOf();
+						if (!svg) return;
+						svg.style.setProperty("--ams-eye-x", x.toFixed(2) + "px");
+						svg.style.setProperty("--ams-eye-y", y.toFixed(2) + "px");
+					};
+					var schedule = function () {
+						if (!alive) return;
+						next = window.setTimeout(function () {
+							next = 0;
+							if (!alive) return;
+							var step = glanceVector();
+							look(step.x, step.y);
+							hold = window.setTimeout(function () {
+								hold = 0;
+								if (alive) look(0, 0);
+								schedule();
+							}, 520 + Math.random() * 260);
+						}, 6000 + Math.random() * 4000);
+					};
+					schedule();
+					return function () {
+						alive = false;
+						if (next) window.clearTimeout(next);
+						if (hold) window.clearTimeout(hold);
+					};
+				}, [props.motion, props.trackCursor, props.mood, svgMarkup]);
 
 			var offsetOf = function (slot) {
 				if (drag && drag.slot === slot) return { x: drag.x, y: drag.y };
@@ -1767,6 +2033,7 @@ window.__ModuleLoader__.load({
 			return jsx("div", {
 				className: "ams-stage ams-stage-wide",
 				ref: stageRef,
+				"data-tone": tone,
 				style: { touchAction: "none", userSelect: "none" },
 				onPointerMove: moveDrag,
 				onPointerUp: endDrag,
@@ -1968,6 +2235,76 @@ window.__ModuleLoader__.load({
 			return jsx("span", { className: "ams-opt-art", ref: ref }, visible ? props.children : null);
 		}
 
+		// One mood = one folded row: the header shows what is chosen, the body opens
+		// the expression grid and the three effect slots. Eight moods expanded at
+		// once made the section scroll for several screens.
+		function MoodRow(props) {
+			var item = props.item;
+			var key = item[0];
+			var current = props.current;
+			var effect = props.effect;
+			var openState = react.useState(false);
+			var open = openState[0];
+			var setOpen = openState[1];
+			var pick = function (next) {
+				var patch = {};
+				patch[key] = next;
+				props.setPreviewMood(key);
+				props.apply({}, patch);
+			};
+			var summary = [labelOf(EXPRESSIONS, current.map[key])];
+			if (effect.ring !== "none") summary.push(labelOf(RINGS, effect.ring));
+			if (effect.badge !== "none") summary.push(labelOf(BADGES, effect.badge));
+			if (effect.icon !== "none") summary.push(labelOf(ICONS, effect.icon));
+			return jsx("div", { className: "ams-mood" + (open ? " ams-mood-open" : "") },
+				jsx("button", {
+					type: "button",
+					className: "ams-mood-head",
+					"aria-expanded": open ? "true" : "false",
+					onClick: function () { setOpen(!open); },
+				},
+					jsx("span", { className: "ams-mood-label", children: item[1] }),
+					jsx("span", { className: "ams-mood-summary", children: summary.join(" · ") }),
+					jsx("span", { className: "ams-mood-caret", "aria-hidden": "true", children: "▾" })),
+				open
+					? jsx("div", { className: "ams-mood-body" },
+						jsx(ExpressionPicker, {
+							value: current.map[key],
+							shape: current.shape,
+							color: current.color,
+							eyeColor: current.eyeColor,
+							effect: effect,
+							label: item[1],
+							onSelect: pick,
+						}),
+						jsx("div", { className: "ams-fx-row" },
+							jsx(FxPicker, {
+								label: "Кольцо", note: "ldrs", list: RINGS, value: effect.ring,
+								columns: 6,
+								art: function (id, size) {
+									return jsx(RingView, { kind: id, size: size || 26, color: props.fxColorOf("ring") });
+								},
+								onChange: function (next) { props.setEffect(key, "ring", next); },
+							}),
+							jsx(FxPicker, {
+								label: "Бейдж", note: "react-spinners", list: BADGES, value: effect.badge,
+								columns: 6,
+								art: function (id, size) {
+									return jsx(BadgeView, { kind: id, color: props.fxColorOf("badge"), size: size || 26 });
+								},
+								onChange: function (next) { props.setEffect(key, "badge", next); },
+							}),
+							jsx(FxPicker, {
+								label: "Иконка", note: "react-useanimations", list: ICONS, value: effect.icon,
+								columns: 6, lazy: true,
+								art: function (id, size) {
+									return jsx(IconView, { kind: id, size: size || 24, color: props.fxColorOf("icon") });
+								},
+								onChange: function (next) { props.setEffect(key, "icon", next); },
+							})))
+					: null);
+		}
+
 		function MascotSection() {
 			var orbPair = react.useState(function () { return window.__amadeusOrbSettingsComponent || null; });
 			var OrbSettings = orbPair[0];
@@ -2033,7 +2370,7 @@ window.__ModuleLoader__.load({
 			var mascotEnabled = current.mode === "mascot";
 			return jsx("div", { className: "ams-combined" },
 				jsx("div", { className: "ams-mode-row" }, [
-					jsx("span", { className: "ams-mode-label", children: "Маскот" }),
+					jsx("span", { className: "ams-mode-label", children: [jsx(UiIcon, { key: "i", kind: "smile", size: 14 }), jsx("span", { key: "t", children: "Маскот" })] }),
 					jsx("button", {
 						type: "button",
 						className: "ams-shutter",
@@ -2049,7 +2386,7 @@ window.__ModuleLoader__.load({
 				jsx("div", { className: "ams-page" },
 				jsx("div", { className: "ams-card" },
 					jsx("div", { className: "ams-card-head" },
-						jsx("h3", { children: "Маскот" }),
+						jsx("h3", { children: [jsx(UiIcon, { key: "i", kind: "smile", size: 18 }), jsx("span", { key: "t", children: "Маскот" })] }),
 						jsx("p", { children: "Персонаж отображается в шапке чата. Выражение меняется по состоянию агента." })),
 					jsx("div", { className: "ams-body" },
 						jsx(Preview, {
@@ -2122,9 +2459,11 @@ window.__ModuleLoader__.load({
 											onChange: function (event) { apply({ size: Number(event.target.value) }); },
 										}),
 										jsx("span", { children: current.size + " px" }))),
-								jsx(Row, { label: "Положение", hint: "ldrs, react-spinners и react-useanimations перетаскиваются прямо в превью по всему периметру" },
+								jsx(Row, { label: "Положение", hint: "Кольцо, бейдж и иконку можно перетаскивать прямо в превью по всему периметру" },
 									jsx("button", { type: "button", className: "ams-btn", onClick: resetOffsets, children: "Сбросить" })),
-							jsx(Row, { label: "Стиль слоёв", hint: "У каждого проекта свой цвет, размер и прозрачность; пустой цвет наследует цвет маскота", wide: true },
+							jsx(Row, { label: "Стиль слоёв", hint: "Кольцо, бейдж и иконка: свой цвет, размер и прозрачность. Пустой цвет наследует цвет маскота", wide: true },
+								jsx("details", { className: "ams-details ams-details-plain" },
+									jsx("summary", { children: "Цвет, размер и прозрачность" }),
 								jsx("div", { className: "ams-fx-style" },
 									FX_SLOTS.map(function (slot) {
 										var item = current.fx[slot.id];
@@ -2170,51 +2509,20 @@ window.__ModuleLoader__.load({
 												jsx("span", { className: "ams-fx-style-val", children: pct + "%" })));
 									})),
 								jsx("div", { className: "ams-fx-style-actions" },
-									jsx("button", { type: "button", className: "ams-btn", onClick: resetFx, children: "Сбросить стиль" }))))),
-						jsx("div", { className: "ams-hint", style: { padding: "4px 0 12px" }, children: "Выражение по состоянию — нажмите на строку, чтобы выбрать из 16 выражений. ldrs, react-spinners и react-useanimations открываются поисковой сеткой с превью: 44 кольца, 23 спиннера, 300 Lottie-иконок." }),
+									jsx("button", { type: "button", className: "ams-btn", onClick: resetFx, children: "Сбросить стиль" })))))),
+						jsx("div", { className: "ams-hint", style: { padding: "4px 0 12px" }, children: "Выражение по состоянию — раскройте строку и выберите из 16 выражений. У каждого состояния свои кольцо, бейдж и иконка: 44 кольца, 23 бейджа, 300 анимированных иконок с поиском и превью." }),
 						MOODS.map(function (item) {
 							var key = item[0];
-							var effect = current.effects[key];
-							return jsx(Row, { key: key, label: item[1], wide: true },
-								jsx(ExpressionPicker, {
-									value: current.map[key],
-									shape: current.shape,
-									color: current.color,
-									eyeColor: current.eyeColor,
-									effect: effect,
-									label: item[1],
-									onSelect: function (next) {
-										var patch = {};
-										patch[key] = next;
-										setPreviewMood(key);
-										apply({}, patch);
-									},
-								}),
-								jsx("div", { className: "ams-fx-row" },
-									jsx(FxPicker, {
-										label: "ldrs", note: "кольцо", list: RINGS, value: effect.ring,
-										columns: 6,
-										art: function (id, size) {
-											return jsx(RingView, { kind: id, size: size || 26, color: fxColorOf("ring") });
-										},
-										onChange: function (next) { setEffect(key, "ring", next); },
-									}),
-									jsx(FxPicker, {
-										label: "react-spinners", note: "бейдж", list: BADGES, value: effect.badge,
-										columns: 6,
-										art: function (id, size) {
-											return jsx(BadgeView, { kind: id, color: fxColorOf("badge"), size: size || 26 });
-										},
-										onChange: function (next) { setEffect(key, "badge", next); },
-									}),
-									jsx(FxPicker, {
-										label: "react-useanimations", note: "иконка", list: ICONS, value: effect.icon,
-										columns: 6, lazy: true,
-										art: function (id, size) {
-											return jsx(IconView, { kind: id, size: size || 24, color: fxColorOf("icon") });
-										},
-										onChange: function (next) { setEffect(key, "icon", next); },
-									})));
+							return jsx(MoodRow, {
+								key: key,
+								item: item,
+								current: current,
+								effect: current.effects[key],
+								setPreviewMood: setPreviewMood,
+								apply: apply,
+								setEffect: setEffect,
+								fxColorOf: fxColorOf,
+							});
 						}))),
 				jsx("div", { className: "ams-hint", children: "Настройки маскота сохраняются в этом браузере." }))),
 				jsx("div", { id: "ams-dots-panel", className: "ams-tab-panel", hidden: mascotEnabled },
@@ -2226,7 +2534,7 @@ window.__ModuleLoader__.load({
 		function registerSection(ctx) {
 			if (!ctx || !ctx.slots) return;
 			ctx.slots.inject("settings.section", function () {
-				return ctx.slots.register({ name: "settings.section", id: "mascot", order: 92, label: function () { return "Mascot"; } }, MascotSection);
+				return ctx.slots.register({ name: "settings.section", id: "mascot", order: 92, label: function () { return "Маскот"; } }, MascotSection);
 			});
 		}
 
@@ -2285,6 +2593,7 @@ window.__ModuleLoader__.load({
 				return function () {
 					stopSleepy();
 					stopAnchor();
+					stopGlance();
 					window.removeEventListener("resize", reposition);
 					window.removeEventListener("pointermove", trackPointer);
 					if (motionPreference) {

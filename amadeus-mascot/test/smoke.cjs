@@ -12,18 +12,36 @@ function makeElement(tag) {
   const node = {
     tagName: tag,
     children: [],
-    style: {},
+    style: {
+      setProperty(name, value) { this[name] = String(value); },
+    },
     dataset: {},
     textContent: "",
     src: "",
     classList: { toggle() {}, remove() {}, add() {} },
     attributes: {},
+    html: "",
+    // The mascot writes the SVG through innerHTML and then steers the eyes via
+    // `querySelector("svg")` custom properties; both need stubs to exist.
+    querySelector(selector) {
+      if (selector !== "svg") return null;
+      if (!this.__svg) this.__svg = makeElement("svg");
+      return this.__svg;
+    },
     appendChild(child) { this.children.push(child); child.parentNode = this; return child; },
     removeChild(child) { this.children = this.children.filter((c) => c !== child); return child; },
     setAttribute(name, value) { this.attributes[name] = String(value); },
     getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; },
   };
   Object.defineProperty(node, "firstChild", { get: () => node.children[0] || null });
+  Object.defineProperty(node, "innerHTML", {
+    get: () => node.html,
+    set(value) {
+      node.html = String(value);
+      node.__svg = null;
+      node.children = [];
+    },
+  });
   return node;
 }
 
@@ -74,6 +92,10 @@ const window = {
   fetch: async () => ({ ok: true, text: async () => SVG }),
   setInterval: () => 1,
   clearInterval: () => {},
+  // The header now schedules a glance timer; the stub must expose timers or
+  // the first mood change throws before reaching the assertions.
+  setTimeout: () => 0,
+  clearTimeout: () => {},
   addEventListener() {},
 };
 
@@ -182,24 +204,28 @@ if (!tree || tree.type !== "div") throw new Error("settings section did not rend
   if (!document.documentElement.classList) throw new Error("documentElement.classList missing");
 
   await new Promise((resolve) => setImmediate(resolve));
-  const image = host.children[0];
-  if (!image || !String(image.src || "").startsWith("data:image/svg+xml,")) {
-    throw new Error("expression image was not rendered");
-  }
-  if (decodeURIComponent(String(image.src)).includes("#0a0a0c")) {
+  // The face is a div that receives the SVG markup directly, so the mascot can
+  // steer the eyes through CSS custom properties on the inner <svg>.
+  const face = host.children.find((node) => node.className === "ams-face");
+  const markup = face ? String(face.innerHTML || "") : "";
+  if (!markup.includes("<svg")) throw new Error("expression image was not rendered");
+  if (markup.includes("#0a0a0c")) {
     throw new Error("body colour was not replaced");
   }
-  const decoded = decodeURIComponent(String(image.src));
-  if ((decoded.match(/xmlns=/g) || []).length !== 1) {
-    throw new Error("duplicate xmlns was not collapsed before the data URL");
+  if ((markup.match(/xmlns=/g) || []).length !== 1) {
+    throw new Error("duplicate xmlns was not collapsed before the face markup");
   }
+  if (!markup.includes("--ams-eye-x")) throw new Error("gaze scaffolding did not reach the face");
   // Orb slot: left = header.left + 8, vertically centred in the header strip.
   if (host.style.left !== "108px") throw new Error(`mascot must take the orb slot, got left ${host.style.left}`);
-  if (host.style.top !== "14px") throw new Error(`mascot must be centred in the header, got top ${host.style.top}`);
-  if (document.header.style.paddingLeft !== "140px") throw new Error("header strip was not reserved");
+  if (host.style.top !== "21px") throw new Error(`mascot must be centred in the header, got top ${host.style.top}`);
+  if (document.header.style.paddingLeft !== "147px") throw new Error(`header strip was not reserved, got ${document.header.style.paddingLeft}`);
+  if (document.header.style.minHeight !== "140px") throw new Error(`header strip height was not reserved, got ${document.header.style.minHeight}`);
 
   window.amadeusMascot.update({ size: 400 });
-  if (host.style.width !== "132px") throw new Error(`size must clamp to the header strip, got ${host.style.width}`);
+  // The size setting clamps to the header strip (132) and the host renders at
+  // 88% of it, so the reservation keeps a text gap.
+  if (host.style.width !== "116px") throw new Error(`size must clamp to the header strip, got ${host.style.width}`);
 
   // Effects: "tool" now carries a grid ring, and the ring is a real ldrs custom
   // element that upgrades once the vendored script lands.
@@ -228,7 +254,7 @@ if (!tree || tree.type !== "div") throw new Error("settings section did not rend
   if (moved.offsets.badge.x !== 0.5 || moved.offsets.badge.y !== -0.5) {
     throw new Error(`badge offset was not stored: ${JSON.stringify(moved.offsets.badge)}`);
   }
-  if (badgeLayer.style.transform !== "translate(66px,-66px) scale(1)") {
+  if (badgeLayer.style.transform !== "translate(58px,-58px) scale(1)") {
     throw new Error(`badge layer did not move, got ${badgeLayer.style.transform}`);
   }
   const clampedOffset = window.amadeusMascot.update({ offset: { slot: "ring", x: 9, y: -9 } });
@@ -268,7 +294,7 @@ if (!tree || tree.type !== "div") throw new Error("settings section did not rend
 
   // Per-layer size: ring px, badge scale and icon px are independent.
   window.amadeusMascot.update({ fx: { slot: "ring", size: 2.2 } });
-  if (!ringLayer.children[0] || ringLayer.children[0].getAttribute("size") !== "348") {
+  if (!ringLayer.children[0] || ringLayer.children[0].getAttribute("size") !== "306") {
     throw new Error(`ring size was not applied: ${ringLayer.children[0] && ringLayer.children[0].getAttribute("size")}`);
   }
   window.amadeusMascot.update({ fx: { slot: "badge", size: 0.4 } });

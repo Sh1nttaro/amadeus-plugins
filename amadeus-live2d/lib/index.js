@@ -106,6 +106,26 @@ async function http(path, body, timeoutMs = 30000) {
   }
 }
 
+// What a tool step looks like to a person: the agent's raw tool names are not speech.
+const TOOL_STATUS = [
+  [/^(Read|NotebookRead)$/, 'читаю файл'],
+  [/^(Write|MultiEdit|Edit|NotebookEdit)$/, 'правлю файл'],
+  [/^Bash$/, 'запускаю команду'],
+  [/^(Grep|Glob)$/, 'ищу в проекте'],
+  [/^(WebFetch|WebSearch)$/, 'смотрю в интернете'],
+  [/^(Task|Agent)$/, 'запускаю подагента'],
+  [/^TodoWrite$/, 'планирую шаги'],
+];
+function toolStatus(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return 'Работаю…';
+  for (const [re, label] of TOOL_STATUS) if (re.test(raw)) return label;
+  if (raw.startsWith('mcp__')) { const [, server = '', ...rest] = raw.split('__'); return `${server}: ${rest.join('__')}`; }
+  return raw;
+}
+// Her own cosmetic tools: showing an emotion is not a work step, so the bubble stays on the previous phase.
+const COSMETIC_TOOLS = new Set(['live2d_act', 'live2d_speak', 'live2d_wear', 'list_live2d_actions', 'list_live2d_props', 'list_live2d_characters', 'load_live2d_model']);
+
 // The agent's reply, streamed into the companion: phases (connecting/thinking/tool/answer) + the text.
 // This is the only feed: it knows which chat (session) a text belongs to.
 function trackAgentSpeech(ctx) {
@@ -159,7 +179,9 @@ function trackAgentSpeech(ctx) {
     if (!chunk) return;
     switch (chunk.type) {
       case 'reasoning-delta': setPhase(t, 'thinking', 'Думаю…', false); return;
-      case 'tool-call-delta': setPhase(t, 'tool', chunk.name || 'Инструмент', false); return;
+      case 'tool-call-delta':
+        if (COSMETIC_TOOLS.has(String(chunk.name || ''))) return;      // her own body is not a work step
+        setPhase(t, 'tool', toolStatus(chunk.name), false); return;
       case 'text-delta':
         if (typeof chunk.text === 'string') t.speech += chunk.text;
         t.phase = 'answer'; t.status = '';
@@ -430,8 +452,53 @@ function companionChatDir() {
 }
 function readChat() { try { return JSON.parse(readFileSync(CHAT_FILE, 'utf8')); } catch { return { sessions: {} }; } }
 
+// ---------------------------------------------------------------- her body, in her own prompt
+// The agent can only choose from what she actually has, and asking costs a step: so the catalog of
+// the character on screen rides in the system prompt as one line, refreshed when the character changes.
+const catalogCache = new Map();
+function characterCatalog(id) {
+  if (!id) return null;
+  if (catalogCache.has(id)) return catalogCache.get(id);
+  let data = null;
+  try {
+    const cat = JSON.parse(readFileSync(join(MODELS_DIR, id, 'catalog.json'), 'utf8'));
+    const man = JSON.parse(readFileSync(join(MODELS_DIR, id, 'character.json'), 'utf8'));
+    const pick = (x) => String((x && (x.label || x.original || x.key)) || '').trim();
+    const uniq = (list) => [...new Set(list.filter(Boolean))];
+    data = {
+      title: String(man.displayName || man.id || id),
+      emotions: uniq((Array.isArray(cat.expressions) ? cat.expressions : []).map(pick)),
+      motions: uniq((Array.isArray(cat.motions) ? cat.motions : []).flatMap((g) => (Array.isArray(g.items) ? g.items : []).map(pick))),
+    };
+  } catch { data = null; }
+  catalogCache.set(id, data);
+  return data;
+}
+function bodyPrompt() {
+  const s = saved();
+  if (s.hidden === true) return '';            // she is switched off: no body to act with
+  const cat = characterCatalog(String(s.activeModelId || activeModelId || ''));
+  if (!cat) return '';
+  const parts = [`Твоё тело на экране — персонаж «${cat.title}» (live2D).`];
+  if (cat.emotions.length) parts.push(`Эмоции: ${cat.emotions.join(', ')}.`);
+  if (cat.motions.length) parts.push(`Движения: ${cat.motions.join(', ')}.`);
+  parts.push('Когда в ответе есть чувство, покажи его телом: вызови live2d_act с подписью эмоции или движения — не чаще одного раза за ответ, без театра. Нет подходящего — не вызывай.');
+  return parts.join(' ');
+}
+function publishBody(ctx) {
+  if (typeof ctx.inject !== 'function') return;
+  try {
+    ctx.inject(['systemPrompt'], (c) => {
+      try {
+        c.systemPrompt.section({ name: 'amadeus:live2d-body', order: 9950, text: () => bodyPrompt() });
+      } catch {}
+    });
+  } catch {}
+}
+
 function apply(ctx) {
   watchProviderKey(ctx);
+  publishBody(ctx);
   // Pre-boot the Live2D companion (Electron sidecar) in the background so the
   // first card click does not wait for the ~10s companion boot.
   if (saved().hidden !== true) ensureCompanion().catch(() => {});   // switched off: not started at all
@@ -454,36 +521,90 @@ function apply(ctx) {
     async execute(args) { const r = await http('/load_model', { id: args.id }); if (r.ok && r.result && r.result.ok) activeModelId = args.id; return r; },
   }));
 
+  // One verb for everything she can show with her body: an emotion, a motion, a gesture, or nothing.
+  // Names are matched against the character's own catalog, so the agent may pass the Russian label.
   ctx.tools.register(defineTool({
-    name: 'play_live2d_motion',
-    description: 'Play a motion clip on the active Live2D character (group + index from list_live2d_actions).',
+    name: 'live2d_act',
+    description: 'Покажи что-то телом персонажа: эмоцию, движение, жест — или верни лицо в покой. ' +
+      'Передавай подпись из каталога персонажа (по-русски или оригинальную), например эмоции «Прищур», «Пот», «Плачет», движение «Ожидание». ' +
+      'Вызывай, когда в ответе есть чувство, не чаще одного раза на ответ. Точный список — list_live2d_actions.',
     parameters: {
-      group: { type: 'string', required: true, description: 'Motion group key.' },
-      index: { type: 'integer', required: true, description: 'Motion index within the group.' },
+      emotion: { type: 'string', description: 'Подпись выражения, например «Прищур» или «Пот».' },
+      motion: { type: 'string', description: 'Подпись движения, например «Ожидание».' },
+      gesture: { type: 'string', description: 'Подпись аксессуара, который показывается на секунду.' },
+      seconds: { type: 'integer', description: 'Сколько держать (по умолчанию 3; 0 — до следующего действия).' },
+      clear: { type: 'boolean', description: 'true — вернуть нейтральное лицо и остановить движение.' },
     },
     output: looseOutput,
-    async execute(args) { return http('/command', { name: 'play_motion', args: { group: args.group, index: args.index } }); },
-  }));
-
-  ctx.tools.register(defineTool({
-    name: 'set_live2d_expression',
-    description: 'Set an expression/emotion on the active Live2D character (name from list_live2d_actions).',
-    parameters: { name: { type: 'string', required: true, description: 'Expression name.' } },
-    output: looseOutput,
-    async execute(args) { return http('/command', { name: 'set_expression', args: { name: args.name } }); },
-  }));
-
-  ctx.tools.register(defineTool({
-    name: 'live2d_return_to_idle',
-    description: 'Return the active Live2D character to its idle state.',
-    parameters: {},
-    output: looseOutput,
-    async execute() { return http('/command', { name: 'return_to_idle', args: {} }); },
+    async execute(args) {
+      const a = args && typeof args === 'object' ? args : {};
+      if (a.clear === true) { await http('/command', { name: 'return_to_idle', args: {} }); return { ok: true, cleared: true }; }
+      const catalog = (await http('/list_actions')).result || {};
+      const expressions = Array.isArray(catalog.expressions) ? catalog.expressions : [];
+      const groups = Array.isArray(catalog.motions) ? catalog.motions : [];
+      const hold = Number.isFinite(Number(a.seconds)) ? Number(a.seconds) : undefined;
+      // "Прищур" -> the entry whose key/label/original matches, case- and prefix-tolerant.
+      const find = (list, want, fields) => {
+        const n = String(want ?? '').trim().toLowerCase();
+        if (!n) return null;
+        const by = (test) => list.find((x) => fields.some((f) => test(String(x[f] ?? '').trim().toLowerCase())));
+        return by((v) => v === n) || by((v) => v.startsWith(n)) || by((v) => v.includes(n)) || null;
+      };
+      const applied = {};
+      const problems = [];
+      // /command answers { ok, result }, and the renderer's own refusal lives inside result.
+      const refusal = (r, fallback) => {
+        const inner = r && r.result && typeof r.result === 'object' ? r.result : r;
+        return inner && inner.ok === false ? String(inner.error || fallback) : '';
+      };
+      // A motion stops every expression, so the face is set last: motion first, then emotion.
+      if (a.motion) {
+        let group = null, index = 0, item = null;
+        for (const g of groups) {
+          const items = Array.isArray(g.items) ? g.items : [];
+          const found = find(items, a.motion, ['label', 'original', 'key']);
+          if (found) { group = g; index = Math.max(0, items.indexOf(found)); item = found; break; }
+        }
+        if (!group) {
+          const g = find(groups, a.motion, ['key', 'label']);
+          if (g) { group = g; index = 0; item = (g.items || [])[0] || null; }
+        }
+        if (!group) problems.push('нет движения «' + a.motion + '»');
+        else {
+          const bad = refusal(await http('/command', { name: 'play_motion', args: { group: group.key || '', index, seconds: hold } }), 'движение не применилось');
+          if (bad) problems.push(bad); else applied.motion = (item && (item.label || item.original)) || group.label || group.key;
+        }
+      }
+      if (a.emotion) {
+        const hit = find(expressions, a.emotion, ['key', 'label', 'original']);
+        if (!hit) problems.push('нет выражения «' + a.emotion + '»');
+        else {
+          const bad = refusal(await http('/command', { name: 'set_expression', args: { name: hit.key || hit.original, seconds: hold } }), 'выражение не применилось');
+          if (bad) problems.push(bad); else applied.emotion = hit.label || hit.key;
+        }
+      }
+      if (a.gesture) {
+        // Accessories are not part of the catalog: a name that does not exist comes back as an error.
+        try { await http('/props', { op: 'show', name: a.gesture }); applied.gesture = a.gesture; }
+        catch (e) { problems.push(String((e && e.message) || 'жест не найден')); }
+      }
+      if (!Object.keys(applied).length) {
+        return {
+          ok: false,
+          error: problems.join('; ') || 'Ничего не выбрано.',
+          available: {
+            emotions: expressions.map((e) => e.label || e.key),
+            motions: groups.flatMap((g) => (Array.isArray(g.items) ? g.items : []).map((i) => i.label || i.original)),
+          },
+        };
+      }
+      return problems.length ? { ok: true, applied, problems } : { ok: true, applied };
+    },
   }));
 
   ctx.tools.register(defineTool({
     name: 'list_live2d_actions',
-    description: 'List motions and expressions available for the active Live2D character.',
+    description: 'Точный список выражений и движений активного персонажа (эти подписи принимает live2d_act).',
     parameters: {},
     output: looseOutput,
     async execute() { const r = await http('/list_actions'); return r.result; },
@@ -503,14 +624,6 @@ function apply(ctx) {
     parameters: {},
     output: looseOutput,
     async execute() { const r = await http('/props', { op: 'list' }); return { accessories: r.items.filter((p) => p.kind === 'accessory').map((p) => ({ name: p.name, worn: p.on })), gestures: r.items.filter((p) => p.kind === 'gesture').map((p) => p.name) }; },
-  }));
-
-  ctx.tools.register(defineTool({
-    name: 'live2d_gesture',
-    description: 'Show a gesture next to the Live2D character for a moment (name from list_live2d_props).',
-    parameters: { name: { type: 'string', required: true, description: 'Gesture name.' } },
-    output: looseOutput,
-    async execute(args) { await http('/props', { op: 'show', name: args.name }); return { ok: true }; },
   }));
 
   ctx.tools.register(defineTool({

@@ -2467,7 +2467,7 @@ function onSpeech(args) {
   if (!sb.enabled || !pet.vrm) return;
   if (subtitlesOn()) {                                                       // Kyndred-style captions instead of the bubble
     bubbleFrame.style.display = 'none'; bubble.visible = false;
-    if (phase === 'thinking' || phase === 'tool') { subsReset(); subs.lastText = ''; subsStatus(phase, status); }
+    if (phase === 'listening' || phase === 'thinking' || phase === 'tool') { subsReset(); subs.lastText = ''; subsStatus(phase, status); }
     else if (phase === 'answer') {
       if (!text.startsWith((subs.lastText || '').slice(0, 30))) subsReset();
       subs.lastText = text;
@@ -3091,8 +3091,8 @@ function subsTick() {
     }
   }
   if (!words || !words.length) {
-    if (subs.phase === 'thinking' || subs.phase === 'tool' || subs.phase === 'answer') {
-      const label = subs.phase === 'tool' ? (subs.status || 'работает') : subs.phase === 'answer' ? '' : 'думает';
+    if (subs.phase === 'listening' || subs.phase === 'thinking' || subs.phase === 'tool' || subs.phase === 'answer') {
+      const label = subs.phase === 'tool' ? (subs.status || 'работает') : subs.phase === 'answer' ? '' : subs.phase === 'listening' ? 'слушает' : 'думает';
       statusHtml = `<span class="dots"><i></i><i></i><i></i></span>${label ? `<span class="lbl">${escHtml(label.slice(0, 40))}</span>` : ''}`;
     }
   }

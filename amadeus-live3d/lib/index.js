@@ -119,6 +119,27 @@ function stopTargets(voiced) {
   const latest = [...runningSessions].sort((a, b) => b[1] - a[1])[0];
   return latest ? [latest[0]] : [];
 }
+// What a tool step looks like to a person: the agent's raw tool names are not speech.
+const TOOL_STATUS = [
+  [/^(Read|NotebookRead)$/, 'читаю файл'],
+  [/^(Write|MultiEdit|Edit|NotebookEdit)$/, 'правлю файл'],
+  [/^Bash$/, 'запускаю команду'],
+  [/^(Grep|Glob)$/, 'ищу в проекте'],
+  [/^(WebFetch|WebSearch)$/, 'смотрю в интернете'],
+  [/^(Task|Agent)$/, 'запускаю подагента'],
+  [/^TodoWrite$/, 'планирую шаги'],
+];
+function toolStatus(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return 'Работаю…';
+  for (const [re, label] of TOOL_STATUS) if (re.test(raw)) return label;
+  if (raw.startsWith('mcp__')) { const [, server = '', ...rest] = raw.split('__'); return `${server}: ${rest.join('__')}`; }
+  return raw;
+}
+// Every tool of this plugin's own body ends in _3d: showing an emotion is not a work step, so the
+// bubble keeps whatever it was saying instead of flipping to "выполняю действие".
+const isCosmeticTool = (name) => /_3d$/.test(String(name || ''));
+
 function trackAgentSpeech(ctx) {
   if (typeof ctx.on !== 'function') return;
   const trackers = new Map();
@@ -172,7 +193,9 @@ function trackAgentSpeech(ctx) {
     if (!chunk) return;
     switch (chunk.type) {
       case 'reasoning-delta': setPhase(t, 'thinking', 'Думаю…', false); return;
-      case 'tool-call-delta': setPhase(t, 'tool', chunk.name || 'Инструмент', false); return;
+      case 'tool-call-delta':
+        if (isCosmeticTool(chunk.name)) return;                        // her own body is not a work step
+        setPhase(t, 'tool', toolStatus(chunk.name), false); return;
       case 'text-delta':
         if (typeof chunk.text === 'string') t.speech += chunk.text;
         t.phase = 'answer'; t.status = '';

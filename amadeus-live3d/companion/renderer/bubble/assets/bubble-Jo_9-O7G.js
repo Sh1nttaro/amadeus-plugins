@@ -4634,6 +4634,7 @@ function matchPoints(origins, targets) {
   });
 }
 const LABELS = {
+  listening: "Слушаю…",
   connecting: "Подключаюсь",
   thinking: "Думаю…",
   tool: "Выполняю действие",
@@ -4645,6 +4646,7 @@ const LABELS = {
   disabled: "Отключён"
 };
 const STATE_COLORS = {
+  listening: ["#a9b4ff", "#9fe0ff"],
   idle: ["#b5a3f5", "#8fc6ee"],
   connecting: ["#aaa4ff", "#7fb3ff"],
   thinking: ["#f1b76b", "#c88dff"],
@@ -5012,7 +5014,7 @@ function render(speech) {
   bubble.classList.toggle("subtitle-only", style.mode === "subtitles");
   const compactText = String(speech.text || "").trim();
   bubble.classList.toggle("compact-answer", compactText.length > 0 && compactText.length <= 48 && (phase === "speaking" || phase === "done"));
-  bubble.classList.toggle("compact-status", !compactText && !!String(speech.status || "").trim() && ["thinking", "tool", "connecting"].includes(phase));
+  bubble.classList.toggle("compact-status", !compactText && !!String(speech.status || "").trim() && ["listening", "thinking", "tool", "connecting"].includes(phase));
   bubble.style.setProperty("--accent", (colors || STATE_COLORS[phase])[0]);
   bubble.style.setProperty("--border", /^#[0-9a-f]{6}$/i.test(style.borderColor || "") ? style.borderColor : (colors || STATE_COLORS[phase])[0]);
   bubble.style.setProperty("--font", `"${style.fontFamily}", "Segoe UI", sans-serif`);

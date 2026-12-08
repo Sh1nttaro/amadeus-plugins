@@ -12,7 +12,7 @@ window.__ModuleLoader__.load({
     var ACTIONS_CSS = ".amadeus-character-actions{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-top:1px solid var(--dsw-alias-border-l3)}.amadeus-character-actions-title{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-character-actions-grid{display:flex;flex-wrap:wrap;gap:6px}.amadeus-character-action{height:26px;padding:0 10px;border-radius:7px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:24px;cursor:pointer;white-space:nowrap}.amadeus-character-action:hover{border-color:var(--dsw-alias-state-business-primary)}.amadeus-character-action-emotion{color:var(--dsw-alias-state-business-primary)}.amadeus-character-action-reset{border-color:transparent;background:var(--dsw-alias-state-business-primary);color:#fff}.amadeus-character-actions-empty{font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.amadeus-interface-themes{flex-wrap:wrap}.amadeus-interface-theme{display:flex;flex-direction:column;align-items:center;gap:4px}.amadeus-interface-theme-swatch{position:relative;width:44px;height:44px;border-radius:10px;border:2px solid var(--dsw-alias-border-l3);cursor:pointer;padding:0;overflow:hidden;flex:none}.amadeus-interface-theme-swatch-active{border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary)}.amadeus-interface-theme-swatch span{position:absolute;right:5px;bottom:5px;width:12px;height:12px;border-radius:50%;display:block;box-shadow:0 0 0 1px #00000040}.amadeus-interface-theme-name{font-size:11px;line-height:14px;color:var(--dsw-alias-label-caption)}.amadeus-interface-palette-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.amadeus-interface-font-size{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--dsw-alias-border-l3)}.amadeus-interface-font-size>span{flex:none;font-size:13px;color:var(--dsw-alias-label-primary)}.amadeus-interface-font-size input[type=range]{flex:1;min-width:0;accent-color:var(--dsw-alias-state-business-primary,#7aaaff)}.amadeus-interface-font-size input[type=number]{flex:none;width:56px;height:32px;padding:0 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;text-align:center}";
     var AUI_CSS = ".aui-page{--aui-accent:var(--dsw-alias-state-business-primary,#8b7cf6);--aui-line:var(--dsw-alias-border-l3,#ffffff1f);--aui-text:var(--dsw-alias-label-primary,#ededf0);--aui-muted:var(--dsw-alias-label-caption,#9a98a3);--aui-hover:var(--dsw-alias-interactive-bg-hover,#ffffff0d);--aui-bg:var(--dsw-alias-bg-base,transparent);display:flex;flex-direction:column;gap:16px;width:100%;max-width:880px;padding:4px 0 24px;color:var(--aui-text);font-size:14px}.aui-stack{display:flex;flex-direction:column;gap:16px}.aui-hero{display:flex;align-items:center;gap:16px;padding:18px 20px;border:1px solid var(--aui-line);border-radius:16px;background:radial-gradient(120% 180% at 0% 0%,color-mix(in srgb,var(--aui-accent) 16%,transparent),transparent 60%)}.aui-hero-icon{flex:none;display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:color-mix(in srgb,var(--aui-accent) 18%,transparent);color:var(--aui-accent);font-weight:700;font-size:15px;letter-spacing:.02em;overflow:hidden}.aui-hero-text{display:flex;flex-direction:column;gap:3px;min-width:0}.aui-hero-title{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:17px;font-weight:600;line-height:24px}.aui-hero-sub{font-size:13px;line-height:18px;color:var(--aui-muted);overflow:hidden;text-overflow:ellipsis}.aui-pill{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 10px;border-radius:999px;border:1px solid var(--aui-line);font-size:12px;font-weight:500;color:var(--aui-muted)}.aui-pill-on{border-color:transparent;background:color-mix(in srgb,#3ccf8e 16%,transparent);color:#3ccf8e}.aui-pill-on::before{content:\"\";width:6px;height:6px;border-radius:50%;background:currentColor}.aui-tabs{position:sticky;top:0;z-index:2;display:flex;gap:4px;padding:4px;border:1px solid var(--aui-line);border-radius:12px;background:var(--aui-bg);overflow-x:auto;scrollbar-width:none}.aui-tab{flex:1 0 auto;height:34px;padding:0 16px;border:none;border-radius:9px;background:transparent;color:var(--aui-muted);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}.aui-tab:hover{background:var(--aui-hover);color:var(--aui-text)}.aui-tab-active,.aui-tab-active:hover{background:color-mix(in srgb,var(--aui-accent) 18%,transparent);color:var(--aui-text);font-weight:600}.aui-card{display:flex;flex-direction:column;border:1px solid var(--aui-line);border-radius:14px;overflow:hidden}.aui-card-head{padding:16px 18px 10px}.aui-card-head h3{margin:0;font-size:15px;font-weight:600;line-height:22px}.aui-card-head p{margin:2px 0 0;font-size:13px;line-height:18px;color:var(--aui-muted)}.aui-card-body{display:flex;flex-direction:column;padding:0 18px 6px}.aui-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;padding:10px 0;border-top:1px solid var(--aui-line)}.aui-card-body>.aui-row:first-child{border-top:none}.aui-row-disabled{opacity:.45;pointer-events:none}.aui-row-text{display:flex;flex-direction:column;gap:2px;min-width:0}.aui-row-label{font-size:14px;line-height:20px}.aui-row-hint{font-size:12px;line-height:16px;color:var(--aui-muted)}.aui-row-control{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:10px;max-width:60%}.aui-switch{position:relative;display:inline-flex;cursor:pointer}.aui-switch input{position:absolute;opacity:0;width:0;height:0}.aui-switch-track{position:relative;width:40px;height:24px;border-radius:999px;background:var(--aui-line);transition:background .18s}.aui-switch-track::after{content:\"\";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #00000059;transition:transform .18s}.aui-switch input:checked+.aui-switch-track{background:var(--aui-accent)}.aui-switch input:checked+.aui-switch-track::after{transform:translateX(16px)}.aui-switch input:focus-visible+.aui-switch-track{outline:2px solid var(--aui-accent);outline-offset:2px}.aui-switch input:disabled+.aui-switch-track{opacity:.5}.aui-select{min-width:180px;max-width:100%;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--aui-line);background:var(--aui-bg);color:var(--aui-text);font:inherit;font-size:13px;cursor:pointer;text-overflow:ellipsis}.aui-select:focus{outline:none;border-color:var(--aui-accent)}.aui-select:disabled{opacity:.5;cursor:default}.aui-range{display:flex;align-items:center;gap:10px}.aui-range input{width:160px;accent-color:var(--aui-accent)}.aui-range-val{min-width:44px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px;color:var(--aui-muted)}.aui-color{width:40px;height:30px;padding:2px;border:1px solid var(--aui-line);border-radius:8px;background:var(--aui-bg);cursor:pointer}.aui-seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--aui-line);border-radius:10px}.aui-seg-btn{height:28px;padding:0 12px;border:none;border-radius:7px;background:transparent;color:var(--aui-muted);font:inherit;font-size:13px;cursor:pointer;font-variant-numeric:tabular-nums}.aui-seg-btn:hover:not(:disabled){color:var(--aui-text);background:var(--aui-hover)}.aui-seg-btn-active,.aui-seg-btn-active:hover:not(:disabled){background:var(--aui-accent);color:#fff}.aui-seg-btn:disabled{cursor:default}.aui-btn{height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--aui-line);background:transparent;color:var(--aui-text);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;transition:background .15s}.aui-btn:hover{background:var(--aui-hover)}.aui-btn-primary{border-color:transparent;background:var(--aui-accent);color:#fff}.aui-btn-primary:hover{background:color-mix(in srgb,var(--aui-accent) 85%,#fff)}.aui-btn-danger{border-color:transparent;background:#f43f5e;color:#fff}.aui-btn:disabled{opacity:.5;cursor:default}.aui-inline{display:flex;align-items:center;gap:10px}.aui-level{width:120px;height:6px;border-radius:999px;background:var(--aui-line);overflow:hidden}.aui-level i{display:block;height:100%;width:0;background:var(--aui-accent);transition:width .08s linear}.aui-ptt-wrap{padding:4px 0 12px}.aui-ptt{width:100%;height:46px;border-radius:12px;border:1px dashed var(--aui-line);background:transparent;color:var(--aui-text);font:inherit;font-size:14px;cursor:pointer;user-select:none;touch-action:none;transition:background .15s}.aui-ptt:hover{background:var(--aui-hover)}.aui-ptt-on{border-style:solid;border-color:transparent;background:var(--aui-accent);color:#fff}.aui-hidden{display:none}.aui-note{margin:0 18px 14px;padding:8px 12px;border-radius:9px;background:var(--aui-hover);font-size:13px;line-height:18px;color:var(--aui-muted)}.aui-note-error{background:color-mix(in srgb,#f43f5e 12%,transparent);color:#f38f9c}.aui-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:6px 0 14px}.aui-choice{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px;border:1px solid var(--aui-line);border-radius:12px;background:transparent;color:var(--aui-text);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}.aui-choice:hover:not(:disabled){background:var(--aui-hover)}.aui-choice-active{border-color:var(--aui-accent);box-shadow:0 0 0 1px var(--aui-accent);background:color-mix(in srgb,var(--aui-accent) 8%,transparent)}.aui-choice:disabled{cursor:default}.aui-choice-title{font-size:14px;font-weight:600;line-height:20px}.aui-choice-sub{font-size:12px;line-height:16px;color:var(--aui-muted)}.aui-choice-art{display:flex;align-items:center;gap:10px;width:100%;height:64px;margin-bottom:6px;padding:0 12px;box-sizing:border-box;border-radius:10px;background:#1c1a24}.aui-choice-art-orb{justify-content:center}.aui-mini-orb{flex:none;display:block;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9cfff,#9a83f0 45%,#5d4bb3 75%,transparent 76%);box-shadow:0 0 14px #9a83f080}.aui-choice-art-orb .aui-mini-orb{width:38px;height:38px}.aui-mini-lines{display:flex;flex-direction:column;gap:5px;flex:1}.aui-mini-lines b{display:block;height:5px;border-radius:3px;background:#ffffff38}.aui-mini-lines b:nth-child(2){width:80%}.aui-mini-lines b:nth-child(3){width:55%}.aui-split{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px;align-items:center;padding-bottom:12px}.aui-split-rows{display:flex;flex-direction:column}.aui-split-rows>.aui-row:first-child{border-top:none}.aui-bubble-preview{display:flex;align-items:center;justify-content:center;padding:16px;border-radius:12px;background:repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0 0/16px 16px}.aui-bubble-sample{width:100%;padding:12px 14px;border-radius:16px;border:1px solid #b5a3f563;box-sizing:border-box}.aui-bubble-sample-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}.aui-bubble-sample-cap{font-size:9px;font-weight:700;letter-spacing:.16em;opacity:.65}.aui-bubble-sample-status{font-size:13px;font-weight:700;color:#bf9bff}.aui-bubble-sample-text{line-height:1.45;max-height:90px;overflow:hidden}@media (max-width:640px){.aui-row{flex-direction:column;align-items:stretch;gap:8px}.aui-row-control{max-width:none;justify-content:flex-start}.aui-choices,.aui-split{grid-template-columns:1fr}.aui-range input{flex:1;width:auto}}.aui-page .amadeus-characters{padding:0}.aui-page .amadeus-characters-search,.aui-page .amadeus-characters-add{height:36px;border-radius:10px}.aui-page .amadeus-characters-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px}.aui-page .amadeus-character-card{border-radius:14px}.aui-card-head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.aui-orb-hero{align-items:center;gap:22px}.aui-orb-stage{flex:none;display:flex;align-items:center;justify-content:center;width:150px;height:150px;border-radius:18px;background:radial-gradient(circle at 50% 45%,#ffffff0d,transparent 70%),#16151b}.aui-orb-hero .aui-hero-text{gap:8px}.aui-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.aui-chip{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--aui-line);background:transparent;color:var(--aui-muted);font:inherit;font-size:12.5px;cursor:pointer;transition:background .15s,color .15s,border-color .15s}.aui-chip:hover{background:var(--aui-hover);color:var(--aui-text)}.aui-chip-active,.aui-chip-active:hover{border-color:var(--aui-accent);background:color-mix(in srgb,var(--aui-accent) 14%,transparent);color:var(--aui-text);font-weight:600}.aui-chip-dot{flex:none;width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 2px #00000026}.aui-gradient{display:flex;width:120px;height:30px;border-radius:8px;overflow:hidden;border:1px solid var(--aui-line)}.aui-gradient>span{flex:1}.aui-toolbar{display:flex;gap:8px;align-items:center}.aui-search{flex:1;min-width:0;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--aui-line);background:var(--aui-bg);color:var(--aui-text);font:inherit;font-size:14px}.aui-search:focus{outline:none;border-color:var(--aui-accent)}@media (max-width:640px){.aui-orb-hero{flex-direction:column;align-items:flex-start}}.aui-card-pad{padding:0 18px 18px}.aui-row-text{flex:1 1 140px}.aui-split-rows .aui-row{flex-wrap:wrap;gap:8px 16px}.aui-split-rows .aui-row-control{max-width:none}.aui-range input{width:140px}.aui-split{grid-template-columns:minmax(220px,1fr) auto;align-items:start}.aui-live-preview{display:flex;flex-direction:column;align-items:center;gap:12px}.aui-live-stage{display:flex;align-items:center;justify-content:center;width:360px;max-width:100%;height:320px;border-radius:12px;background:repeating-conic-gradient(#ffffff0a 0 25%,transparent 0 50%) 0 0/16px 16px,#141318;overflow:hidden}.aui-live-frame{display:block;border:0;background:transparent;color-scheme:normal}.aui-live-phases{flex-wrap:wrap;justify-content:center}@media (max-width:900px){.aui-split{grid-template-columns:1fr}.aui-live-preview{order:-1}}.aui-note-inline{margin:0 0 12px}.aui-empty{padding:28px 12px;border:1px dashed var(--aui-line);border-radius:12px;text-align:center;font-size:13px;line-height:19px;color:var(--aui-muted)}.aui-empty-tight{margin:0 18px 18px;padding:14px}.aui-gallery-search{width:100%;box-sizing:border-box;margin-bottom:14px}.aui-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}.aui-model{position:relative;display:block;aspect-ratio:3/4;border-radius:14px;overflow:hidden;cursor:pointer;background:linear-gradient(160deg,color-mix(in srgb,var(--aui-accent) 14%,#1b1a21),#141318);border:1px solid var(--aui-line);outline:none;transition:transform .16s ease,box-shadow .16s ease,border-color .16s}.aui-model:hover{transform:translateY(-3px);box-shadow:0 10px 24px #00000052}.aui-model:focus-visible{box-shadow:0 0 0 2px var(--aui-accent)}.aui-model-active{border-color:var(--aui-accent);box-shadow:0 0 0 2px var(--aui-accent),0 10px 28px color-mix(in srgb,var(--aui-accent) 30%,transparent);cursor:default}.aui-model-active:hover{transform:none}.aui-model-art{position:absolute;inset:0;display:block}.aui-model-art img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block;transition:transform .3s ease}.aui-model:hover .aui-model-art img{transform:scale(1.04)}.aui-model-art .amadeus-character-preview-empty{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:44px;font-weight:700;color:#ffffff40}.aui-model-meta{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:2px;padding:34px 12px 11px;background:linear-gradient(to top,#000000d9,#00000080 55%,transparent);color:#fff}.aui-model-name{font-size:14px;font-weight:600;line-height:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-model-sub{font-size:11.5px;line-height:15px;color:#ffffffb3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-model-flag{position:absolute;top:8px;left:8px;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 9px;border-radius:999px;background:var(--aui-accent);color:#fff;font-size:11px;font-weight:600;box-shadow:0 2px 8px #0000004d}.aui-model-flag::before{content:\"\";width:6px;height:6px;border-radius:50%;background:#fff}.aui-model-remove{position:absolute;top:8px;right:8px;width:26px;height:26px;border:none;border-radius:8px;background:#00000080;color:#fff;font-size:17px;line-height:1;cursor:pointer;opacity:0;transition:opacity .15s,background .15s;backdrop-filter:blur(4px)}.aui-model:hover .aui-model-remove,.aui-model:focus-within .aui-model-remove{opacity:1}.aui-model-remove:hover{background:#f43f5e}.aui-model-skeleton{cursor:default;animation:aui-pulse 1.4s ease-in-out infinite}@keyframes aui-pulse{50%{opacity:.5}}.aui-active-head{display:flex;align-items:center;flex-wrap:wrap;gap:12px 14px;padding:16px 18px}.aui-active-head .aui-hero-text{flex:1 1 200px}.aui-active-thumb{flex:none;width:56px;height:56px;border-radius:12px;overflow:hidden;background:#1b1a21}.aui-active-thumb img{width:100%;height:100%;object-fit:cover;object-position:top center;display:block}.aui-active-thumb .amadeus-character-preview-empty{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:22px;font-weight:700;color:#ffffff59}.aui-active-head .aui-hero-text{flex:1}.aui-active-name{font-size:16px;font-weight:600;line-height:22px}.aui-actions{display:flex;flex-direction:column;gap:10px;padding:0 18px 16px}.aui-action-row{display:flex;align-items:flex-start;gap:12px;padding-top:10px;border-top:1px solid var(--aui-line)}.aui-action-label{flex:none;width:96px;padding-top:6px;font-size:12px;color:var(--aui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-action-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}.aui-action{height:28px;padding:0 11px;border-radius:999px;border:1px solid var(--aui-line);background:transparent;color:var(--aui-text);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;transition:background .15s,border-color .15s}.aui-action:hover:not(:disabled){border-color:var(--aui-accent);background:color-mix(in srgb,var(--aui-accent) 12%,transparent)}.aui-action-emotion{color:color-mix(in srgb,var(--aui-accent) 70%,var(--aui-text))}.aui-action:disabled{opacity:.5;cursor:default}@media (max-width:640px){.aui-action-row{flex-direction:column;gap:6px}.aui-action-label{width:auto;padding:0}}.aui-hide-range{width:140px;accent-color:var(--aui-accent)}.aui-num{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--aui-muted)}.aui-num input{width:64px;height:30px;padding:0 8px;box-sizing:border-box;border-radius:8px;border:1px solid var(--aui-line);background:var(--aui-bg);color:var(--aui-text);font:inherit;font-size:13px;text-align:center;font-variant-numeric:tabular-nums}.aui-num input:focus{outline:none;border-color:var(--aui-accent)}.aui-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:150px;padding:20px;border:1.5px dashed color-mix(in srgb,var(--aui-accent) 45%,var(--aui-line));border-radius:14px;background:color-mix(in srgb,var(--aui-accent) 5%,transparent);text-align:center;transition:background .15s,border-color .15s}.aui-drop-over{border-color:var(--aui-accent);background:color-mix(in srgb,var(--aui-accent) 14%,transparent)}.aui-drop-busy{flex-direction:row;gap:12px;font-size:13px;color:var(--aui-muted)}.aui-drop-icon{font-size:26px;line-height:1;color:var(--aui-accent)}.aui-drop-title{font-size:15px;font-weight:600}.aui-drop-or{font-size:12px;color:var(--aui-muted)}.aui-spinner{width:18px;height:18px;border-radius:50%;border:2px solid var(--aui-line);border-top-color:var(--aui-accent);animation:aui-spin .8s linear infinite;flex:none}@keyframes aui-spin{to{transform:rotate(360deg)}}.aui-results{display:flex;flex-direction:column;gap:6px;margin-top:12px}.aui-results-group{display:flex;flex-direction:column;gap:6px}.aui-result{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:9px 12px;border-radius:10px;background:var(--aui-hover);font-size:13px;line-height:18px}.aui-result b{font-weight:600}.aui-result span{color:var(--aui-muted)}.aui-result-ok{background:color-mix(in srgb,#3ccf8e 12%,transparent)}.aui-result-ok b{color:#3ccf8e}.aui-result-err{background:color-mix(in srgb,#f43f5e 10%,transparent)}.aui-result-err b{color:#f38f9c}.aui-downloads{display:flex;flex-direction:column;margin-top:16px}.aui-downloads-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--aui-muted)}.aui-link{border:none;background:none;padding:0;color:var(--aui-accent);font:inherit;font-size:12px;font-weight:500;text-transform:none;letter-spacing:0;cursor:pointer}.aui-link:hover{text-decoration:underline}.aui-dl{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--aui-line)}.aui-dl-text{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}.aui-dl-name{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-tag{flex:none;display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}.aui-tag-ok{background:color-mix(in srgb,#3ccf8e 15%,transparent);color:#3ccf8e}.aui-tag-warn{background:color-mix(in srgb,#f1b76b 16%,transparent);color:#f1b76b}.aui-tag-off{background:var(--aui-hover);color:var(--aui-muted)}.aui-chip-input{height:28px;width:130px;padding:0 10px;border-radius:999px;border:1px dashed var(--aui-accent);background:transparent;color:var(--aui-text);font:inherit;font-size:12.5px}.aui-chip-input:focus{outline:none;border-style:solid;background:color-mix(in srgb,var(--aui-accent) 10%,transparent)}.aui-name-input{height:32px;max-width:100%;padding:0 10px;border-radius:9px;border:1px dashed var(--aui-accent);background:transparent;color:var(--aui-text);font:inherit;font-size:16px;font-weight:600}.aui-name-input:focus{outline:none;border-style:solid}.aui-edit-hint{padding:0 18px 10px}.aui-card{background:color-mix(in srgb,var(--aui-text) 2.5%,transparent)}.aui-card-head{padding:16px 18px 8px}.aui-card-head p{font-size:12.5px;max-width:96ch}.aui-row{min-height:46px;padding:9px 0;border-top-color:color-mix(in srgb,var(--aui-line) 65%,transparent)}.aui-row-label{font-weight:500}.aui-row-hint{max-width:60ch}.aui-tabs{background:color-mix(in srgb,var(--aui-bg) 88%,transparent);backdrop-filter:blur(10px)}.aui-tab{height:32px}.aui-tab-active,.aui-tab-active:hover{background:color-mix(in srgb,var(--aui-accent) 20%,transparent);color:var(--aui-accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--aui-accent) 40%,transparent)}.aui-hero{padding:16px 18px}.aui-hero-icon{width:52px;height:52px}.aui-hero-icon img{width:100%;height:100%;object-fit:cover;object-position:50% 8%;display:block}.aui-select{appearance:none;-webkit-appearance:none;padding-right:30px;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23a3a7ad' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:right 10px center;background-size:12px}.aui-select option{background:#1b1b1e;color:#f5f5f7}.aui-seg-btn{height:26px}.aui-chip,.aui-action{height:28px}.aui-chip:hover{border-color:color-mix(in srgb,var(--aui-accent) 50%,var(--aui-line))}.aui-tab:focus-visible,.aui-btn:focus-visible,.aui-chip:focus-visible,.aui-action:focus-visible,.aui-seg-btn:focus-visible,.aui-link:focus-visible,.aui-select:focus-visible,.aui-search:focus-visible{outline:2px solid var(--aui-accent);outline-offset:2px}.aui-btn-icon{width:30px;height:30px;padding:0;display:inline-grid;place-items:center;color:var(--aui-muted);font-size:16px}.aui-btn-icon:hover{color:#f38f9c;border-color:color-mix(in srgb,#f43f5e 45%,var(--aui-line));background:color-mix(in srgb,#f43f5e 8%,transparent)}.aui-list-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:2px 0 10px}.aui-list-tools .aui-search{height:32px;font-size:13px;min-width:200px}.aui-list-tools .aui-role-chips{flex-basis:100%;margin-top:0}.aui-dense .aui-row{min-height:40px;padding:5px 0}.aui-dense .aui-select{min-width:150px;height:30px}.aui-file{display:flex;align-items:center;gap:8px;min-width:0}.aui-file b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-ext{flex:none;padding:1px 6px;border-radius:5px;background:var(--aui-hover);color:var(--aui-muted);font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}button.aui-tag{border:none;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}.aui-tag-sel{box-shadow:0 0 0 1.5px var(--aui-accent)}.aui-page ::-webkit-scrollbar{width:10px;height:10px}.aui-page ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--aui-text) 18%,transparent);border-radius:10px;border:2px solid transparent;background-clip:padding-box}";
 
-AUI_CSS += ".aui-split{display:grid;grid-template-columns:minmax(200px,.82fr) minmax(0,1.18fr);gap:16px;align-items:start}.aui-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.aui-choice-art-subtitles{justify-content:center}.aui-choice-art-subtitles .aui-mini-orb{display:none}.aui-mini-captions{flex:0 1 82%;align-items:center}.aui-mini-captions b{height:5px}.aui-mini-captions b:nth-child(2){width:72%}.aui-mini-captions b:nth-child(3){width:48%}.aui-split-rows{min-width:0}.aui-split-rows .aui-row{gap:8px;align-items:flex-start}.aui-split-rows .aui-row-control{flex:0 1 58%;max-width:58%;min-width:0}.aui-split-rows .aui-range{min-width:0;max-width:100%;gap:5px}.aui-split-rows .aui-range input{width:0;flex:1 1 80px;max-width:120px;min-width:48px}.aui-split-rows .aui-range-val{min-width:34px}.aui-live-preview{min-width:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}.aui-live-stage{position:relative;display:grid;place-items:center;min-width:0;width:100%;height:320px;overflow:hidden;border-radius:12px;background-color:#17171b;background-image:linear-gradient(45deg,#29292e 25%,transparent 25%),linear-gradient(-45deg,#29292e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#29292e 75%),linear-gradient(-45deg,transparent 75%,#29292e 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}.aui-live-frame-wrap{position:relative;flex:none;overflow:visible}.aui-live-frame{position:absolute;left:0;top:0;display:block;border:0;transform-origin:top left}.aui-live-phases{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}@media(max-width:520px){.aui-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.aui-split{grid-template-columns:minmax(0,1fr)}.aui-live-stage{height:280px}}";
+AUI_CSS += ".aui-split{display:grid;grid-template-columns:minmax(200px,.82fr) minmax(0,1.18fr);gap:16px;align-items:start}.aui-choices{grid-template-columns:repeat(3,minmax(0,1fr))}.aui-choice-art-subtitles{justify-content:center}.aui-choice-art-subtitles .aui-mini-orb{display:none}.aui-mini-captions{flex:0 1 82%;align-items:center}.aui-mini-captions b{height:5px}.aui-mini-captions b:nth-child(2){width:72%}.aui-mini-captions b:nth-child(3){width:48%}.aui-split-rows{min-width:0}.aui-split-rows .aui-row{gap:8px;align-items:flex-start}.aui-split-rows .aui-row-control{flex:0 1 58%;max-width:58%;min-width:0}.aui-split-rows .aui-range{min-width:0;max-width:100%;gap:5px}.aui-split-rows .aui-range input{width:0;flex:1 1 80px;max-width:120px;min-width:48px}.aui-split-rows .aui-range-val{min-width:34px}.aui-live-preview{min-width:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}.aui-live-stage{position:relative;display:grid;place-items:center;min-width:0;width:100%;height:320px;overflow:hidden;border-radius:12px;background-color:#17171b;background-image:linear-gradient(45deg,#29292e 25%,transparent 25%),linear-gradient(-45deg,#29292e 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#29292e 75%),linear-gradient(-45deg,transparent 75%,#29292e 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}.aui-live-frame-wrap{position:relative;flex:none;overflow:visible}.aui-live-frame{position:absolute;left:0;top:0;display:block;border:0;transform-origin:top left}.aui-live-phases{min-width:0;max-width:100%;overflow-x:auto;scrollbar-width:thin}@media(max-width:520px){.aui-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.aui-split{grid-template-columns:minmax(0,1fr)}.aui-live-stage{height:280px}}.aui-howto-pad{padding:4px 16px 8px}";
 
 function plural(count, forms) {
 			var tens = count % 100;
@@ -300,10 +300,10 @@ function plural(count, forms) {
 				jsx("section", { key: "list", className: "aui-card", children: [
 					jsx("header", { className: "aui-card-head aui-card-head-row", children: [
 						jsx("div", { children: [
-							jsx("h3", { children: "Персонажи" + (models.length ? " · " + models.length : "") }),
+							jsx("h3", { children: [jsx(Icon, { key: "i", kind: "users", size: 17 }), jsx("span", { key: "t", children: "Персонажи" + (models.length ? " · " + models.length : "") })] }),
 							jsx("p", { children: "Нажмите на карточку, чтобы показать персонажа на рабочем столе." })
 						] }),
-						jsx("button", { className: "aui-btn", type: "button", disabled: busy, onClick: refresh, children: "Обновить" })
+						jsx("button", { className: "aui-btn", type: "button", disabled: busy, onClick: refresh, children: [jsx(Icon, { key: "i", kind: "refresh", size: 14 }), jsx("span", { key: "t", children: "Обновить" })] })
 					] }),
 					jsx("div", { className: "aui-card-pad", children: [
 						models.length > 6 ? jsx("input", { key: "search", className: "aui-search aui-gallery-search", type: "search", placeholder: "Найти персонажа…", value: search, onChange: function (event) { setSearch(event.target.value); } }) : null,
@@ -342,10 +342,121 @@ function auiSwitch(on, disabled, onChange) {
     jsx("span", { className: "aui-switch-track" })
   ] });
 }
+// ---- Icons: the react-useanimations set vendored by amadeus-mascot ----------
+// Served from /amadeus-mascot/vendor/useanimations, so there is exactly one copy
+// of the artwork on disk. Only the first frame is drawn: settings must not move.
+var ICON_BASE = "/amadeus-mascot/vendor/useanimations/";
+var iconPlayer = null, iconLoading = false, iconQueue = [], iconData = {};
+function ensureIconPlayer() {
+  if (iconPlayer || iconLoading) return;
+  iconLoading = true;
+  var script = document.createElement("script");
+  script.src = ICON_BASE + "player.js";
+  script.async = true;
+  script.onload = function () {
+    iconLoading = false;
+    try { iconPlayer = window.__amadeusUseAnimations(react); } catch (e) { iconPlayer = null; }
+    var waiting = iconQueue; iconQueue = [];
+    for (var i = 0; i < waiting.length; i++) waiting[i]();
+  };
+  // No mascot plugin, no icons: every caller just keeps its text label.
+  script.onerror = function () { iconLoading = false; iconQueue = []; };
+  document.head.appendChild(script);
+}
+function iconDataFor(kind) {
+  if (!iconData[kind]) iconData[kind] = window.fetch(ICON_BASE + "animations/" + kind + ".json", { credentials: "same-origin" })
+    .then(function (r) { if (!r.ok) throw new Error("icon"); return r.json(); })
+    .then(function (json) { return json && json.animationData ? json.animationData : json; });
+  return iconData[kind];
+}
+function Icon(props) {
+  var ref = react.useRef(null);
+  var size = props.size || 16;
+  react.useEffect(function () {
+    var kind = props.kind;
+    if (!kind || kind === "none") return undefined;
+    var node = ref.current;
+    if (!node) return undefined;
+    var alive = true, player = null;
+    var draw = function () {
+      iconDataFor(kind).then(function (data) {
+        if (!alive || !node || !iconPlayer) return;
+        iconPlayer.injectStyles(node);
+        try {
+          player = iconPlayer.loadAnimation({ container: node, animationData: data, loop: false, autoplay: false });
+          player.goToAndStop(0);
+        } catch (e) {}
+      }).catch(function () {});
+    };
+    if (iconPlayer) draw(); else { iconQueue.push(draw); ensureIconPlayer(); }
+    return function () { alive = false; if (player) { try { player.destroy(); } catch (e) {} } };
+  }, [props.kind]);
+  return jsx("span", { className: "aui-ico", ref: ref, "data-useanimations": "", "aria-hidden": "true", style: { width: size + "px", height: size + "px" } });
+}
+// One table for cards, rows and tabs: the icon follows what the text says.
+var ICON_RULES = [
+  [/персонаж|характер|character|модел/i, "users"],
+  [/аксессуар|реквизит|детал|предмет/i, "package"],
+  [/на экране|(^|\s)вид(?![а-яё])|внешн/i, "visibility"],
+  [/поведени|жизн|гуля|привычк/i, "move"],
+  [/голос|озвучк|тембр/i, "volume"],
+  [/микрофон|обращени|слуш/i, "microphone"],
+  [/ответ|пузыр|субтитр|реплик/i, "messageCircle"],
+  [/анимаци|клип|жест|эмоци|действи/i, "film"],
+  [/касани|трогат|поглад/i, "heart"],
+  [/размер|ширин|высот|рост/i, "maximize2"],
+  [/показ|видим|прята|скрыт/i, "visibility2"],
+  [/прозрачн|насыщен/i, "droplet"],
+  [/цвет|палитр|оттенок|фон/i, "droplet"],
+  [/качеств|картинк|график/i, "image"],
+  [/тень|подсвет|свет|контур/i, "sun"],
+  [/звук|динамик|громкост/i, "speaker"],
+  [/провер|тест/i, "activity"],
+  [/сброс|вернуть|reset/i, "refreshCcw"],
+  [/удал|очист|стереть/i, "trash"],
+  [/добав|загруз|импорт|перетащ/i, "upload"],
+  [/скачат|загрузить модель/i, "download"],
+  [/настро|параметр|опци/i, "settings"],
+  [/сохран|готово|примен/i, "check"],
+  [/ошибк|сбой|не удал/i, "alertTriangle"],
+  [/подсказ|справк|как/i, "help"],
+  [/файл|папк|каталог/i, "folder"],
+  [/курсор|мыш/i, "mousePointer"],
+  [/сон|засып|ночь/i, "moon"],
+  [/физик|гравит|брос/i, "anchor"],
+  [/экран|окн|полноэкран/i, "monitor"],
+  [/через|задержк|таймер|скорост/i, "clock"],
+  // Cyrillic has no \b, so the leftover labels are matched as plain substrings.
+  [/движен/i, "move"],
+  [/выражени|отношени|настроени/i, "smile"],
+  [/кадр/i, "film"],
+  [/слой/i, "layers"],
+  [/держ|гравит|физик/i, "anchor"],
+  [/влево|вправ/i, "arrowLeft"],
+  [/вниз|вверх/i, "arrowUp"],
+  [/поворот/i, "refreshCcw"],
+  [/отразить|зеркал/i, "crop"],
+  [/имя|название/i, "type"],
+  [/событие/i, "zap"],
+  [/управля/i, "user"],
+  [/что это|подсказ|справк/i, "help"],
+  [/интонац|подач/i, "volume"],
+  [/реакци/i, "heart"],
+  [/разговор|фраз/i, "messageCircle"],
+  [/тени|тень/i, "sun"],
+  [/раци/i, "headphones"],
+];
+function iconFor(text) {
+  if (!text || typeof text !== "string") return "";
+  for (var i = 0; i < ICON_RULES.length; i++) if (ICON_RULES[i][0].test(text)) return ICON_RULES[i][1];
+  return "";
+}
+var ICON_CSS = ".aui-ico:empty{display:none}.aui-ico{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--aui-muted);opacity:.95}.aui-ico svg{display:block;width:100%;height:100%}.aui-card-head h3{display:flex;align-items:center;gap:9px}.aui-card-head h3 .aui-ico{color:var(--aui-accent)}.aui-row-label{display:flex;align-items:center;gap:8px}.aui-tab{display:inline-flex;align-items:center;justify-content:center;gap:7px}.aui-tab .aui-ico{color:inherit}.aui-tab-active .aui-ico{color:var(--aui-accent)}.aui-btn:not(.aui-btn-icon){display:inline-flex;align-items:center;justify-content:center;gap:8px}.aui-btn .aui-ico{color:inherit;opacity:.85}";
 function auiRow(key, label, hint, control, disabled) {
+  var icon = iconFor(label);
   return jsx("div", { key: key, className: "aui-row" + (disabled ? " aui-row-disabled" : ""), children: [
     jsx("div", { className: "aui-row-text", children: [
-      jsx("div", { className: "aui-row-label", children: label }),
+      jsx("div", { className: "aui-row-label", children: [icon ? jsx(Icon, { key: "i", kind: icon, size: 15 }) : null, jsx("span", { key: "t", children: label })] }),
       hint ? jsx("div", { className: "aui-row-hint", children: hint }) : null
     ] }),
     jsx("div", { className: "aui-row-control", children: control })
@@ -354,13 +465,45 @@ function auiRow(key, label, hint, control, disabled) {
 function auiCard(key, title, desc, rows, footer) {
   return jsx("section", { key: key, className: "aui-card", children: [
     jsx("header", { className: "aui-card-head", children: [
-      jsx("h3", { children: title }),
+      jsx("h3", { children: [iconFor(title) ? jsx(Icon, { key: "i", kind: iconFor(title), size: 17 }) : null, jsx("span", { key: "t", children: title })] }),
       desc ? jsx("p", { children: desc }) : null
     ] }),
     jsx("div", { className: "aui-card-body", children: rows }),
     footer || null
   ] });
 }
+/** The same card, but the body folds away: `fold` is { open, onToggle }. */
+function auiFold(key, title, desc, rows, footer, fold) {
+  var open = !!(fold && fold.open);
+  var toggle = function () { if (fold && fold.onToggle) fold.onToggle(); };
+  return jsx("section", { key: key, className: "aui-card aui-fold" + (open ? " aui-fold-open" : ""), children: [
+    jsx("header", {
+      className: "aui-card-head aui-fold-head",
+      role: "button",
+      tabIndex: 0,
+      "aria-expanded": open,
+      // Inline, so the label sits on the right even if a stale <style> from a
+      // previous plugin build is still in the document.
+      style: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "14px", cursor: "pointer" },
+      onClick: toggle,
+      onKeyDown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } },
+      children: [
+        jsx("div", { style: { minWidth: 0 }, children: [jsx("h3", { children: [iconFor(title) ? jsx(Icon, { key: "i", kind: iconFor(title), size: 17 }) : null, jsx("span", { key: "t", children: title })] }), desc ? jsx("p", { children: desc }) : null] }),
+        jsx("span", { className: "aui-fold-action", children: [
+          jsx("span", { className: "aui-fold-action-text", children: open ? "Свернуть" : "Развернуть" }),
+          jsx("span", { className: "aui-fold-chev", "aria-hidden": "true", children: "▾" })
+        ] })
+      ]
+    }),
+    open ? jsx("div", { className: "aui-card-body", children: rows }) : null,
+    open ? footer || null : null
+  ] });
+}
+function auiSection(key, title, desc, rows, footer, fold) {
+  return fold ? auiFold(key, title, desc, rows, footer, fold) : auiCard(key, title, desc, rows, footer);
+}
+// Collapsible cards: the header is the toggle, a labelled pill says what it does.
+var FOLD_CSS = ".aui-fold-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;cursor:pointer;user-select:none}.aui-fold-head>div{min-width:0}.aui-fold-action{flex:none;display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;border:1px solid var(--aui-line);border-radius:999px;background:transparent;color:var(--aui-muted);font-size:12px;font-weight:500;line-height:1;white-space:nowrap;transition:background .15s,color .15s,border-color .15s}.aui-fold-head:hover .aui-fold-action{border-color:color-mix(in srgb,var(--aui-accent) 50%,var(--aui-line));background:var(--aui-hover);color:var(--aui-text)}.aui-fold-action-text{white-space:nowrap}.aui-fold-chev{display:inline-flex;align-items:center;justify-content:center;width:14px;font-size:11px;line-height:1;transition:transform .18s ease}.aui-fold-head:focus-visible{outline:2px solid var(--aui-accent);outline-offset:2px;border-radius:10px}.aui-fold-open .aui-fold-chev{transform:rotate(180deg)}.aui-fold:not(.aui-fold-open) .aui-card-head{padding-bottom:18px}.aui-fold .aui-card-body>.aui-row:first-child{border-top:none}";
 function auiRange(value, min, max, step, unit, disabled, onChange) {
   return jsx("div", { className: "aui-range", children: [
     jsx("input", { type: "range", min: String(min), max: String(max), step: String(step), value: String(value), disabled: disabled, onChange: function (e) { onChange(Number(e.target.value)); } }),
@@ -416,74 +559,40 @@ function usePatchQueue(onOk, onError) {
   };
 }
 
-var PREVIEW_PHASES = [
-  ["thinking", "Думает", { text: "", final: false, phase: "thinking", status: "Думаю…" }],
-  ["tool", "Инструмент", { text: "", final: false, phase: "tool", status: "bash" }],
-  ["answer", "Отвечает", { text: "Так будет выглядеть ответ агента рядом с персонажем. Пока ответ приходит, пузырь сам листает вниз, а длинный текст можно прокрутить колесом мыши — например, чтобы перечитать начало.", final: false, phase: "answer", status: "" }],
-  ["done", "Готово", { text: "Ответ готов.", final: true, phase: "answer", status: "" }]
-];
-/** The real companion bubble (bubble.html served by the host) driven over postMessage. */
+/** A sample of the companion bubble with the settings applied. The text always starts at the left edge. */
 function BubblePreview(props) {
-  var frameRef = react.useRef(null);
-  var stageRef = react.useRef(null);
-  var readyState = react.useState(false);
-  var ready = readyState[0], setReady = readyState[1];
-  var scaleState = react.useState(1);
-  var scale = scaleState[0], setScale = scaleState[1];
-  var phaseState = react.useState("answer");
-  var phase = phaseState[0], setPhase = phaseState[1];
-  react.useEffect(function () {
-    var onMessage = function (e) {
-      var frame = frameRef.current;
-      if (frame && e.source === frame.contentWindow && e.data && e.data.source === "amadeus-bubble-preview" && e.data.ready) setReady(true);
-    };
-    window.addEventListener("message", onMessage);
-    return function () { window.removeEventListener("message", onMessage); };
-  }, []);
-  var sample = PREVIEW_PHASES.filter(function (p) { return p[0] === phase; })[0][2];
-  var sampleText = sample.text || sample.status || "";
-  var maxWidth = props.style.width || 220;
-  var width = props.style.mode === "orb" ? 200 : Math.min(maxWidth, Math.max(120, Math.ceil(52 + Array.from(sampleText).length * (props.style.fontSize || 14) * 0.54)));
-  var compact = sampleText.length <= 48;
-  var fontSize = props.style.fontSize || 14;
-  var subtitleLines = Math.ceil(sampleText.length / Math.max(1, Math.floor((width - 36) / (fontSize * 0.52))));
-  var height = props.style.mode === "orb" ? 200 : props.style.mode === "subtitles" ? Math.min(props.style.height || 140, Math.max(52, Math.min(3, subtitleLines) * fontSize * 1.45 + 26)) : compact ? 80 : props.style.height || 140;
-  react.useEffect(function () {
-    var stage = stageRef.current;
-    if (!stage) return;
-    var update = function () {
-      var availableWidth = Math.max(1, stage.clientWidth - 24);
-      var availableHeight = Math.max(1, stage.clientHeight - 24);
-      setScale(Math.min(1, availableWidth / width, availableHeight / height));
-    };
-    update();
-    if (typeof ResizeObserver === "undefined") { window.addEventListener("resize", update); return function () { window.removeEventListener("resize", update); }; }
-    var observer = new ResizeObserver(update);
-    observer.observe(stage);
-    return function () { observer.disconnect(); };
-  }, [width, height]);
-  var styleKey = JSON.stringify(props.style);
-  react.useEffect(function () {
-    var frame = frameRef.current;
-    if (!ready || !frame || !frame.contentWindow) return;
-    frame.contentWindow.postMessage({ source: "amadeus-bubble-preview", side: "right", speech: Object.assign({}, sample, { style: props.style }) }, "*");
-  }, [ready, phase, styleKey]);
-  var orbOnly = props.style.mode === "orb";
-  return jsx("div", { className: "aui-live-preview", children: [
-    jsx("div", { className: "aui-live-stage", ref: stageRef, children: jsx("div", { className: "aui-live-frame-wrap", style: { width: Math.round(width * scale) + "px", height: Math.round(height * scale) + "px" }, children: jsx("iframe", {
-      ref: frameRef,
-      title: "Предпросмотр пузыря",
-      src: "/amadeus-live2d/bubble-preview/",
-      className: "aui-live-frame",
-      style: { width: width + "px", height: height + "px", transform: "scale(" + scale + ")" }
-    }) }) }),
-    jsx("div", { className: "aui-seg aui-live-phases", children: PREVIEW_PHASES.map(function (p) {
-      return jsx("button", { key: p[0], type: "button", className: "aui-seg-btn" + (phase === p[0] ? " aui-seg-btn-active" : ""), onClick: function () { setPhase(p[0]); }, children: p[1] });
-    }) })
-  ] });
+  var sb = props.style || {};
+  var mode = sb.mode === "subtitles" ? "subtitles" : "bubble";
+  var fontSize = Math.max(10, Math.min(32, sb.fontSize || 14));
+  var width = Math.max(160, Math.min(620, sb.width || 220));
+  var height = Math.max(80, Math.min(520, sb.height || 140));
+  var text = "Так будет выглядеть ответ агента рядом с персонажем. Пока он печатает, пузырь сам листает вниз, а длинный текст можно прокрутить внутри.";
+  return jsx("div", { className: "aui-bubble-stage", children: jsx("div", {
+    className: "aui-bubble-sample",
+    style: {
+      width: width + "px",
+      maxWidth: "100%",
+      padding: "11px 14px",
+      boxSizing: "border-box",
+      border: "1px solid " + (mode === "subtitles" ? "transparent" : sb.borderColor || "#b5a3f5"),
+      borderRadius: "16px",
+      background: mode === "subtitles" ? "transparent" : sb.backgroundColor || "#211e2a",
+      color: sb.fontColor || "#f5f3fa",
+      fontSize: fontSize + "px",
+      lineHeight: 1.45,
+      textAlign: "left",
+      maxHeight: height + "px",
+      overflow: "auto",
+      textShadow: mode === "subtitles" ? "0 1px 4px #000c" : "none",
+    },
+    children: text,
+  }) });
 }
+// The preview box is draggable at its corner: narrow it and the answer reflows,
+// so the effect of "Макс. ширина" is visible without guessing.
+var PREVIEW_CSS = ".aui-bubble-stage{display:flex;justify-content:flex-start;align-items:flex-start;padding:14px;margin:0 0 14px;border:1px dashed var(--aui-line);border-radius:12px;background:color-mix(in srgb,var(--aui-text) 4%,transparent);overflow:auto;resize:horizontal;min-width:220px;max-width:100%;min-height:64px}.aui-bubble-sample{flex:none;white-space:pre-wrap;word-break:break-word}.aui-bubble-sample::-webkit-scrollbar{width:8px;height:8px}.aui-bubble-sample::-webkit-scrollbar-thumb{background:var(--aui-line);border-radius:8px}";
 
-/** One settings area of the companion (props.part: "screen" | "answers" | "voice"). */
+/** One settings area of the companion (props.part: "view" | "behavior" | "voice" | "answers"). */
 function CharacterSettingsBar(props) {
   var part = props.part;
   var cfgState = react.useState({ hidden: false, behaviors: {}, voiceReplies: {}, voices: ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"], speechBubble: DEFAULT_SPEECH_BUBBLE });
@@ -514,12 +623,18 @@ function CharacterSettingsBar(props) {
   var sb = cfg.speechBubble || DEFAULT_SPEECH_BUBBLE;
   var voices = cfg.voices || ["sveta", "masha", "dima"];
 
-  if (part === "screen") {
+  if (part === "view") {
     var portrait = cfg.portrait || { enabled: false, size: 220 };
-    return auiCard("behavior", "Поведение", "Как персонаж ведёт себя на рабочем столе.", [
+    return auiCard("view", "Персонаж на экране", "Как модель выглядит и где живёт.", [
       auiRow("shown", "Показывать персонажа", "Окно с моделью поверх всех окон. Выключите — модель и голос полностью выгрузятся из памяти.", auiSwitch(!cfg.hidden, busy, function () { applyPatch({ hidden: !cfg.hidden }); })),
-      auiRow("portrait", "Режим пузыря", "Показывает голову и плечи в круглом окошке в углу экрана.", auiSwitch(!!portrait.enabled, busy || cfg.hidden, function () { applyPatch({ portrait: { enabled: !portrait.enabled } }); }), cfg.hidden),
-      auiRow("portrait-size", "Размер пузыря", null, auiRange(portrait.size || 220, 120, 520, 10, " px", false, function (v) { applyPatch({ portrait: { size: v } }); }), cfg.hidden || !portrait.enabled),
+      auiRow("portrait", "Режим пузыря", "Голова и плечи в круглом окошке в углу экрана — как «watch & play» в Kyndred. Кольцо можно перетаскивать, колесо мыши над ним меняет размер.", auiSwitch(!!portrait.enabled, busy || cfg.hidden, function () { applyPatch({ portrait: { enabled: !portrait.enabled } }); }), cfg.hidden),
+      auiRow("portrait-size", "Размер пузыря", null, auiRange(portrait.size || 220, 120, 520, 10, " px", busy || cfg.hidden || !portrait.enabled, function (v) { applyPatch({ portrait: { size: v } }); }), cfg.hidden || !portrait.enabled),
+      auiRow("focus-bubble", "Сворачивать на полном экране", "Игра, видео или развёрнутое окно на весь экран — она становится пузырём в углу и не закрывает картинку. Закончилось — возвращается как было. Если режим пузыря включён вами, ничего не меняется.", auiSwitch(b.focusBubble !== false, busy || cfg.hidden, function () { applyPatch({ behaviors: { focusBubble: b.focusBubble === false } }); }), cfg.hidden)
+    ], auiNote(note));
+  }
+
+  if (part === "behavior") {
+    return auiCard("behavior", "Поведение", "Что персонаж делает сам, когда вы его не трогаете.", [
       auiRow("wander", "Гулять по экрану", "Сам перемещается по рабочему столу.", auiSwitch(b.wander !== false, busy, function () { applyPatch({ behaviors: { wander: b.wander === false } }); }), cfg.hidden),
       auiRow("perch", "Садиться на окна", "Может устроиться на верхнем краю окна.", auiSwitch(b.perch !== false, busy, function () { applyPatch({ behaviors: { perch: b.perch === false } }); }), cfg.hidden),
       auiRow("cursor", "Следить за курсором", "Поворачивает голову и взгляд за мышью.", auiSwitch(b.cursor !== false, busy, function () { applyPatch({ behaviors: { cursor: b.cursor === false } }); }), cfg.hidden)
@@ -530,7 +645,7 @@ function CharacterSettingsBar(props) {
     var vd = cfg.voiceDevices || {};
     var voices = cfg.voices || ["Serena", "Vivian", "Ono_Anna", "Sohee", "Uncle_Fu", "Dylan", "Eric", "Ryan", "Aiden"];
     var labels = { Serena: "Серена — мягкий женский", Vivian: "Вивиан — яркий женский", Ono_Anna: "Оно Анна — лёгкий японский женский", Sohee: "Со-хи — тёплый женский", Uncle_Fu: "Дядя Фу — низкий мужской", Dylan: "Дилан — молодой мужской", Eric: "Эрик — мужской", Ryan: "Райан — мужской", Aiden: "Эйден — мужской" };
-    return auiCard("voice-replies", "Озвучка ответов", "Локальный Qwen3-TTS CustomVoice 1.7B. Текст остаётся на компьютере. Модель позволяет задавать интонацию и манеру речи.", [
+    return auiSection("voice-replies", "Озвучка ответов", "Локальный Qwen3-TTS CustomVoice 1.7B. Текст остаётся на компьютере. Модель позволяет задавать интонацию и манеру речи.", [
       auiRow("enabled", "Озвучивать ответы", null, auiSwitch(!!vr.enabled, busy, function () { applyPatch({ voiceReplies: { enabled: !vr.enabled } }); })),
       auiRow("mute", "Без звука", "Она говорит беззвучно: рот и субтитры двигаются, но вы её не слышите.", auiSwitch(!!vr.muted, busy || !vr.enabled, function () { applyPatch({ voiceReplies: { muted: !vr.muted } }); }), !vr.enabled),
       auiRow("speaker", "Голос Qwen", "Встроенные тембры изначально не русскоязычные; выбранный тембр говорит по-русски.", jsx("select", { className: "aui-select", disabled: busy, value: vr.speaker || "Serena", onChange: function (e) { applyPatch({ voiceReplies: { speaker: e.target.value } }); }, children: voices.map(function (v) { return jsx("option", { key: v, value: v, children: labels[v] || v }); }) })),
@@ -563,22 +678,22 @@ function CharacterSettingsBar(props) {
           })
           .catch(function (e) { audioContext.close().catch(function () {}); setNote({ text: "Не удалось проверить голос: " + (e.message || e), error: true }); })
           .finally(function () { setTestingVoice(false); });
-      }, children: testingVoice ? "⏳ Готовлю голос…" : "▶ Сказать фразу" })),
+      }, children: testingVoice ? "⏳ Готовлю голос…" : [jsx(Icon, { key: "i", kind: "playPause", size: 14 }), jsx("span", { key: "t", children: "Сказать фразу" })] })),
       vr.enabled && cfg.voiceError ? jsx("div", { key: "verr", className: "aui-row-hint", children: "Последняя фраза Qwen не прозвучала: " + cfg.voiceError.error }) : null
-    ], auiNote(note));
+    ], auiNote(note), props.fold);
   }
   // part === "answers"
   var on = sb.enabled !== false;
   var mode = sb.mode === "orb" || sb.mode === "subtitles" ? sb.mode : "bubble";
   var orbOnly = mode === "orb";
   var hide = typeof sb.hideAfter === "number" ? sb.hideAfter : 10;
-  return auiCard("answers", "Ответы агента", "Ответ рядом с персонажем: пузырь с текстом или субтитры.", [
+  return auiSection("answers", "Ответы агента", "Ответ рядом с персонажем: пузырь с текстом или субтитры.", [
     jsx(BubblePreview, { key: "preview", style: sb }),
     auiRow("on", "Показывать ответы", null, auiSwitch(on, busy, function () { applyPatch({ speechBubble: { enabled: !on } }); })),
     auiRow("mode", "Вид", null, jsx("div", { className: "aui-seg", children: [["bubble", "Пузырь с текстом"], ["subtitles", "Субтитры"]].map(function (m) {
       return jsx("button", { key: m[0], type: "button", disabled: busy || !on, className: "aui-seg-btn" + (mode === m[0] ? " aui-seg-btn-active" : ""), onClick: function () { applyPatch({ speechBubble: { mode: m[0] } }); }, children: m[1] });
     }) }), !on),
-    mode === "subtitles" ? jsx("div", { key: "subs-hint", className: "aui-row-hint", style: { padding: "0 2px 6px" }, children: "Субтитры — одна-две строки у персонажа, слова появляются вместе с голосом (или в темпе чтения), пока агент думает — точки. Полный ответ остаётся в чате." }) : null,
+    mode === "subtitles" ? jsx("div", { key: "subs-hint", className: "aui-row-hint aui-howto-pad", children: "Субтитры — как в Kyndred: одна-две строки у персонажа, слова появляются вместе с голосом (или в темпе чтения), пока агент думает — точки. Полный ответ остаётся в чате." }) : null,
     auiRow("hide", "Скрывать через", hide > 0 ? hide + " с после ответа" : "до следующего ответа", auiRange(hide, 0, 120, 1, " с", busy || !on, function (v) { applyPatch({ speechBubble: { hideAfter: v } }); }), !on),
     auiRow("font", "Размер текста", null, auiRange(sb.fontSize || 14, 10, 32, 1, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { fontSize: v } }); }), !on || orbOnly),
     auiRow("bg", "Фон", null, jsx("input", { className: "aui-color", type: "color", value: sb.backgroundColor || "#211e2a", onChange: function (e) { applyPatch({ speechBubble: { backgroundColor: e.target.value } }); } }), !on || orbOnly),
@@ -586,7 +701,7 @@ function CharacterSettingsBar(props) {
     auiRow("fg", "Цвет текста", null, jsx("input", { className: "aui-color", type: "color", value: sb.fontColor || "#f5f3fa", onChange: function (e) { applyPatch({ speechBubble: { fontColor: e.target.value } }); } }), !on || orbOnly),
     auiRow("width", "Макс. ширина пузыря", "Короткие фразы сжимаются до содержимого.", auiRange(sb.width || 220, 120, 620, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { width: v } }); }), !on || orbOnly),
     auiRow("height", "Макс. высота пузыря", "Длинный ответ можно прокрутить внутри пузыря.", auiRange(sb.height || 140, 80, 520, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { height: v } }); }), !on || orbOnly)
-  ], auiNote(note));
+  ], auiNote(note), props.fold);
 }
 
 // ---- accessories and gestures
@@ -729,10 +844,15 @@ function AccessoriesSection() {
   ] });
 }
 
-var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["screen", "На экране"], ["answers", "Ответы агента"]];
+var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["view", "Вид"], ["behavior", "Поведение"], ["answers", "Голос и ответы"]];
 function Live2DPage() {
   var tabState = react.useState(function () {
-    try { var saved = window.localStorage.getItem("amadeus-live2d-tab"); if (saved === "address") return "answers"; if (saved && LIVE2D_TABS.some(function (t) { return t[0] === saved; })) return saved; } catch (e) {}
+    try {
+      var saved = window.localStorage.getItem("amadeus-live2d-tab");
+      if (saved === "screen") saved = "view";                  // the old tabs were split in two
+      if (saved === "address") saved = "answers";
+      if (saved && LIVE2D_TABS.some(function (t) { return t[0] === saved; })) return saved;
+    } catch (e) {}
     return "characters";
   });
   var tab = tabState[0], setTab = tabState[1];
@@ -758,14 +878,12 @@ function Live2DPage() {
   var body;
   if (tab === "characters") body = jsx(CharactersSection, { onSelect: refreshStatus });
   else if (tab === "props") body = jsx(AccessoriesSection, {});
-  else if (tab === "screen") body = jsx("div", { className: "aui-stack", children: [jsx(CharacterSettingsBar, { key: "b", part: "screen", onChange: refreshStatus }), jsx(AudioControlsSection, { key: "s", part: "scale" })] });
-  else if (tab === "answers") body = jsx("div", { className: "aui-stack", children: [
-    jsx(CharacterSettingsBar, { key: "v", part: "voice" }),
-    jsx(AudioControlsSection, { key: "m", part: "audio" }),
-    jsx(CharacterSettingsBar, { key: "a", part: "answers" }),
-    jsx(AudioControlsSection, { key: "address", part: "address" })
+  else if (tab === "view") body = jsx("div", { className: "aui-stack", children: [
+    jsx(CharacterSettingsBar, { key: "b", part: "view", onChange: refreshStatus }),
+    jsx(AudioControlsSection, { key: "s", part: "scale" })
   ] });
-  else body = jsx(CharacterSettingsBar, { part: "answers" });
+  else if (tab === "behavior") body = jsx(CharacterSettingsBar, { part: "behavior" });
+  else body = jsx(AnswersTab, {});
   return jsx("div", { className: "aui-page", children: [
     jsx("div", { className: "aui-hero", children: [
       jsx("div", { className: "aui-hero-icon", children: status.preview ? jsx("img", { src: status.preview, alt: "", onError: function (e) { e.target.style.display = "none"; } }) : "2D" }),
@@ -775,7 +893,8 @@ function Live2DPage() {
       ] })
     ] }),
     jsx("nav", { className: "aui-tabs", role: "tablist", children: LIVE2D_TABS.map(function (t) {
-      return jsx("button", { key: t[0], type: "button", role: "tab", "aria-selected": tab === t[0], className: "aui-tab" + (tab === t[0] ? " aui-tab-active" : ""), onClick: function () { pick(t[0]); }, children: t[1] });
+      var icon = iconFor(t[1]);
+      return jsx("button", { key: t[0], type: "button", role: "tab", "aria-selected": tab === t[0], className: "aui-tab" + (tab === t[0] ? " aui-tab-active" : ""), onClick: function () { pick(t[0]); }, children: [icon ? jsx(Icon, { key: "i", kind: icon, size: 16 }) : null, jsx("span", { key: "t", children: t[1] })] });
     }) }),
     body
   ] });
@@ -917,7 +1036,7 @@ function AudioControlsSection(props) {
   };
   if (props && props.part === "address") {
       var listen = cfg.listen || { enabled: false, wake: "алиса" };
-      return auiCard("speech-input", "Обращение «" + ((listen.wake || "алиса").replace(/^./, function (c) { return c.toUpperCase(); })) + "»", "Скажите имя и фразу — она сама отправится в чат агента. Распознавание выполняется локально на этом компьютере.", [
+      return auiSection("speech-input", "Обращение «" + ((listen.wake || "алиса").replace(/^./, function (c) { return c.toUpperCase(); })) + "»", "Скажите имя и фразу — она сама отправится в чат агента. Распознавание выполняется локально на этом компьютере.", [
       auiRow("listen-on", "Слушать всегда", "Когда включено, микрофон ждёт имя. Чтобы остановить ответ, скажите только «" + (listen.wake || "алиса") + " стоп».", auiSwitch(!!listen.enabled, busy, function () { applyPatch({ listen: { enabled: !listen.enabled } }); })),
       auiRow("listen-wake", "Имя", "Слово, на которое она откликается.", jsx("input", { className: "aui-select", type: "text", defaultValue: listen.wake || "алиса", key: listen.wake || "алиса", style: { width: 140 }, onBlur: function (e) { var v = e.target.value.trim(); if (v && v !== listen.wake) applyPatch({ listen: { wake: v } }); }, onKeyDown: function (e) { if (e.key === "Enter") e.target.blur(); } }), !listen.enabled),
       auiRow("radio", "Режим рации", "Зажмите кнопку, пока говорите; отпустите — фраза попадёт в поле чата.", auiSwitch(!!cfg.radioEnabled, busy, function () { applyPatch({ radioEnabled: !cfg.radioEnabled }); })),
@@ -926,17 +1045,29 @@ function AudioControlsSection(props) {
         onPointerUp: function () { stopRecording(); },
         onPointerLeave: function () { if (recording) stopRecording(); },
         children: recording ? "Говорю… отпустите, чтобы отправить" : "Нажмите и говорите" }) }) : null
-    ], auiNote(note));
+    ], auiNote(note), props.fold);
   }
   return jsx("div", { className: "aui-stack", children: [
-    auiCard("mic", "Микрофон и динамик", "Голосовые сообщения агенту.", [
+    auiSection("mic", "Микрофон и динамик", "Голосовые сообщения агенту.", [
       auiRow("in", "Микрофон", null, deviceSelect("input", dev.inputs, "Микрофон")),
       auiRow("out", "Динамик", null, deviceSelect("output", dev.outputs, "Динамик")),
       auiRow("test", "Проверка микрофона", "Скажите что-нибудь — полоска покажет уровень.", jsx("div", { className: "aui-inline", children: [
         jsx("div", { className: "aui-level", children: jsx("i", { style: { width: Math.round(level * 100) + "%" } }) }),
-        jsx("button", { className: "aui-btn" + (refs.current.micOn ? " aui-btn-danger" : ""), type: "button", onClick: toggleMicTest, children: refs.current.micOn ? "Стоп" : "Проверить" })
+        jsx("button", { className: "aui-btn" + (refs.current.micOn ? " aui-btn-danger" : ""), type: "button", onClick: toggleMicTest, children: refs.current.micOn ? [jsx(Icon, { key: "i", kind: "stopCircle", size: 14 }), jsx("span", { key: "t", children: "Стоп" })] : [jsx(Icon, { key: "i", kind: "activity", size: 14 }), jsx("span", { key: "t", children: "Проверить" })] })
       ] })),
-    ], auiNote(note)),
+    ], auiNote(note), props.fold),
+  ] });
+}
+/** «Голос и ответы»: everything about speech in one place, folded by topic. */
+function AnswersTab() {
+  var openState = react.useState("answers");
+  var open = openState[0], setOpen = openState[1];
+  var fold = function (key) { return { open: open === key, onToggle: function () { setOpen(open === key ? "" : key); } }; };
+  return jsx("div", { className: "aui-stack", children: [
+    jsx(CharacterSettingsBar, { key: "v", part: "voice", fold: fold("voice") }),
+    jsx(AudioControlsSection, { key: "m", part: "audio", fold: fold("mic") }),
+    jsx(AudioControlsSection, { key: "a", part: "address", fold: fold("listen") }),
+    jsx(CharacterSettingsBar, { key: "b", part: "answers", fold: fold("answers") })
   ] });
 }
 function injectChat(text, send) {
@@ -1008,7 +1139,7 @@ function pollChatMessage() {
       if (!d.text) return;
       sendToCompanionChat(d.text).then(function (ok) { if (!ok && typeof injectChat === "function") injectChat(d.text, true); });
     }).catch(function () {});
-  }, 1500);
+  }, 500);
 }
 function stopAgents(ids) {
   var remote = companionChat.remote;
@@ -1039,11 +1170,15 @@ function makeApi(base) {
       window.amadeusCharacters = makeApi("/amadeus-live2d");
       var __speechRun = pollChatMessage;
       if (typeof document !== "undefined" && document.readyState === "loading") { document.addEventListener("DOMContentLoaded", __speechRun); } else { __speechRun(); }
-      if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=\"amadeus-live2d\"]") === null) {
+      if (typeof document !== "undefined") {
+        // A soft plugin reload keeps the earlier <style> in the document; drop it
+        // so the new rules (folds, pills) land instead of being skipped.
+        var staleCss = document.querySelector("style[data-plugin-css=\"amadeus-live2d\"]");
+        if (staleCss) staleCss.remove();
         var tag = document.createElement("style");
         tag.dataset.pluginCss = "amadeus-live2d";
         tag.textContent = CSS + ACTIONS_CSS + AUI_CSS + ".amadeus-character-card{transition:transform .15s ease,box-shadow .15s ease}.amadeus-character-card:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.14)}.amadeus-character-preview{border-radius:10px;overflow:hidden}.amadeus-character-action{transition:transform .12s ease}.amadeus-character-action:hover{transform:translateY(-1px)}.amadeus-character-settings{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l3);border-radius:12px;background:var(--dsw-alias-bg-base)}.amadeus-cs-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}.amadeus-cs-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-cs-row{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}.amadeus-cs-sep{width:1px;height:20px;background:var(--dsw-alias-border-l3);flex:none}.amadeus-cs-toggle{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;user-select:none;white-space:nowrap;color:var(--dsw-alias-label-primary)}.amadeus-cs-toggle input{position:absolute;opacity:0;width:0;height:0}.amadeus-cs-switch{width:38px;height:22px;border-radius:999px;background:var(--dsw-alias-border-l3);transition:background .18s ease;position:relative;flex:none}.amadeus-cs-switch::after{content:\"\";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-bg-base);transition:transform .18s ease;box-shadow:0 1px 3px rgba(0,0,0,.35)}.amadeus-cs-toggle input:checked + .amadeus-cs-switch{background:var(--dsw-alias-state-business-primary)}.amadeus-cs-toggle input:checked + .amadeus-cs-switch::after{transform:translateX(16px)}.amadeus-cs-toggle input:disabled + .amadeus-cs-switch{opacity:.5}.amadeus-cs-select{appearance:none;padding:5px 26px 5px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}.amadeus-cs-select:disabled{opacity:.5;cursor:default}.amadeus-cs-note{margin-left:auto;font-size:12px;color:var(--dsw-alias-label-caption)}.amadeus-cs-note-error{color:#f38f9c}.amadeus-cs-tool{display:inline-flex;flex-wrap:wrap;align-items:center;gap:10px 14px}.amadeus-cs-color{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary)}.amadeus-cs-color input[type=color]{width:30px;height:22px;padding:0;border:1px solid var(--dsw-alias-border-l3);border-radius:6px;background:transparent;cursor:pointer}.amadeus-cs-range{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-primary)}.amadeus-cs-range input[type=range]{width:110px;accent-color:var(--dsw-alias-state-business-primary)}.amadeus-audio{display:flex;flex-direction:column;gap:10px;margin:0 0 14px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l3);border-radius:12px;background:var(--dsw-alias-bg-base)}.amadeus-audio-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.amadeus-audio-title{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--dsw-alias-label-caption)}.amadeus-audio-label{font-size:12px;color:var(--dsw-alias-label-caption);min-width:64px}.amadeus-audio-scale{flex:1;min-width:120px;accent-color:var(--dsw-alias-state-business-primary)}.amadeus-audio-val{font-size:12px;color:var(--dsw-alias-label-primary);min-width:42px;text-align:right}.amadeus-audio-btn{padding:6px 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}.amadeus-audio-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}.amadeus-audio-btn.recording{background:#f43146;color:#fff;border-color:transparent}.amadeus-audio-level{flex:1;min-width:100px;height:6px;border-radius:999px;background:var(--dsw-alias-border-l3);overflow:hidden}.amadeus-audio-level i{display:block;height:100%;width:0;background:var(--dsw-alias-state-business-primary);transition:width .08s linear}.amadeus-audio-file{display:none}.amadeus-audio-note{font-size:12px;color:var(--dsw-alias-label-caption)}.amadeus-audio-note-error{color:#f38f9c}.amadeus-ptt{min-width:140px;padding:12px 18px;border-radius:999px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;cursor:pointer;user-select:none;touch-action:none}.amadeus-ptt:active,.amadeus-ptt.recording{background:var(--dsw-alias-state-business-primary);color:#fff}";
-        tag.textContent += AUI_REFINEMENT;
+        tag.textContent += AUI_REFINEMENT + FOLD_CSS + PREVIEW_CSS + ICON_CSS;
         document.head.appendChild(tag);
       }
       try { ctx.inject(["remote", "remote.session", "remote.workspace"], function (c) { companionChat.remote = c.remote; setTimeout(function () { ensureCompanionChat(); }, 4000); }); } catch (e) { clog("inject remote: " + e); }   // her Workspace and chat appear in the sidebar

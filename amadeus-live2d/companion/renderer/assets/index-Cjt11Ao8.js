@@ -14284,6 +14284,11 @@ class Behavior {
   setEnabled(name, enabled) {
     this.enabled[name] = enabled;
     if (name === "perch" && !enabled && this.perch) this.leavePerch("fall");
+    if (name === "wander" && !enabled && this.mode === "walk") {
+      this.mode = "idle";
+      this.walkPhase = 0;
+      this.timer = random(1.5, 4);
+    }
   }
   get perched() {
     return this.perch !== null;
@@ -14406,7 +14411,7 @@ class Behavior {
     }
     const center = { x: this.feet.x, y: this.feet.y - this.size.height * 0.5 };
     const near = Math.abs(cursor.x - center.x) < this.size.width * 0.5 + 60 && Math.abs(cursor.y - center.y) < this.size.height * 0.5 + 40;
-    if (near && !hovering && cursorSpeed > FLEE_CURSOR_SPEED && (this.mode === "idle" || this.mode === "walk")) {
+    if (near && !hovering && cursorSpeed > FLEE_CURSOR_SPEED && this.enabled.wander && (this.mode === "idle" || this.mode === "walk")) {
       const [left, right] = this.walkRange();
       this.walkTo(clamp$1(this.feet.x - Math.sign(cursor.x - this.feet.x || 1) * 240, left, right), FLEE_SPEED);
     }
@@ -27998,6 +28003,8 @@ const GAZE_IDLE_SECONDS = 3;
 const GAZE_COMMAND_MS = 4e3;
 const ALPHA_HIT = 24;
 const POSE_RESET_MS = 3e3;
+/** How long an emotion or motion is held: the agent may ask for longer, 0 means "until the next action". */
+const poseHold = (seconds) => { const n = Number(seconds); return Number.isFinite(n) && n >= 0 ? n * 1000 : POSE_RESET_MS; };
 const SCALE_MS = 320;
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
@@ -28591,13 +28598,13 @@ class Stage {
         if (!character.playMotion(group, index)) {
           return { ok: false, error: "У этой модели нет такого движения." };
         }
-        this.schedulePoseReset(POSE_RESET_MS);
+        this.holdPose(args.seconds);
         return { ok: true, label: `${group || "движение"} ${index + 1}` };
       }
       case "set_expression": {
         const name = String(args.name ?? "");
         if (!character.setExpression(name)) return { ok: false, error: "У этой модели нет такого выражения." };
-        this.schedulePoseReset(POSE_RESET_MS);
+        this.holdPose(args.seconds);
         return { ok: true, label: name };
       }
       case "gesture":
@@ -28614,6 +28621,15 @@ class Stage {
         this.cancelPoseTimer();
         character.resetPose();
         return { ok: true };
+      case "place": {                                          // put her feet back where they were before the focus bubble
+        const x = Number(args.x), y = Number(args.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || !this.behavior) return { ok: false, error: "Нет координат." };
+        this.behavior.mode = "idle";
+        this.behavior.walkTarget = x;                          // no unfinished walk from before the bubble
+        this.behavior.feet = { x, y };
+        this.lastPosition = { x: NaN, y: NaN };                // the frame loop moves the window on the next tick
+        return { ok: true };
+      }
       case "walk_to": {
         const result = this.behavior?.walkToCommand(Number(args.x));
         if (!result?.ok) return { ok: false, error: result?.error ?? "Персонаж ещё не готов." };
@@ -28654,6 +28670,11 @@ class Stage {
       this.poseTimer = 0;
       this.character?.resetPose();
     }, Math.max(0, delayMs));
+  }
+  /** Hold what was just asked for: seconds as given, 0 means until the next action. */
+  holdPose(seconds) {
+    const ms = poseHold(seconds);
+    if (ms > 0) this.schedulePoseReset(ms); else this.cancelPoseTimer();
   }
   async pollCursor() {
     if (document.hidden || !this.character) return;

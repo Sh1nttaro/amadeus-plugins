@@ -34,10 +34,98 @@ window.__ModuleLoader__.load({
       + ".hxp-item{justify-content:space-between}"
       + ".hxp-check{margin-left:auto;width:14px;height:14px;color:var(--dsw-alias-state-business-primary,#7aaaff)}"
 
+    // ---- Icons: the react-useanimations set vendored by amadeus-mascot ----
+    // Served from /amadeus-mascot/vendor/useanimations, so there is exactly one
+    // copy of the artwork on disk. Only the first frame is drawn: settings must
+    // not move.
+    var ICON_BASE = "/amadeus-mascot/vendor/useanimations/";
+    var uaIconPlayer = null, uaIconLoading = false, uaIconQueue = [], uaIconData = {};
+    function ensureUaIconPlayer() {
+      if (uaIconPlayer || uaIconLoading) return;
+      uaIconLoading = true;
+      var script = document.createElement("script");
+      script.src = ICON_BASE + "player.js";
+      script.async = true;
+      script.onload = function () {
+        uaIconLoading = false;
+        try { uaIconPlayer = window.__amadeusUseAnimations(react); } catch (e) { uaIconPlayer = null; }
+        var waiting = uaIconQueue; uaIconQueue = [];
+        for (var i = 0; i < waiting.length; i++) waiting[i]();
+      };
+      // No mascot plugin, no icons: every caller just keeps its text label.
+      script.onerror = function () { uaIconLoading = false; uaIconQueue = []; };
+      document.head.appendChild(script);
+    }
+    function uaIconDataFor(kind) {
+      if (!uaIconData[kind]) uaIconData[kind] = window.fetch(ICON_BASE + "animations/" + kind + ".json", { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw new Error("icon"); return r.json(); })
+        .then(function (json) { return json && json.animationData ? json.animationData : json; });
+      return uaIconData[kind];
+    }
+    function UaIcon(props) {
+      var ref = react.useRef(null);
+      var size = props.size || 16;
+      react.useEffect(function () {
+        var kind = props.kind;
+        if (!kind || kind === "none") return undefined;
+        var node = ref.current;
+        if (!node) return undefined;
+        var alive = true, player = null;
+        var draw = function () {
+          uaIconDataFor(kind).then(function (data) {
+            if (!alive || !node || !uaIconPlayer) return;
+            uaIconPlayer.injectStyles(node);
+            try {
+              player = uaIconPlayer.loadAnimation({ container: node, animationData: data, loop: false, autoplay: false });
+              player.goToAndStop(0);
+            } catch (e) {}
+          }).catch(function () {});
+        };
+        if (uaIconPlayer) draw(); else { uaIconQueue.push(draw); ensureUaIconPlayer(); }
+        return function () { alive = false; if (player) { try { player.destroy(); } catch (e) {} } };
+      }, [props.kind]);
+      return jsx("span", { className: "aui-ico", ref: ref, "data-useanimations": "", "aria-hidden": "true", style: { width: size + "px", height: size + "px" } });
+    }
+    // One table for cards, rows and buttons: the icon follows what the text says.
+    var ICON_RULES = [
+      [/персонаж|характер|character|модел/i, "users"],
+      [/харнес|исполнител|агент/i, "cpu"],
+      [/на экране|(^|\s)вид(?![а-яё])|внешн|облик/i, "visibility"],
+      [/поведени|жизн|гуля|привычк/i, "move"],
+      [/голос|озвучк|тембр/i, "volume"],
+      [/микрофон|обращени|слуш/i, "microphone"],
+      [/ответ|пузыр|субтитр|реплик/i, "messageCircle"],
+      [/анимаци|клип|жест|эмоци|действи/i, "film"],
+      [/проверить обновления|обновлени/i, "refresh"],
+      [/установ/i, "download"],
+      [/как польз|подсказ|справк|как/i, "help"],
+      [/размер|ширин|высот|рост/i, "maximize2"],
+      [/цвет|палитр|оттенок|фон/i, "droplet"],
+      [/касани|трогат|поглад/i, "heart"],
+      [/настро|параметр|опци/i, "settings"],
+      [/провер|тест/i, "activity"],
+      [/сброс|вернуть/i, "refreshCcw"],
+      [/удал|очист|стереть/i, "trash"],
+      [/добав|загруз|импорт|перетащ/i, "upload"],
+      [/сохран|готово|примен/i, "check"],
+      [/ошибк|сбой|не удал/i, "alertTriangle"],
+      [/файл|папк|каталог/i, "folder"],
+      [/сон|засып|ночь/i, "moon"],
+      [/экран|окн/i, "monitor"],
+      [/задержк|таймер|скорост/i, "clock"],
+    ];
+    function iconFor(text) {
+      if (!text || typeof text !== "string") return "";
+      for (var i = 0; i < ICON_RULES.length; i++) if (ICON_RULES[i][0].test(text)) return ICON_RULES[i][1];
+      return "";
+    }
+    var ICON_CSS = ".aui-ico:empty{display:none}.aui-ico{display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--aui-muted);opacity:.95}.aui-ico svg{display:block;width:100%;height:100%}.aui-card-head h3{display:flex;align-items:center;gap:9px}.aui-card-head h3 .aui-ico{color:var(--aui-accent)}.aui-row-label{display:flex;align-items:center;gap:8px}.hx-head .aui-ico{color:var(--aui-accent);margin-right:2px}.aui-btn:not(.aui-btn-icon){display:inline-flex;align-items:center;justify-content:center;gap:8px}.aui-btn .aui-ico{color:inherit;opacity:.85}.aui-hero-icon .aui-ico{color:var(--aui-accent);opacity:1}";
+
     function auiRow(key, label, hint, control, disabled) {
+      var icon = iconFor(label);
       return jsx("div", { key: key, className: "aui-row" + (disabled ? " aui-row-disabled" : ""), children: [
         jsx("div", { key: "t", className: "aui-row-text", children: [
-          jsx("div", { key: "l", className: "aui-row-label", children: label }),
+          jsx("div", { key: "l", className: "aui-row-label", children: [icon ? jsx(UaIcon, { key: "i", kind: icon, size: 15 }) : null, jsx("span", { key: "t", children: label })] }),
           hint ? jsx("div", { key: "h", className: "aui-row-hint", children: hint }) : null
         ] }),
         jsx("div", { key: "c", className: "aui-row-control", children: control })
@@ -116,14 +204,15 @@ window.__ModuleLoader__.load({
       else if (!h.installed) status = "Не установлен. Плагин скачает его сам (npm) в свою папку.";
 
       var buttons = [];
-      if (!h.installed) buttons.push(jsx("button", { key: "i", type: "button", className: "aui-btn aui-btn-primary", disabled: busy, onClick: install, children: "Установить" }));
+      if (!h.installed) buttons.push(jsx("button", { key: "i", type: "button", className: "aui-btn aui-btn-primary", disabled: busy, onClick: install, children: [jsx(UaIcon, { key: "ic", kind: "download", size: 14 }), jsx("span", { key: "t", children: "Установить" })] }));
       else {
-        if (c && c.updateAvailable) buttons.push(jsx("button", { key: "i", type: "button", className: "aui-btn aui-btn-primary", disabled: busy, onClick: install, children: "Установить " + c.latest }));
-        buttons.push(jsx("button", { key: "c", type: "button", className: "aui-btn", disabled: busy, onClick: check, children: "Проверить обновления" }));
+        if (c && c.updateAvailable) buttons.push(jsx("button", { key: "i", type: "button", className: "aui-btn aui-btn-primary", disabled: busy, onClick: install, children: [jsx(UaIcon, { key: "ic", kind: "download", size: 14 }), jsx("span", { key: "t", children: "Установить " + c.latest })] }));
+        buttons.push(jsx("button", { key: "c", type: "button", className: "aui-btn", disabled: busy, onClick: check, children: [jsx(UaIcon, { key: "ic", kind: "refresh", size: 14 }), jsx("span", { key: "t", children: "Проверить обновления" })] }));
       }
 
       return jsx("section", { className: "hx-card", children: [
         jsx("div", { key: "h", className: "hx-head", children: [
+          jsx(UaIcon, { key: "i", kind: "cpu", size: 16 }),
           jsx("span", { key: "n", className: "hx-title" }, h.name),
           h.installed ? jsx("span", { key: "v", className: "hx-badge hx-badge-ok" }, h.version ? "версия " + h.version : "версия неизвестна") : jsx("span", { key: "v", className: "hx-badge" }, "не установлен"),
           c && c.updateAvailable ? jsx("span", { key: "u", className: "hx-badge hx-badge-new" }, "есть обновление " + c.latest) : null
@@ -150,14 +239,14 @@ window.__ModuleLoader__.load({
       var sub = !state.loaded ? "Читаю состояние…" : state.error ? state.error : installed.length ? "Установлено: " + installed.map(function (h) { return h.name + (h.version ? " " + h.version : ""); }).join(" · ") : "Харнесы ещё не установлены";
       return jsx("div", { className: "aui-page", children: [
         jsx("div", { key: "hero", className: "aui-hero", children: [
-          jsx("div", { key: "i", className: "aui-hero-icon" }, "AI"),
+          jsx("div", { key: "i", className: "aui-hero-icon" }, jsx(UaIcon, { kind: "cpu", size: 26 })),
           jsx("div", { key: "t", className: "aui-hero-text", children: [
             jsx("div", { key: "a", className: "aui-hero-title" }, "Харнесы агента"),
             jsx("div", { key: "b", className: "aui-hero-sub", title: sub }, sub)
           ] })
         ] }),
         jsx("section", { key: "how", className: "aui-card", children: [
-          jsx("header", { key: "h", className: "aui-card-head" }, jsx("div", null, [jsx("h3", { key: "a" }, "Как пользоваться"), jsx("p", { key: "b" }, "Исполнителя выбирают в самом чате, настроек тут больше нет.")])),
+          jsx("header", { key: "h", className: "aui-card-head" }, jsx("div", null, [jsx("h3", { key: "a", children: [jsx(UaIcon, { key: "i", kind: "help", size: 17 }), jsx("span", { key: "s", children: "Как пользоваться" })] }), jsx("p", { key: "b" }, "Исполнителя выбирают в самом чате, настроек тут больше нет.")])),
           jsx("div", { key: "b", className: "aui-card-body", style: { padding: "0 18px 16px" } }, jsx("ol", { className: "hx-how" }, [
             jsx("li", { key: 1 }, "Установите нужные харнесы ниже (нужны Node.js и npm)."),
             jsx("li", { key: 2 }, ["В поле ввода слева от модели нажмите ", jsx("b", { key: "b" }, "«DSH»"), " и выберите харнес."]),
@@ -239,11 +328,16 @@ window.__ModuleLoader__.load({
     // ---- registration ----
     var inject = ["slots"];
     function apply(ctx) {
-      if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=\"amadeus-harness\"]") === null) {
-        var tag = document.createElement("style");
-        tag.dataset.pluginCss = "amadeus-harness";
-        tag.textContent = AUI_CSS + AUI_REFINEMENT + HX_CSS;
-        document.head.appendChild(tag);
+      if (typeof document !== "undefined") {
+        // Reuse the tag when the panel reloads softly: a stale sheet would keep
+        // the old icon and layout rules alive.
+        var tag = document.querySelector("style[data-plugin-css=\"amadeus-harness\"]");
+        if (!tag) {
+          tag = document.createElement("style");
+          tag.dataset.pluginCss = "amadeus-harness";
+          document.head.appendChild(tag);
+        }
+        tag.textContent = AUI_CSS + AUI_REFINEMENT + HX_CSS + ICON_CSS;
       }
       try {
         ctx.inject(["remote", "remote.settings"], function (c) {

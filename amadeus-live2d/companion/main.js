@@ -83,7 +83,7 @@ let pendingBubbleSpeech = null;
 let pendingBubbleSide = 'right';
 let menu = null;
 let activeModelId = '';
-let behaviors = { wander: true, perch: true, cursor: true };
+let behaviors = { wander: true, perch: true, cursor: true, focusBubble: true };
 let hidden = false;
 const DEFAULT_VOICE_INSTRUCT = 'Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания.';
 const LEGACY_VOICE_INSTRUCT = 'Естественная русская речь, выразительная интонация по смыслу, спокойные паузы и чёткая дикция.';
@@ -123,7 +123,18 @@ function sanitizeOrbLook(value) {
 let menuOffset = null; // DIP offset from the character window's top-left, recorded at menu-open time.
 const pendingChat = [];                                          // { at, text?, stop? } for the DSH web app's chat
 const PHRASE_TTL = 120000;                                       // a phrase nobody fetched in time is not sent later
-function pushChat(value) { pendingChat.push({ at: Date.now(), ...(typeof value === 'string' ? { text: value } : value) }); }
+function pushChat(value) {
+  const item = typeof value === 'string' ? { text: value } : { ...(value || {}) };
+  if (!item.text && !item.stop) return;
+  pendingChat.push({ at: Date.now(), ...item });
+  if (item.text && !item.stop) acknowledge();
+}
+/** Said at once, before the agent has produced a single token: she must not look deaf while the answer is on its way. */
+function acknowledge() {
+  if (hidden || !activeModelId) return;
+  dlog('ack: heard a message');
+  speakMessage({ phase: 'listening', status: 'Слушаю…', session: '' });
+}
 function nextChat() {
   for (;;) {
     const m = pendingChat.shift();
@@ -141,7 +152,7 @@ function loadPersisted() {
       if (typeof data.activeModelId === 'string' && MODEL_ID.test(data.activeModelId)) activeModelId = data.activeModelId;
       if (typeof data.hidden === 'boolean') hidden = data.hidden;
       if (data.behaviors && typeof data.behaviors === 'object') {
-        for (const k of ['wander', 'perch', 'cursor']) if (typeof data.behaviors[k] === 'boolean') behaviors[k] = data.behaviors[k];
+        for (const k of ['wander', 'perch', 'cursor', 'focusBubble']) if (typeof data.behaviors[k] === 'boolean') behaviors[k] = data.behaviors[k];
       }
       if (data.voiceReplies && typeof data.voiceReplies === 'object') {
         if (typeof data.voiceReplies.enabled === 'boolean') voiceReplies.enabled = data.voiceReplies.enabled;
@@ -274,7 +285,25 @@ function stopServers() {
 }
 app.on('will-quit', () => { stopServers(); gpuLoading(false); });
 const pending = new Map(); // commandId -> { resolve, t }
-function dlog(_s) {}
+// ---- diagnostics: one small file, because the renderer's stderr is invisible when the window is hidden
+const LOG_LIMIT = 256 * 1024;
+let logFile = '';
+function logPath() {
+  if (!logFile) {
+    try { logFile = path.join(app.getPath('userData'), 'amadeus-live2d.log'); }
+    catch { logFile = path.join(__dirname, 'amadeus-live2d.log'); }
+  }
+  return logFile;
+}
+function dlog(s) {
+  try {
+    const file = logPath();
+    const stat = fs.statSync(file, { throwIfNoEntry: false });
+    if (stat && stat.size > LOG_LIMIT) { try { fs.renameSync(file, file + '.1'); } catch {} }
+    const line = String(s).replace(/AMADEUS_TOKEN=[^\s&]+/g, 'AMADEUS_TOKEN=…').replace(/\s+/g, ' ').slice(0, 700);
+    fs.appendFileSync(file, new Date().toISOString().slice(11, 23) + ' ' + line + '\n');
+  } catch {}
+}
 // ---- what she says: the sentences wait here, the character window asks for the next one when it is ready.
 const toCharacter = (...a) => { if (character && !character.isDestroyed() && !character.webContents.isDestroyed()) character.webContents.send(...a); };
 const speech = new Speech({ onStop: (epoch) => toCharacter('voice:stop', epoch), onKick: (epoch) => toCharacter('voice:kick', epoch) });
@@ -303,12 +332,14 @@ let lastBounds = null;                                           // where she st
 function switchOff() {
   quiet();
   gpuLoading(false);
+  focusDrop();
   if (character && !character.isDestroyed()) lastBounds = figureBounds();
   for (const w of [character, bubble, menu]) if (w && !w.isDestroyed()) w.destroy();
   character = bubble = menu = null;
   recording = false; adjusting = ''; front = null; lastBubblePhase = ''; room = { x: 0, top: 0 };
   for (const [id, p] of pending) { clearTimeout(p.t); pending.delete(id); p.resolve({ ok: false, error: OFF_TEXT }); }
   stopServers();
+  stopDeskHelper();
   qwenWarmed = false;
 }
 function switchOn() {
@@ -438,10 +469,12 @@ function applySettingsPatch(patch) {
     changed = true;
   }
   if (patch.behaviors && typeof patch.behaviors === 'object') {
-    for (const k of ['wander', 'perch', 'cursor']) {
+    for (const k of ['wander', 'perch', 'cursor', 'focusBubble']) {
       if (typeof patch.behaviors[k] === 'boolean' && patch.behaviors[k] !== behaviors[k]) {
         behaviors[k] = patch.behaviors[k];
         changed = true;
+        if (k === 'focusBubble' && behaviors[k] === false) focusRelease();   // the switch gives the bubble back
+        if (k === 'focusBubble') { focusFull = false; focusSkip = false; }    // re-toggled: let the next tick decide
       }
     }
   }
@@ -472,7 +505,7 @@ function applySettingsPatch(patch) {
     changed = true;
   }
   if (patch.portrait && typeof patch.portrait === 'object') {
-    if (typeof patch.portrait.enabled === 'boolean' && patch.portrait.enabled !== portrait.enabled) { portrait.enabled = patch.portrait.enabled; changed = true; }
+    if (typeof patch.portrait.enabled === 'boolean' && patch.portrait.enabled !== portrait.enabled) { portrait.enabled = patch.portrait.enabled; focusForced = false; if (!patch.portrait.enabled && focusFull) focusSkip = true; changed = true; }   // an explicit choice wins over focus mode
     if (typeof patch.portrait.size === 'number' && isFinite(patch.portrait.size)) {
       const size = Math.min(520, Math.max(120, Math.round(patch.portrait.size)));
       if (size !== portrait.size) { portrait.size = size; changed = true; }
@@ -1014,6 +1047,185 @@ function createMenuWindow() {
   menu.loadFile(path.join(RENDERER_DIR, 'menu.html'));
 }
 
+// ---- desktop geometry: the window list the character needs to sit on a window ----
+// desktop-helper.ps1 answers one JSON line per request (EnumWindows + DWM bounds, physical pixels).
+// The renderer lives in Electron DIP, so every rectangle is divided by its display's scale factor.
+const DESK_SCRIPT = path.join(__dirname, 'desktop-helper.ps1');
+const DESK_CACHE_MS = 100;
+const DESK_STALE_MS = 2000;
+const DESK_TIMEOUT_MS = 1500;
+let deskProcess = null;
+let deskBuffer = '';
+let deskWaiting = null;
+let deskInflight = null;
+let deskLast = null;
+let deskLastAt = 0;
+
+function startDeskHelper() {
+  if (deskProcess) return;
+  try {
+    deskProcess = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', DESK_SCRIPT], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], env: childEnv() });
+  } catch { deskProcess = null; return; }
+  deskProcess.stdout.setEncoding('utf8');
+  deskProcess.stdout.on('error', () => {});
+  deskProcess.stdin.on('error', () => {});
+  deskProcess.stdout.on('data', (chunk) => {
+    deskBuffer += chunk;
+    let end;
+    while ((end = deskBuffer.indexOf('\n')) >= 0) {
+      const line = deskBuffer.slice(0, end).trim();
+      deskBuffer = deskBuffer.slice(end + 1);
+      if (!line || line.startsWith('{"ready"')) continue;
+      const resolve = deskWaiting;
+      deskWaiting = null;
+      if (!resolve) continue;
+      try { resolve(JSON.parse(line)); } catch { resolve(null); }
+    }
+  });
+  deskProcess.on('exit', () => {
+    const resolve = deskWaiting;
+    deskProcess = null;
+    deskWaiting = null;
+    deskBuffer = '';
+    if (resolve) resolve(null);
+  });
+  deskProcess.on('error', () => { deskProcess = null; });
+}
+
+function stopDeskHelper() {
+  const child = deskProcess;
+  const waiting = deskWaiting;
+  deskProcess = null;
+  deskWaiting = null;
+  deskBuffer = '';
+  deskLast = null;
+  deskLastAt = 0;
+  if (waiting) waiting(null);
+  if (child) { try { child.kill(); } catch {} }
+}
+
+/** The last window list while it is still recent enough to be trusted. */
+function deskFresh() {
+  return deskLast && Date.now() - deskLastAt < DESK_STALE_MS ? deskLast : null;
+}
+
+/** The window list, refreshed at most every DESK_CACHE_MS; one request at a time. */
+function deskQuery() {
+  if (deskLast && Date.now() - deskLastAt < DESK_CACHE_MS) return Promise.resolve(deskLast);
+  if (deskInflight) return deskInflight;
+  deskInflight = new Promise((resolve) => {
+    startDeskHelper();
+    if (!deskProcess) return resolve(deskFresh());
+    const finish = (value) => { deskWaiting = null; resolve(value); };
+    const late = setTimeout(() => finish(deskFresh()), DESK_TIMEOUT_MS);
+    deskWaiting = (world) => {
+      clearTimeout(late);
+      if (world) { deskLast = world; deskLastAt = Date.now(); }
+      finish(world || deskFresh());
+    };
+    // The second pid is the editor that hosts her (DSH): its windows are not someone else's full screen,
+    // so a maximized DSH must not turn her into a bubble while the user is working.
+    try { deskProcess.stdin.write('w ' + process.pid + ' ' + (Number(process.ppid) || 0) + '\n'); }
+    catch { clearTimeout(late); finish(deskFresh()); }
+  }).finally(() => { deskInflight = null; });
+  return deskInflight;
+}
+
+/** Physical Win32 pixels of the helper to the DIP rectangle Electron and the renderer use. */
+function dipBounds(w) {
+  const primary = screen.getPrimaryDisplay();
+  const base = primary.scaleFactor || 1;
+  const probe = { x: w.x / base, y: w.y / base, width: w.w / base, height: w.h / base };
+  const display = screen.getDisplayMatching(probe);
+  const scale = (display && display.scaleFactor) || base;
+  return { x: w.x / scale, y: w.y / scale, width: w.w / scale, height: w.h / scale };
+}
+
+function deskWindowList(world) {
+  return ((world && world.windows) || []).map((w) => ({ hwnd: w.id, title: w.title, bounds: dipBounds(w), max: !!w.max }));
+}
+
+// ---- focus mode: a foreign app on the whole monitor must not be covered by a full-size character
+// The helper already reports the foreground window and whether it fills the monitor. While that lasts
+// she becomes the corner bubble; afterwards she returns to what the user had chosen.
+let focusForced = false;                     // the bubble mode was switched on by us, not by the user
+let focusFull = false;
+let focusSkip = false;                       // the user dismissed the bubble: leave her alone until the fullscreen ends
+let focusHome = null;                        // her feet before the bubble took over
+const readHwnd = (buf) => (buf.length >= 8 ? Number(buf.readBigUInt64LE(0)) : buf.readUInt32LE(0));
+function ownHwnds() {
+  const own = new Set();
+  for (const w of BrowserWindow.getAllWindows()) {
+    try { own.add(readHwnd(w.getNativeWindowHandle())); } catch {}
+  }
+  return own;
+}
+function focusRelease() {
+  if (!focusForced) return;
+  focusForced = false;
+  portrait.enabled = false;
+  persist();                                 // the bubble was ours, not the user's: do not keep it in the file
+  const home = focusHome;
+  focusHome = null;
+  dlog('focus: bubble off');
+  toCharacter('link:settings', settings());
+  if (home) restoreFeet(home);
+}
+/** Her feet right now, so the bubble can give them back. */
+async function homeFeet() {
+  try {
+    const r = await commandResult({ name: 'desktop_info' }, 3000);
+    const c = r && r.data && r.data.character;
+    if (c && Number.isFinite(c.x) && Number.isFinite(c.y)) return { x: Math.round(c.x), y: Math.round(c.y) };
+  } catch {}
+  return null;
+}
+/** The renderer applies settings asynchronously: put her feet back twice, the second time after the bubble is gone. */
+function restoreFeet(home) {
+  const put = (delay, last) => setTimeout(() => {
+    commandResult({ name: 'place', args: home }, 3000).then((r) => {
+      if (!r || r.ok === false) { if (last) dlog('focus: place failed ' + JSON.stringify(home)); }
+      else if (last) dlog('focus: back at ' + home.x + ',' + home.y);
+    }, () => {});
+  }, delay);
+  put(200, false);
+  put(700, true);
+}
+/** Forget the focus state without touching the window (used when she is switched off). */
+function focusDrop() {
+  focusFull = false;
+  focusSkip = false;
+  focusHome = null;
+  if (focusForced) { focusForced = false; portrait.enabled = false; }
+}
+function applyFocus(full) {
+  if (!full) { focusFull = false; focusSkip = false; focusRelease(); focusHome = null; return; }
+  if (focusFull) return;
+  focusFull = true;
+  if (focusSkip) return;                     // the user said no this time
+  if (portrait.enabled) return;              // she is the bubble already: nothing to switch
+  portrait.enabled = true;
+  focusForced = true;
+  dlog('focus: bubble on');
+  toCharacter('link:settings', settings());
+}
+async function focusTick() {
+  if (hidden || behaviors.focusBubble === false || !character || character.isDestroyed()) { applyFocus(false); return; }
+  const world = await deskQuery();
+  const fg = Number(world && world.fg) || 0;
+  const win = world && (world.windows || []).find((w) => w.id === fg);
+  // A stale fullscreen flag must not count: the window it names has to be there, and to be someone else's.
+  // DSH itself on a whole monitor is work, not a distraction: she stays full size there.
+  const foreign = !!win && !ownHwnds().has(fg) && !/deepseek harness|amadeus/i.test(win.title || '');
+  const full = !!(world && world.full === true && foreign);
+  // Remember where she stood before the bubble takes over, so she can come back there.
+  if (full && !focusHome && !focusSkip && !portrait.enabled) {
+    const home = await homeFeet();
+    if (home && !focusForced) focusHome = home;          // the bubble may have started meanwhile: its reading is stale
+  }
+  applyFocus(full);
+}
+
 // ---- IPC (mirrors the amadeus-v2 Live2D main-process surface the renderer expects) ----
 function registerIpc() {
   ipcMain.handle('model:url', (_e, id) => modelUrl(id));
@@ -1124,9 +1336,20 @@ function registerIpc() {
     try { return await listenPhrase(buf, !!follow, !!onlyStop); }
     catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   });
-  ipcMain.handle('desktop:windows', () => []);
-  ipcMain.handle('desktop:windowBounds', () => null);
-  ipcMain.handle('desktop:perch', () => ({ ok: false, error: 'Недоступно.' }));
+  // Sitting on windows: the renderer asks for the visible window list, then follows its seat.
+  ipcMain.handle('desktop:windows', async () => {
+    if (hidden) return [];
+    const world = await deskQuery();
+    return deskWindowList(world);
+  });
+  ipcMain.handle('desktop:windowBounds', async (_e, hwnd) => {
+    if (hidden || hwnd === null || hwnd === undefined) return null;
+    const world = await deskQuery();
+    const found = ((world && world.windows) || []).find((w) => String(w.id) === String(hwnd));
+    return found ? dipBounds(found) : null;
+  });
+  // The character window is always-on-top already: no z-order work is needed to sit above a window.
+  ipcMain.handle('desktop:perch', () => ({ ok: true }));
   // Card previews rendered by the character window (render_preview / ensurePreview).
   ipcMain.handle('preview:exists', (_e, id) => typeof id === 'string' && MODEL_ID.test(id) && hasPreview(id));
   ipcMain.handle('preview:upload', (_e, id, png) => {
@@ -1275,6 +1498,10 @@ const server = http.createServer((req, res) => {
     } else if (req.method === 'GET' && route === '/chat-message') {
       const message = nextChat();
       json(200, { ok: true, text: message && message.text || '', stop: !!(message && message.stop) });
+    } else if (req.method === 'GET' && route === '/debug/log') {
+      let text = '';
+      try { text = fs.readFileSync(logPath(), 'utf8'); } catch {}
+      json(200, { ok: true, path: logPath(), log: text.slice(-12000) });
     } else if (req.method === 'POST' && route === '/shutdown') {
       json(200, { ok: true });
       setTimeout(() => app.quit(), 150);
@@ -1308,12 +1535,15 @@ app.whenReady().then(() => {
   });
   registerIpc();
   if (!hidden) switchOn();
+  app.on('will-quit', () => { stopDeskHelper(); });
   server.listen(0, '127.0.0.1', () => {
     const port = server.address().port;
     process.stdout.write(JSON.stringify({ type: 'ready', port }) + '\n');
   });
   watchParent();
   watchOff(() => hidden);
+  // Focus mode: a cheap poll of the desk helper, which the window list needs anyway.
+  setInterval(() => { void focusTick(); }, 1500);
 });
 
 /** Show the character that was on screen before the restart. */

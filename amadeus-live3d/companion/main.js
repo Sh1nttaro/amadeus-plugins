@@ -222,6 +222,10 @@ const STOP_TTL = 5000, PHRASE_TTL = 120000;                      // a late "ст
 function pushChat(m) {
   pendingChat.push({ at: Date.now(), ...m });
   for (const w of [...chatWaiters]) w();
+  // She must not look deaf while the answer is on its way: say it at once, before a single token.
+  if (m && m.text && !m.stop && typeof sendCommand === 'function') {
+    sendCommand({ name: 'speech', args: { session: '', text: '', phase: 'listening', status: 'Слушаю…', final: false } }, 5000).catch(() => {});
+  }
 }
 function nextChat() {
   for (;;) {
