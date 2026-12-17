@@ -675,7 +675,7 @@ window.__ModuleLoader__.load({
           sw("climb", "Залезать на окна", "Запрыгивает на верхний край окон и сидит, болтая ногами."),
           sw("sleep", "Засыпать", "Спит, когда вы не трогаете компьютер несколько минут; просыпается, когда вы вернётесь."),
           sw("cursor", "Следить за курсором", "Поворачивает голову и глаза к мыши."),
-          sw("physics", "Физика", "Можно схватить и перенести; отпустите — опустится на пол или окно."),
+          sw("physics", "Физика", "Можно схватить и бросить — упадёт и приземлится."),
           sw("hideFullscreen", "Прятаться в полноэкранных приложениях", "Игры и видео на весь экран не перекрываются.")
         ]),
         auiCard("touch", "Касания", "Погладить по голове, «бупнуть» в нос, ткнуть, схватить, покрутить, уронить — на всё своя реакция. Персонаж запоминает, как с ним обращаются.", [
@@ -686,7 +686,7 @@ window.__ModuleLoader__.load({
         jsx("details", { key: "how", className: "aui-details", children: [
           jsx("summary", { key: "s", children: jsx("h3", { children: "Как общаться" }) }),
           jsx("div", { key: "h", className: "aui-howto", children: [
-            jsx("div", { key: "1" }, "🖱 ", jsx("b", null, "Схватить"), " — зажмите левую кнопку на персонаже и тяните; отпустите — останется на месте."),
+            jsx("div", { key: "1" }, "🖱 ", jsx("b", null, "Схватить"), " — зажмите левую кнопку на персонаже и тяните; отпустите с размаху — полетит."),
             jsx("div", { key: "2" }, "✋ ", jsx("b", null, "Погладить"), " — поводите курсором по голове туда-сюда."),
             jsx("div", { key: "3" }, "👆 ", jsx("b", null, "Клик"), " — по носу хихикнет, по макушке довольна, по телу или ногам удивится; спящего разбудит. Если тыкать слишком часто — отмахнётся и обидится."),
             jsx("div", { key: "3b" }, "🌀 ", jsx("b", null, "Покрутить или потрясти"), " на весу — закружится голова; уронить с высоты — обидится."),
@@ -809,220 +809,6 @@ window.__ModuleLoader__.load({
       ] });
     }
 
-    // ---- pose studio: the live3D page inside the Plugins panel (plugins.bundle.config) ----
-    var POSE_CSS = ".amadeus-pose-page{display:flex;justify-content:center;width:100%;height:100%;overflow:auto;box-sizing:border-box;padding:calc(var(--dsh-frame-top-clearance,48px) + 10px) 24px 32px}.amadeus-pose-page>.aui-page{max-width:1040px;padding-bottom:40px}.aui-chip:disabled{opacity:.45;cursor:default}.aui-pose-stage{display:flex;align-items:center;justify-content:center;min-height:240px;margin:2px 0 12px;padding:12px;border:1px solid var(--aui-line);border-radius:12px;background:repeating-conic-gradient(#ffffff08 0 25%,transparent 0 50%) 0 0/16px 16px,#141318;overflow:hidden}.aui-pose-img{display:block;width:auto;max-width:100%;max-height:380px}.aui-pose-empty{font-size:13px;line-height:19px;color:var(--aui-muted);text-align:center}.aui-pose-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0 12px}.aui-pose-row .aui-search{height:34px;max-width:240px;flex:1 1 180px}.aui-pose-list{display:flex;flex-direction:column;padding-bottom:6px}.aui-pose-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--aui-line)}.aui-pose-item:first-child{border-top:none}.aui-pose-item-name{font-size:14px;font-weight:550;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aui-pose-item-sub{font-size:12px;line-height:16px;color:var(--aui-muted)}.aui-pose-item-actions{display:flex;gap:8px;flex:none}@media (max-width:640px){.aui-pose-item{flex-direction:column;align-items:stretch;gap:8px}.aui-pose-item-actions{justify-content:flex-end}}";
-    var POSE_BONES = [
-      ["head", "Голова"], ["neck", "Шея"], ["upperChest", "Верх груди"], ["chest", "Грудь"], ["spine", "Поясница"], ["hips", "Таз"],
-      ["leftShoulder", "Левое плечо"], ["leftUpperArm", "Левая рука: плечо"], ["leftLowerArm", "Левая рука: локоть"], ["leftHand", "Левая кисть"],
-      ["rightShoulder", "Правое плечо"], ["rightUpperArm", "Правая рука: плечо"], ["rightLowerArm", "Правая рука: локоть"], ["rightHand", "Правая кисть"],
-      ["leftFoot", "Левая стопа"], ["rightFoot", "Правая стопа"]
-    ];
-    var POSE_FACES = [["happy", "Радость"], ["angry", "Злость"], ["sad", "Грусть"], ["relaxed", "Спокойствие"], ["surprised", "Удивление"]];
-    var POSE_GESTURE_LABELS = { wave: "Помахать", nod: "Кивок", shake: "Покачать головой", stretch: "Потянуться", yawn: "Зевнуть", giggle: "Хихикать", dance: "Танец", bow: "Поклон", look_around: "Осмотреться", shrug: "Пожать плечами", clap: "Хлопать", thumbs_up: "Палец вверх", point: "Указать", salute: "Честь", swat: "Отмахнуться", shift: "Переступить", tap_foot: "Топнуть", rock: "Покачаться", pose: "Позировать" };
-    var POSE_GESTURES = [["wave", "Помахать"], ["nod", "Кивок"], ["shake", "Покачать головой"], ["stretch", "Потянуться"], ["yawn", "Зевнуть"], ["giggle", "Хихикать"], ["dance", "Танец"], ["bow", "Поклон"], ["look_around", "Осмотреться"], ["shrug", "Пожать плечами"], ["clap", "Хлопать"], ["thumbs_up", "Палец вверх"], ["point", "Указать"], ["salute", "Честь"], ["swat", "Отмахнуться"], ["shift", "Переступить"], ["tap_foot", "Топнуть"], ["rock", "Покачаться"], ["pose", "Позировать"]];
-    var POSE_ACTIONS = [["sit", "Сесть"], ["stand", "Встать"], ["sleep", "Спать"], ["wake", "Проснуться"]];
-    function l3call(name, args) {
-      return postJson("/amadeus-live3d/command", { name: name, args: args || {} }).then(function (d) {
-        if (!d || !d.ok) throw new Error((d && d.error) || "Команда не выполнена.");
-        var r = d.result || {};
-        if (r.ok === false) throw new Error(r.error || "Команда не выполнена.");
-        return r;
-      });
-    }
-    function PoseStudio() {
-      var posesState = react.useState([]); var poses = posesState[0], setPoses = posesState[1];
-      var onState = react.useState(false); var on = onState[0], setOnState = onState[1];
-      var poseState = react.useState(null); var pose = poseState[0], setPose = poseState[1];
-      var pngState = react.useState(""); var png = pngState[0], setPng = pngState[1];
-      var nameState = react.useState(""); var poseName = nameState[0], setPoseName = nameState[1];
-      var boneState = react.useState("head"); var boneSel = boneState[0], setBoneSel = boneState[1];
-      var moodsState = react.useState([]); var moods = moodsState[0], setMoods = moodsState[1];
-      var gestState = react.useState(POSE_GESTURES); var gestures = gestState[0], setGestures = gestState[1];
-      var moodState = react.useState("happy"); var moodSel = moodState[0], setMoodSel = moodState[1];
-      var secState = react.useState(8); var moodSec = secState[0], setMoodSec = secState[1];
-      var wState = react.useState(1); var moodW = wState[0], setMoodW = wState[1];
-      var noteState = react.useState(null); var note = noteState[0], setNote = noteState[1];
-      var busyRef = react.useRef(false), onRef = react.useRef(false), sliderRef = react.useRef(null), snapRef = react.useRef(false);
-      var flash = function (text, error) { setNote(text ? { text: text, error: !!error } : null); };
-      var setOn = function (v) { onRef.current = !!v; setOnState(!!v); };
-      var moodLabel = function (id) { for (var i = 0; i < moods.length; i++) if (moods[i].id === id) return moods[i].label; return id; };
-      var refreshPose = function () {
-        return l3call("pose_capture").then(function (r) { setOn(r.on); if (r.pose) setPose(r.pose); return r; });
-      };
-      var snapshot = function (manual) {
-        if (snapRef.current) return;
-        snapRef.current = true;
-        l3call("snapshot", { close: false }).then(function (r) { if (r.png) setPng(r.png); })
-          .catch(function (e) { if (manual) flash(String((e && e.message) || e), true); })
-          .finally(function () { snapRef.current = false; });
-      };
-      var loadPoses = function () { getJson("/amadeus-live3d/poses").then(function (d) { if (d && d.ok) setPoses(d.poses || []); }).catch(function () {}); };
-      react.useEffect(function () {
-        loadPoses();
-        l3call("list_moods").then(function (r) { setMoods(r.moods || []); }).catch(function () {});
-        l3call("list_gestures").then(function (r) {
-          var ids = r.gestures || [];
-          if (!ids.length) return;
-          var known = {}; POSE_GESTURES.forEach(function (g) { known[g[0]] = g[1]; });
-          setGestures(ids.map(function (id) { return [id, POSE_GESTURE_LABELS[id] || known[id] || id]; }));
-        }).catch(function () {});
-        refreshPose().then(function (r) { if (r.on) snapshot(); }).catch(function () {});
-        var t = setInterval(function () {
-          if (busyRef.current || snapRef.current || document.hidden) return;
-          if (onRef.current) snapshot();
-        }, 2500);
-        return function () { clearInterval(t); };
-      }, []);
-      var toggleMode = function (next) {
-        busyRef.current = true;
-        l3call("pose_mode", { on: !!next }).then(function (r) {
-          setOn(r.posing); if (r.pose) setPose(r.pose);
-          flash(r.posing ? "Режим позирования включён: тяните части тела, волосы и одежду курсором прямо по персонажу на рабочем столе." : "Режим позирования выключен.");
-          setTimeout(function () { snapshot(); }, 350);
-        }).catch(function (e) { flash(String((e && e.message) || e), true); }).finally(function () { busyRef.current = false; });
-      };
-      var resetPose = function () {
-        busyRef.current = true;
-        l3call("pose_reset").then(function (r) { setOn(r.on); if (r.pose) setPose(r.pose); flash("Поза сброшена."); setTimeout(function () { snapshot(); }, 300); })
-          .catch(function (e) { flash(String((e && e.message) || e), true); }).finally(function () { busyRef.current = false; });
-      };
-      var resetSprings = function () {
-        l3call("pose_spring_reset").then(function (r) { if (r.pose) setPose(r.pose); flash("Волосы и одежда возвращены в исходное положение."); setTimeout(function () { snapshot(); }, 300); })
-          .catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var refresh = function () { refreshPose().catch(function () {}); snapshot(true); };
-      var savePose = function () {
-        if (!onRef.current) { flash("Сначала включите режим позирования.", true); return; }
-        busyRef.current = true;
-        postJson("/amadeus-live3d/poses", { action: "save", name: poseName }).then(function (d) {
-          if (!d || !d.ok) throw new Error((d && d.error) || "Не удалось сохранить позу.");
-          setPoses(d.poses || []); setPoseName("");
-          flash("Поза сохранена: " + ((d.saved && d.saved.name) || "Поза"));
-        }).catch(function (e) { flash(String((e && e.message) || e), true); }).finally(function () { busyRef.current = false; });
-      };
-      var applyPoseItem = function (item) {
-        busyRef.current = true;
-        l3call("pose_apply", { pose: item.pose }).then(function (r) {
-          setOn(r.on); if (r.pose) setPose(r.pose);
-          flash("Применена поза «" + item.name + "»."); setTimeout(function () { snapshot(); }, 350);
-        }).catch(function (e) { flash(String((e && e.message) || e), true); }).finally(function () { busyRef.current = false; });
-      };
-      var deletePoseItem = function (item) {
-        postJson("/amadeus-live3d/poses", { action: "delete", id: item.id }).then(function (d) {
-          if (!d || !d.ok) throw new Error((d && d.error) || "Не удалось удалить.");
-          setPoses(d.poses || []); flash("Поза «" + item.name + "» удалена.");
-        }).catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var setAngle = function (axis, val) {
-        var cur = (pose && pose.euler && pose.euler[boneSel]) ? pose.euler[boneSel].slice() : [0, 0, 0];
-        cur[axis] = val;
-        setPose(function (prev) {
-          var p = Object.assign({ v: 1, euler: {}, arms: {}, legs: {}, spring: {} }, prev || {});
-          p.euler = Object.assign({}, p.euler || {}); p.euler[boneSel] = cur;
-          return p;
-        });
-        if (sliderRef.current) clearTimeout(sliderRef.current);
-        sliderRef.current = setTimeout(function () {
-          l3call("pose_set", { bone: boneSel, x: cur[0], y: cur[1], z: cur[2] }).then(function () { setOn(true); })
-            .catch(function (e) { flash(String((e && e.message) || e), true); });
-        }, 120);
-      };
-      var showMood = function () {
-        l3call("mood", { name: moodSel, seconds: moodSec, weight: moodW }).then(function () {
-          flash("Эмоция «" + moodLabel(moodSel) + "» показана" + (onRef.current ? " — в режиме позирования двигается только лицо." : "."));
-          setTimeout(function () { snapshot(); }, 600);
-        }).catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var showFace = function (id) {
-        var em = {}; if (id) em[id] = 1;
-        l3call("set_emotion", { emotions: em, seconds: moodSec }).then(function () {
-          flash(id ? "Выражение лица показано." : "Выражение лица сброшено.");
-          setTimeout(function () { snapshot(); }, 500);
-        }).catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var playGesture = function (id) {
-        l3call("gesture", { name: id }).then(function () { flash("Жест проигран."); }).catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var playAction = function (id) {
-        l3call("action", { action: id }).then(function () { flash("Действие выполнено."); }).catch(function (e) { flash(String((e && e.message) || e), true); });
-      };
-      var eul = (pose && pose.euler && pose.euler[boneSel]) || [0, 0, 0];
-      var modeCard = auiSection("posing", "Позирование", "Включите режим и перетаскивайте части тела, волосы и одежду курсором прямо по персонажу на рабочем столе. Эта страница — пульт: превью и точная подстройка углами.", [
-        auiRow("mode", "Режим позирования", on ? "Включён: персонаж заморожен и тянется курсором, волосы и одежда тоже." : "Выключен: персонаж живёт как обычно.", auiSwitch(on, function (e) { toggleMode(e.target.checked); })),
-        jsx("div", { key: "stage", className: "aui-pose-stage", children: png ? jsx("img", { className: "aui-pose-img", src: "data:image/png;base64," + png, alt: "" }) : jsx("div", { className: "aui-pose-empty", children: "Превью появится, когда персонаж запущен (Окно 3D должно быть включено)." }) }),
-        jsx("div", { key: "tools", className: "aui-pose-row", children: [
-          jsx("button", { key: "refresh", type: "button", className: "aui-btn", onClick: refresh, children: "Обновить" }),
-          jsx("button", { key: "spring", type: "button", className: "aui-btn", disabled: !on, onClick: resetSprings, children: "Вернуть волосы и одежду" }),
-          jsx("button", { key: "reset", type: "button", className: "aui-btn", disabled: !on, onClick: resetPose, children: "Сбросить позу" })
-        ] })
-      ], null, null);
-      var posesCard = auiSection("poses", "Сохранённые позы", "Сохраните текущую позу и применяйте её в один клик. Позы хранятся в профиле (companion/poses.json).", [
-        jsx("div", { key: "save", className: "aui-pose-row", children: [
-          jsx("input", { key: "n", className: "aui-search", type: "text", placeholder: "Название позы", value: poseName, maxLength: 60, onChange: function (e) { setPoseName(e.target.value); } }),
-          jsx("button", { key: "s", type: "button", className: "aui-btn aui-btn-primary", disabled: !on, onClick: savePose, children: "Сохранить текущую позу" })
-        ] }),
-        poses.length ? jsx("div", { key: "list", className: "aui-pose-list", children: poses.map(function (p) {
-          return jsx("div", { key: p.id, className: "aui-pose-item", children: [
-            jsx("div", { key: "t", style: { minWidth: 0 }, children: [
-              jsx("div", { key: "n", className: "aui-pose-item-name", children: p.name }),
-              jsx("div", { key: "d", className: "aui-pose-item-sub", children: p.updated ? "изменена " + formatAgo(p.updated) : "" })
-            ] }),
-            jsx("div", { key: "a", className: "aui-pose-item-actions", children: [
-              jsx("button", { key: "ap", type: "button", className: "aui-btn aui-btn-primary", onClick: function () { applyPoseItem(p); }, children: "Применить" }),
-              jsx("button", { key: "del", type: "button", className: "aui-btn", onClick: function () { deletePoseItem(p); }, children: "Удалить" })
-            ] })
-          ] });
-        }) }) : jsx("div", { key: "empty", className: "aui-empty", children: "Пока нет сохранённых поз. Включите режим позирования, поставьте позу и нажмите «Сохранить текущую позу»." })
-      ], null, null);
-      var tuneCard = auiSection("tune", "Точная настройка углами", "Если перетаскивания не хватает: выберите кость и подкрутите наклон, поворот и крен в градусах. Руки и ноги, которые тянули курсором, управляются IK-целью — для них сбросьте перетаскивание или правьте другие кости.", [
-        auiRow("bone", "Кость", null, jsx("select", { className: "aui-select", value: boneSel, onChange: function (e) { setBoneSel(e.target.value); }, children: POSE_BONES.map(function (b) { return jsx("option", { key: b[0], value: b[0], children: b[1] }); }) })),
-        auiRow("ax", "Наклон (X)", "Вперёд / назад", auiRange(eul[0], -90, 90, 1, "°", function (v) { setAngle(0, v); }), !on),
-        auiRow("ay", "Поворот (Y)", "Влево / вправо", auiRange(eul[1], -150, 150, 1, "°", function (v) { setAngle(1, v); }), !on),
-        auiRow("az", "Крен (Z)", "Наклон вбок", auiRange(eul[2], -90, 90, 1, "°", function (v) { setAngle(2, v); }), !on)
-      ], null, null);
-      var moodsCard = auiSection("moods", "Эмоции и лицо", "Проиграйте эмоцию (поза, мимика, движение) или отдельное выражение лица. В режиме позирования мимика работает, а тело остаётся в вашей позе.", [
-        auiRow("pick", "Эмоция", null, jsx("div", { className: "aui-chips", children: (moods.length ? moods : [{ id: moodSel, label: moodSel }]).map(function (m) {
-          return jsx("button", { key: m.id, type: "button", className: "aui-chip" + (moodSel === m.id ? " aui-chip-active" : ""), onClick: function () { setMoodSel(m.id); }, children: m.label });
-        }) })),
-        auiRow("sec", "Длительность", null, auiRange(moodSec, 1, 60, 1, " с", setMoodSec)),
-        auiRow("w", "Сила", null, auiRange(moodW, 0.1, 1, 0.1, "", setMoodW)),
-        auiRow("go", "Показать эмоцию", on ? "В режиме позирования двигается только лицо." : null, jsx("button", { type: "button", className: "aui-btn aui-btn-primary", onClick: showMood, children: "Показать" })),
-        auiRow("face", "Выражение лица", null, jsx("div", { className: "aui-chips", children: POSE_FACES.map(function (f) {
-          return jsx("button", { key: f[0], type: "button", className: "aui-chip", onClick: function () { showFace(f[0]); }, children: f[1] });
-        }).concat([jsx("button", { key: "none", type: "button", className: "aui-chip", onClick: function () { showFace(""); }, children: "Нейтрально" })]) }))
-      ], null, null);
-      var gesturesCard = auiSection("gestures", "Жесты и действия", "Одноразовые жесты и обычные действия. В режиме позирования жесты не проигрываются — сначала выключите его.", [
-        auiRow("g", "Жесты", on ? "Недоступно в режиме позирования." : null, jsx("div", { className: "aui-chips", children: gestures.map(function (g) {
-          return jsx("button", { key: g[0], type: "button", className: "aui-chip", disabled: on, onClick: function () { playGesture(g[0]); }, children: g[1] });
-        }) }), on),
-        auiRow("a", "Действия", null, jsx("div", { className: "aui-chips", children: POSE_ACTIONS.map(function (a) {
-          return jsx("button", { key: a[0], type: "button", className: "aui-chip", disabled: on, onClick: function () { playAction(a[0]); }, children: a[1] });
-        }) }), on)
-      ], null, null);
-      return jsx("div", { className: "aui-page", children: [auiNote(note), modeCard, posesCard, tuneCard, moodsCard, gesturesCard] });
-    }
-    /** Sidebar glyph for the pose panel (the same size contract as the Plugins icon). */
-    function PosePanelIcon(props) {
-      var s = (props && props.size) || 18;
-      return jsx("svg", {
-        width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-        strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true",
-        children: [
-          jsx("circle", { key: "h", cx: 12, cy: 5.2, r: 2.2 }),
-          jsx("path", { key: "b", d: "M12 8.6v5.8" }),
-          jsx("path", { key: "l1", d: "M12 14.4 8.6 20" }),
-          jsx("path", { key: "l2", d: "M12 14.4 15.4 20" }),
-          jsx("path", { key: "a1", d: "M12 10.6 7.4 9.4" }),
-          jsx("path", { key: "a2", d: "M12 10.4 16.6 5.8" })
-        ]
-      });
-    }
-    /** The main-panel wrapper of the pose studio (padded for the window chrome, like the Plugins page). */
-    function PosePage() {
-      return jsx("div", { className: "amadeus-pose-page", children: jsx(PoseStudio, {}) });
-    }
-    var POSE_PANEL_ID = "amadeus-poses";
-
     var TABS = [["characters", "Персонажи"], ["view", "Вид"], ["behavior", "Поведение"], ["animations", "Анимации"], ["answers", "Голос и ответы"]];
     function Live3DPage() {
       var tabState = react.useState(function () {
@@ -1074,7 +860,7 @@ window.__ModuleLoader__.load({
         var tag = document.createElement("style");
         tag.dataset.pluginCss = "amadeus-live3d";
         tag.textContent = AUI_CSS + ".aui-howto{display:flex;flex-direction:column;gap:8px;padding:4px 0 14px;font-size:13px;line-height:19px;color:var(--aui-muted)}.aui-howto b{color:var(--aui-text)}.aui-role-chips{padding:12px 0 14px}.aui-more{align-self:flex-start;margin:10px 0 2px}.aui-howto-pad{padding:4px 16px 8px}.aui-rel{display:flex;flex-direction:column;gap:6px;align-items:flex-end;font-size:12px;color:var(--aui-muted)}.aui-rel-line{display:flex;align-items:center;gap:8px}.aui-rel-bar{display:inline-block;width:120px;height:6px;border-radius:3px;background:var(--aui-hover);overflow:hidden}.aui-rel-fill{display:block;height:100%;border-radius:3px}.aui-rel-bond{background:#e47ba8}.aui-rel-wary{background:#e0a64a}.amadeus-character-preview-empty{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:40px;font-weight:700;color:#ffffff40}";
-        tag.textContent += AUI_REFINEMENT + FOLD_CSS + PREVIEW_CSS + ICON_CSS + POSE_CSS;
+        tag.textContent += AUI_REFINEMENT + FOLD_CSS + PREVIEW_CSS + ICON_CSS;
         document.head.appendChild(tag);
       }
       companionChat.ctx = ctx;
@@ -1084,23 +870,6 @@ window.__ModuleLoader__.load({
       ctx.slots.inject("settings.section", function () {
         return ctx.slots.register({ name: "settings.section", id: "models3d", order: 92, label: function () { return "live3D"; } }, Live3DPage);
       });
-      // Pose studio page under Plugins → amadeus-live3d (slot of dsh-client-ui-plugin-manager).
-      try {
-        ctx.slots.inject("plugins.bundle.config", function () {
-          return ctx.slots.register({ name: "plugins.bundle.config", key: "amadeus-live3d" }, PoseStudio);
-        });
-      } catch (e) { clog("inject plugins.bundle.config: " + e); }
-      // The same studio as a sidebar tab: sidebar.panellist row + main keyed panel (like Plugins).
-      try {
-        ctx.slots.inject("sidebar.panellist", function () {
-          return ctx.slots.register({ name: "sidebar.panellist", id: POSE_PANEL_ID, order: 1, label: function () { return "Позы и эмоции"; } }, PosePanelIcon);
-        });
-      } catch (e) { clog("inject sidebar.panellist: " + e); }
-      try {
-        ctx.slots.inject("main", function () {
-          return ctx.slots.register({ name: "main", key: POSE_PANEL_ID }, PosePage);
-        });
-      } catch (e) { clog("inject main: " + e); }
     }
     exports.apply = apply;
     exports.inject = inject;

@@ -98,17 +98,6 @@ async function command(cmdName, args) {
   return res;
 }
 
-// ---- pose studio storage (companion/poses.json): [{ id, name, updated, pose }]
-const POSES_FILE = path.join(COMPANION_DIR, 'poses.json');
-function readPoses() {
-  try {
-    const j = JSON.parse(readFileSync(POSES_FILE, 'utf8'));
-    const list = Array.isArray(j) ? j : (j && Array.isArray(j.poses) ? j.poses : []);
-    return list.filter((p) => p && typeof p === 'object' && p.id && p.pose).map((p) => ({ id: String(p.id), name: String(p.name || 'Поза'), updated: Number(p.updated) || 0, pose: p.pose }));
-  } catch { return []; }
-}
-function writePoses(list) { writeFileSync(POSES_FILE, JSON.stringify({ poses: list }, null, 2)); }
-
 /** Switched off ("Показывать персонажа"): the companion is not started, and ends by itself. */
 function switchedOff() { try { return JSON.parse(readFileSync(path.join(COMPANION_DIR, 'settings.json'), 'utf8')).hidden === true; } catch { return false; } }
 /** The last shown model comes back after a restart: start the companion only if there is one. */
@@ -516,40 +505,6 @@ function apply(ctx) {
     route('/amadeus-live3d/remove', 'POST', (b) => http('/remove', { id: b.id }));
     route('/amadeus-live3d/settings', 'ANY', (b) => (b ? http('/settings', b) : http('/settings')));
     route('/amadeus-live3d/command', 'POST', async (b) => ({ ok: true, result: await command(b.name, b.args) }));
-    // Poses of the pose studio: stored in the companion folder, captured/applied through the renderer.
-    route('/amadeus-live3d/poses', 'ANY', async (b, req) => {
-      const list = readPoses();
-      if (req.method === 'GET') return { ok: true, poses: list };
-      const action = String((b && b.action) || 'save');
-      if (action === 'save') {
-        const res = await command('pose_capture');
-        const pose = res && res.pose;
-        if (!pose) throw new Error('Не удалось получить текущую позу.');
-        const name = String((b && b.name) || '').trim().slice(0, 60) || 'Поза';
-        const id = String((b && b.id) || '').trim().slice(0, 40) || ('p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
-        const item = { id, name, updated: Date.now(), pose };
-        const i = list.findIndex((p) => p.id === id);
-        if (i >= 0) list[i] = item; else list.push(item);
-        writePoses(list);
-        return { ok: true, poses: list, saved: item };
-      }
-      if (action === 'delete') {
-        const next = list.filter((p) => p.id !== String((b && b.id) || ''));
-        writePoses(next);
-        return { ok: true, poses: next };
-      }
-      if (action === 'rename') {
-        const id = String((b && b.id) || '');
-        const name = String((b && b.name) || '').trim().slice(0, 60);
-        const item = list.find((p) => p.id === id);
-        if (!item) throw new Error('Поза не найдена.');
-        if (name) item.name = name;
-        item.updated = Date.now();
-        writePoses(list);
-        return { ok: true, poses: list };
-      }
-      throw new Error('Неизвестное действие: ' + action);
-    });
     route('/amadeus-live3d/voice-test', 'POST', (b) => http('/voice-test', b, 300000));
     route('/amadeus-live3d/import-dialog', 'POST', (b) => http('/import_dialog', { kind: b.kind === 'animation' ? 'animation' : 'model' }, IMPORT_TIMEOUT));
     route('/amadeus-live3d/downloads', 'GET', () => ({ dir: DOWNLOADS_DIR, files: recentFiles() }));

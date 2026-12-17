@@ -860,56 +860,6 @@ function allowed(req) {
   const got = Buffer.from(String(req.headers['x-amadeus-token'] || '')), want = Buffer.from(TOKEN);
   return !req.headers.origin && got.length === want.length && crypto.timingSafeEqual(got, want);
 }
-const DEBUG_CAPTURE_DIR = path.join(app.getPath('temp'), 'opencode', 'amadeus-live3d-captures');
-const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-async function capturePoseSequence(args) {
-  if (!win || win.isDestroyed() || !win.isVisible()) return { ok: false, error: 'Окно live3D не отображается.' };
-  const moodName = typeof args.mood === 'string' ? args.mood.trim() : '';
-  if (!/^[a-z][a-z0-9_-]{0,31}$/.test(moodName)) return { ok: false, error: 'Укажи корректное имя эмоции в mood.' };
-  const count = Number.isInteger(args.frames) ? clamp(args.frames, 2, 10) : 6;
-  const intervalMs = Number.isFinite(args.intervalMs) ? clamp(Math.round(args.intervalMs), 200, 1200) : 400;
-  const settleMs = Number.isFinite(args.settleMs) ? clamp(Math.round(args.settleMs), 300, 4000) : 1200;
-  const moods = await sendCommand({ name: 'list_moods', args: {} });
-  if (!moods || !moods.moods || !moods.moods.some((m) => m.id === moodName)) return { ok: false, error: 'Неизвестная эмоция: ' + moodName };
-  const status = await sendCommand({ name: 'status', args: {} });
-  if (status.phase !== 'idle' || !['idle', 'talk', 'react'].includes(status.state)) return { ok: false, error: 'Для съёмки нужна стоячая поза в режиме idle.' };
-  const duration = Math.ceil((settleMs + intervalMs * (count - 1) + 8000) / 1000);
-  const activated = await sendCommand({ name: 'mood', args: { name: moodName, seconds: duration } });
-  if (!activated || !activated.ok) return { ok: false, error: 'Не удалось включить эмоцию ' + moodName + '.' };
-  await waitMs(settleMs);
-  await fs.promises.mkdir(DEBUG_CAPTURE_DIR, { recursive: true });
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const files = [];
-  const bounds = win.getContentBounds();
-  let captureViewSet = false;
-  try {
-    for (let i = 0; i < count; i++) {
-      if (i) await waitMs(intervalMs);
-      if (!win || win.isDestroyed()) throw new Error('Окно live3D закрылось во время съёмки.');
-      const head = await sendCommand({ name: 'head_rect', args: {} });
-      if (!head || !Number.isFinite(head.x) || !Number.isFinite(head.y) || !Number.isFinite(head.feetY) || !Number.isFinite(head.h)) throw new Error('Не удалось определить область персонажа.');
-      const width = Math.min(bounds.width, Math.round(head.h * 1.4));
-      const height = Math.min(bounds.height, Math.round(head.h * 1.9));
-      const x = clamp(Math.round(head.x - width / 2), 0, Math.max(0, bounds.width - width));
-      const y = clamp(Math.round(head.feetY - head.h * 1.05), 0, Math.max(0, bounds.height - height));
-      if (!captureViewSet) {
-        await win.webContents.executeJavaScript(`window.__setCaptureView({ x: ${x}, y: ${y}, width: ${width}, height: ${height} });`, true);
-        captureViewSet = true;
-      }
-      await waitMs(120);
-      const image = await win.webContents.capturePage({ x, y, width, height });
-      if (image.isEmpty()) throw new Error('Electron вернул пустой кадр.');
-      const name = `${moodName}-${stamp}-${String(i + 1).padStart(2, '0')}.png`;
-      await fs.promises.writeFile(path.join(DEBUG_CAPTURE_DIR, name), image.toPNG(), { flag: 'wx' });
-      files.push(name);
-    }
-  } finally {
-    if (captureViewSet && win && !win.isDestroyed()) await win.webContents.executeJavaScript('window.__setCaptureView(null);', true).catch(() => {});
-  }
-  const manifest = { mood: moodName, frames: files, intervalMs, capturedAt: new Date().toISOString() };
-  await fs.promises.writeFile(path.join(DEBUG_CAPTURE_DIR, `${moodName}-${stamp}.json`), JSON.stringify(manifest, null, 2), { flag: 'wx' });
-  return { ok: true, directory: DEBUG_CAPTURE_DIR, files, intervalMs };
-}
 // Switched off (hidden), the process ends as soon as the page has its answer: Electron's GPU process keeps the
 // textures for as long as it lives. The plugin starts it again (without windows) when the settings need it;
 // such a start costs little, so it stays for a minute. Polling does not count as use.
@@ -920,28 +870,8 @@ function watchOff(isOff) {
 }
 const server = http.createServer(async (req, res) => {
   if (quitting) { req.destroy(); return; }                       // too late: the plugin starts a new one and asks that
-  const route = req.url.split('?')[0];
-  // Local debug only (loopback, no Origin): expose the renderer's read-only debug commands
-  // (probe / penetration / capsules) to a local script so the assistant can read the pose
-  // numerically. Same bar as `allowed` against web pages (no token, but no Origin header and
-  // a loopback source address), and it never reaches import/speech/phrase routes.
-  const loopback = req.socket.remoteAddress === '127.0.0.1' || req.socket.remoteAddress === '::1' || req.socket.remoteAddress === '::ffff:127.0.0.1';
-  if (req.method === 'POST' && route === '/debug' && loopback && !req.headers.origin) {
-    const dbgBody = await readBody(req);
-    const cmdName = dbgBody.name;
-    const okNames = ['probe', 'penetration', 'capsules', 'collide', 'list_bones', 'list_moods', 'list_gestures', 'mood', 'set_emotion', 'set_expression', 'armdbg', 'gesture', 'snapshot', 'status', 'force_state', 'sleep', 'head_rect', 'capture_sequence', 'pose_mode', 'pose_capture', 'pose_apply', 'pose_reset', 'pose_set', 'pose_spring_reset', 'pose_status', 'pose_pick', 'pose_dragtest', 'drag_test'];
-    if (!okNames.includes(cmdName)) return json(res, 403, { ok: false, error: 'forbidden' });
-    lastRequest = Date.now(); inFlight++; res.on('close', () => { inFlight--; });
-    try {
-      const result = cmdName === 'capture_sequence'
-        ? await capturePoseSequence(dbgBody.args || {})
-        : await sendCommand({ name: cmdName, args: dbgBody.args || {} });
-      return json(res, 200, { ok: true, result });
-    } catch (error) {
-      return json(res, 200, { ok: true, result: { ok: false, error: error instanceof Error ? error.message : String(error) } });
-    }
-  }
   if (!allowed(req)) { req.resume(); return json(res, 403, { ok: false, error: 'forbidden' }); }
+  const route = req.url.split('?')[0];
   const polling = route === '/speak' || route === '/chat-message';
   if (!polling) { lastRequest = Date.now(); inFlight++; res.on('close', () => { inFlight--; }); }
   const body = await readBody(req);
