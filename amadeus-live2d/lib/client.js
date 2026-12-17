@@ -637,7 +637,8 @@ function CharacterSettingsBar(props) {
     return auiCard("behavior", "Поведение", "Что персонаж делает сам, когда вы его не трогаете.", [
       auiRow("wander", "Гулять по экрану", "Сам перемещается по рабочему столу.", auiSwitch(b.wander !== false, busy, function () { applyPatch({ behaviors: { wander: b.wander === false } }); }), cfg.hidden),
       auiRow("perch", "Садиться на окна", "Может устроиться на верхнем краю окна.", auiSwitch(b.perch !== false, busy, function () { applyPatch({ behaviors: { perch: b.perch === false } }); }), cfg.hidden),
-      auiRow("cursor", "Следить за курсором", "Поворачивает голову и взгляд за мышью.", auiSwitch(b.cursor !== false, busy, function () { applyPatch({ behaviors: { cursor: b.cursor === false } }); }), cfg.hidden)
+      auiRow("cursor", "Следить за курсором", "Поворачивает голову и взгляд за мышью, а когда она замирает — на активное окно.", auiSwitch(b.cursor !== false, busy, function () { applyPatch({ behaviors: { cursor: b.cursor === false } }); }), cfg.hidden),
+      auiRow("lipsync", "Рот в такт речи", "Открывает рот, пока звучит её голос — и в режиме «Без звука» тоже.", auiSwitch(b.lipSync !== false, busy, function () { applyPatch({ behaviors: { lipSync: b.lipSync === false } }); }), cfg.hidden)
     ], auiNote(note));
   }
 
@@ -702,6 +703,117 @@ function CharacterSettingsBar(props) {
     auiRow("width", "Макс. ширина пузыря", "Короткие фразы сжимаются до содержимого.", auiRange(sb.width || 220, 120, 620, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { width: v } }); }), !on || orbOnly),
     auiRow("height", "Макс. высота пузыря", "Длинный ответ можно прокрутить внутри пузыря.", auiRange(sb.height || 140, 80, 520, 10, " px", busy || !on || orbOnly, function (v) { applyPatch({ speechBubble: { height: v } }); }), !on || orbOnly)
   ], auiNote(note), props.fold);
+}
+
+// ---- parameter map: live sliders over the model's own parameters + saved user emotions
+function ParametersSection() {
+  var dataState = react.useState({ params: [], values: {}, emotions: [], active: "", loaded: false });
+  var data = dataState[0], setData = dataState[1];
+  var noteState = react.useState(null);
+  var note = noteState[0], setNote = noteState[1];
+  var searchState = react.useState("");
+  var search = searchState[0], setSearch = searchState[1];
+  var timerRef = react.useRef(0);
+  var dirtyRef = react.useRef({});
+
+  var post = function (op, extra) {
+    return fetch("/amadeus-live2d/parameters", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(Object.assign({ op: op }, extra || {})) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok) {
+          if (op === "save" || op === "remove") setData(function (prev) { return Object.assign({}, prev, { emotions: d.emotions || [] }); });
+          setNote(null);
+        } else setNote({ text: (d && d.error) || "Не удалось применить.", error: true });
+      })
+      .catch(function (e) { setNote({ text: (e && e.message) || "Ошибка.", error: true }); });
+  };
+
+  var load = react.useCallback(function () {
+    fetch("/amadeus-live2d/parameters").then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) {
+        var values = {};
+        (d.params || []).forEach(function (p) { values[p.id] = p.def; });
+        setData({ params: d.params || [], values: values, emotions: d.emotions || [], active: d.modelId || "", loaded: true });
+        setNote(null);
+      } else {
+        setData({ params: [], values: {}, emotions: [], active: "", loaded: true });
+        setNote({ text: (d && d.error) || "Параметры недоступны.", error: true });
+      }
+    }).catch(function (e) {
+      setData({ params: [], values: {}, emotions: [], active: "", loaded: true });
+      setNote({ text: "Не удалось получить параметры: " + (e && e.message), error: true });
+    });
+  }, []);
+  react.useEffect(function () { load(); }, [load]);
+
+  var setValue = function (id, v) {
+    setData(function (prev) {
+      var values = Object.assign({}, prev.values);
+      values[id] = v;
+      return Object.assign({}, prev, { values: values });
+    });
+    dirtyRef.current[id] = v;
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(function () {
+      var values = Object.assign({}, dirtyRef.current);
+      dirtyRef.current = {};
+      post("set", { values: values, seconds: 0 });
+    }, 180);
+  };
+
+  var resetAll = function () {
+    clearTimeout(timerRef.current);
+    dirtyRef.current = {};
+    setData(function (prev) {
+      var values = {};
+      (prev.params || []).forEach(function (p) { values[p.id] = p.def; });
+      return Object.assign({}, prev, { values: values });
+    });
+    post("reset", {});
+  };
+
+  var saveAs = function () {
+    var name = window.prompt("Название эмоции (по-русски или как угодно):", "");
+    if (!name || !name.replace(/\s+/g, "")) return;
+    var values = {}, any = false;
+    (data.params || []).forEach(function (p) {
+      var v = data.values[p.id];
+      if (v != null && Math.abs(v - p.def) > 0.0005) { values[p.id] = v; any = true; }
+    });
+    if (!any) { setNote({ text: "Сначала сдвиньте хотя бы один параметр.", error: true }); return; }
+    post("save", { name: name.trim().slice(0, 40), params: values });
+  };
+
+  var removeEmotion = function (name) { post("remove", { name: name }); };
+
+  var query = search.trim().toLowerCase();
+  var rows = (data.params || []).filter(function (p) { return !query || p.id.toLowerCase().indexOf(query) >= 0; });
+  var sliderRows = rows.map(function (p) {
+    var v = data.values[p.id];
+    if (v == null) v = p.def;
+    var w = p.max - p.min;
+    var step = w > 2 ? 0.1 : (w > 0.5 ? 0.01 : 0.001);
+    return auiRow("p-" + p.id, p.id, "от " + p.min + " до " + p.max + ", по умолчанию " + p.def, auiRange(v, p.min, p.max, step, "", false, function (nv) { setValue(p.id, Math.round(nv * 1000) / 1000); }));
+  });
+  var emotionRows = (data.emotions || []).map(function (e) {
+    return auiRow("e-" + e.name, e.name, "Свой набор параметров.", jsx("button", { className: "aui-btn aui-btn-icon", type: "button", title: "Удалить", onClick: function () { removeEmotion(e.name); }, children: jsx(Icon, { key: "i", kind: "trash", size: 14 }) }));
+  });
+
+  var toolbar = data.params.length ? jsx("div", { key: "toolbar", style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "10px" }, children: [
+    jsx("input", { className: "aui-search", type: "search", placeholder: "Найти параметр…", value: search, onChange: function (e) { setSearch(e.target.value); }, style: { flex: "1 1 160px", minWidth: "120px" } }),
+    jsx("button", { className: "aui-btn", type: "button", onClick: resetAll, children: [jsx(Icon, { key: "i", kind: "refreshCcw", size: 14 }), jsx("span", { key: "t", children: "Сбросить" })] }),
+    jsx("button", { className: "aui-btn", type: "button", onClick: saveAs, children: [jsx(Icon, { key: "i", kind: "check", size: 14 }), jsx("span", { key: "t", children: "Сохранить как эмоцию" })] })
+  ] }) : null;
+
+  var paramsBody = [];
+  if (toolbar) paramsBody.push(toolbar);
+  if (data.loaded && data.params.length === 0) paramsBody.push(jsx("div", { key: "empty", className: "aui-empty aui-empty-tight", children: "Нет активной модели. Выберите персонажа во вкладке «Персонажи» и включите его." }));
+  paramsBody = paramsBody.concat(sliderRows);
+
+  return jsx("div", { className: "aui-stack", children: [
+    auiCard("params", "Карта параметров", "Живой предпросмотр: ползунки меняют модель на рабочем столе. Сдвиньте и сохраните — агент сможет показывать это как эмоцию.", paramsBody, auiNote(note)),
+    auiCard("emotions", "Мои эмоции", "Сохранённые наборы параметров. Агент показывает их через live2d_act, как обычные выражения.", emotionRows.length ? emotionRows : [jsx("div", { key: "e", className: "aui-empty aui-empty-tight", children: "Пока пусто." })])
+  ] });
 }
 
 // ---- accessories and gestures
@@ -844,7 +956,7 @@ function AccessoriesSection() {
   ] });
 }
 
-var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["view", "Вид"], ["behavior", "Поведение"], ["answers", "Голос и ответы"]];
+var LIVE2D_TABS = [["characters", "Персонажи"], ["props", "Аксессуары"], ["view", "Вид"], ["behavior", "Поведение"], ["params", "Параметры"], ["answers", "Голос и ответы"]];
 function Live2DPage() {
   var tabState = react.useState(function () {
     try {
@@ -883,6 +995,7 @@ function Live2DPage() {
     jsx(AudioControlsSection, { key: "s", part: "scale" })
   ] });
   else if (tab === "behavior") body = jsx(CharacterSettingsBar, { part: "behavior" });
+  else if (tab === "params") body = jsx(ParametersSection, {});
   else body = jsx(AnswersTab, {});
   return jsx("div", { className: "aui-page", children: [
     jsx("div", { className: "aui-hero", children: [

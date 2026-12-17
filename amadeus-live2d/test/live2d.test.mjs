@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
@@ -73,11 +74,12 @@ function player(speech, { synth = 20, play = 60 } = {}) {
     constructor() { this.destination = {}; this.state = 'running'; }
     async decodeAudioData(a) { return { text: a, duration: 1, sampleRate: 1000, getChannelData: () => new Float32Array(100).fill(0.2) }; }
     createGain() { return { gain: {}, connect() {} }; }
+    createAnalyser() { return {}; }
     createBufferSource() { const s = { connect() {}, start() { played.push(s.buffer.text); s.t = setTimeout(() => s.onended(), play); }, stop() { clearTimeout(s.t); s.onended(); } }; return s; }
     resume() { return Promise.resolve(); } suspend() { return Promise.resolve(); }
   }
   const shape = between(page, 'const SPEECH_RMS', 'async function withSink'), body = between(page, '  /** There is more to say.', "  // --- The core's audio requests");
-  const V = new Function('AudioContext', 'withSink', 'window', 'console', `${shape}; return class { constructor(api, onState) { this.api = api; this.onState = onState; this.epoch = 0; this.pumping = -1; this.fill = null; this.player = null; this.playerIdle = 0; this.source = null; this.lostAt = -Infinity; } devicesSetting() { return {}; }\n${body} }`)(Ctx, async () => {}, { setTimeout: (f, t) => setTimeout(f, t).unref() }, { error() {} });
+  const V = new Function('AudioContext', 'withSink', 'window', 'console', `${shape}; return class { constructor(api, onState) { this.api = api; this.onState = onState; this.epoch = 0; this.pumping = -1; this.fill = null; this.player = null; this.playerIdle = 0; this.source = null; this.lostAt = -Infinity; this.mouthAnalyser = null; this.mouthBuf = null; this.speaking = false; } devicesSetting() { return {}; } outputScale() { return 0.7; }\n${body} }`)(Ctx, async () => {}, { setTimeout: (f, t) => setTimeout(f, t).unref() }, { error() {} });
   const notes = [];
   const v = new V({
     nextSpeech: async (epoch) => {
@@ -229,3 +231,34 @@ for (const [name, code, off] of [['live2D', lib, 'saved'], ['live3D', src('../am
     assert.equal(await run(true, new Error('отказ'))('/settings'), 'Error');
   });
 }
+
+// ---------------------------------------------------------------- the importer (reliability)
+test('the importer keeps a broken model from aborting the rest, and rejects a non-Cubism3 moc', async () => {
+  const importer = createRequire(import.meta.url)('../companion/importer.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'l2d-import-'));
+  const models = fs.mkdtempSync(path.join(os.tmpdir(), 'l2d-models-'));
+  try {
+    // a valid, minimal Cubism 3 model
+    fs.mkdirSync(path.join(root, 'good', 'textures'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'good', 'test.moc3'), 'MOC3' + '0'.repeat(60));
+    fs.writeFileSync(path.join(root, 'good', 'textures', 'tex.png'), 'not-a-real-png-but-nonempty');
+    fs.writeFileSync(path.join(root, 'good', 'test.model3.json'), JSON.stringify({ Version: 3, FileReferences: { Moc: 'test.moc3', Textures: ['textures/tex.png'], Motions: {}, Expressions: [] } }));
+    // a model whose .moc3 is not a Cubism 3 file
+    fs.mkdirSync(path.join(root, 'bad'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'bad', 'bad.moc3'), 'XXXX-not-a-model');
+    fs.writeFileSync(path.join(root, 'bad', 'tex.png'), 'x');
+    fs.writeFileSync(path.join(root, 'bad', 'bad.model3.json'), JSON.stringify({ FileReferences: { Moc: 'bad.moc3', Textures: ['tex.png'] } }));
+    // a model whose .model3.json is not valid JSON
+    fs.mkdirSync(path.join(root, 'broken'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'broken', 'broken.model3.json'), '{ not json');
+
+    const [result] = await importer.importPaths([root], models);
+    assert.equal(result.imported.length, 1, 'the valid model is still imported');
+    assert.equal(result.problems.length, 2, 'each broken model is reported, none is fatal');
+    assert.ok(result.problems.some((p) => /Cubism 3\+|неверный формат/.test(p)), 'a non-Cubism3 moc is rejected: ' + result.problems.join(' | '));
+    assert.ok(result.problems.some((p) => /повреждён/.test(p)), 'a broken .model3.json is reported: ' + result.problems.join(' | '));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(models, { recursive: true, force: true });
+  }
+});

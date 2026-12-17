@@ -465,9 +465,16 @@ function characterCatalog(id) {
     const man = JSON.parse(readFileSync(join(MODELS_DIR, id, 'character.json'), 'utf8'));
     const pick = (x) => String((x && (x.label || x.original || x.key)) || '').trim();
     const uniq = (list) => [...new Set(list.filter(Boolean))];
+    const emotions = (Array.isArray(cat.expressions) ? cat.expressions : []).map(pick);
+    // User emotions (models/<id>/emotions.json) are part of her face too.
+    try {
+      const raw = JSON.parse(readFileSync(join(MODELS_DIR, id, 'emotions.json'), 'utf8'));
+      const arr = Array.isArray(raw) ? raw : (Array.isArray(raw.emotions) ? raw.emotions : []);
+      for (const e of arr) if (e && typeof e.name === 'string' && e.name) emotions.push(e.name);
+    } catch {}
     data = {
       title: String(man.displayName || man.id || id),
-      emotions: uniq((Array.isArray(cat.expressions) ? cat.expressions : []).map(pick)),
+      emotions: uniq(emotions),
       motions: uniq((Array.isArray(cat.motions) ? cat.motions : []).flatMap((g) => (Array.isArray(g.items) ? g.items : []).map(pick))),
     };
   } catch { data = null; }
@@ -483,6 +490,7 @@ function bodyPrompt() {
   if (cat.emotions.length) parts.push(`Эмоции: ${cat.emotions.join(', ')}.`);
   if (cat.motions.length) parts.push(`Движения: ${cat.motions.join(', ')}.`);
   parts.push('Когда в ответе есть чувство, покажи его телом: вызови live2d_act с подписью эмоции или движения — не чаще одного раза за ответ, без театра. Нет подходящего — не вызывай.');
+  parts.push('Взгляд сам идёт за курсором, а когда он замер — на активное окно; перевести его можно так: live2d_act с look «window», «cursor» или «front».');
   return parts.join(' ');
 }
 function publishBody(ctx) {
@@ -495,6 +503,13 @@ function publishBody(ctx) {
     });
   } catch {}
 }
+
+// The gaze has three resting places: the window in use, the cursor, and straight ahead.
+const LOOK_TARGETS = {
+  window: 'window', окно: 'window',
+  cursor: 'cursor', курсор: 'cursor',
+  front: 'front', вперёд: 'front', вперед: 'front', прямо: 'front', нейтрально: 'front',
+};
 
 function apply(ctx) {
   watchProviderKey(ctx);
@@ -525,13 +540,15 @@ function apply(ctx) {
   // Names are matched against the character's own catalog, so the agent may pass the Russian label.
   ctx.tools.register(defineTool({
     name: 'live2d_act',
-    description: 'Покажи что-то телом персонажа: эмоцию, движение, жест — или верни лицо в покой. ' +
+    description: 'Покажи что-то телом персонажа: эмоцию, движение, жест, взгляд — или верни лицо в покой. ' +
       'Передавай подпись из каталога персонажа (по-русски или оригинальную), например эмоции «Прищур», «Пот», «Плачет», движение «Ожидание». ' +
+      'Взгляд переводится через look: «window» — на активное окно, «cursor» — на курсор, «front» — снова прямо. ' +
       'Вызывай, когда в ответе есть чувство, не чаще одного раза на ответ. Точный список — list_live2d_actions.',
     parameters: {
       emotion: { type: 'string', description: 'Подпись выражения, например «Прищур» или «Пот».' },
       motion: { type: 'string', description: 'Подпись движения, например «Ожидание».' },
       gesture: { type: 'string', description: 'Подпись аксессуара, который показывается на секунду.' },
+      look: { type: 'string', description: 'Куда посмотреть: «window» — на активное окно, «cursor» — на курсор, «front» — прямо перед собой.' },
       seconds: { type: 'integer', description: 'Сколько держать (по умолчанию 3; 0 — до следующего действия).' },
       clear: { type: 'boolean', description: 'true — вернуть нейтральное лицо и остановить движение.' },
     },
@@ -579,7 +596,9 @@ function apply(ctx) {
         const hit = find(expressions, a.emotion, ['key', 'label', 'original']);
         if (!hit) problems.push('нет выражения «' + a.emotion + '»');
         else {
-          const bad = refusal(await http('/command', { name: 'set_expression', args: { name: hit.key || hit.original, seconds: hold } }), 'выражение не применилось');
+          const args = { name: hit.key || hit.original, seconds: hold };
+          if (hit.params && typeof hit.params === 'object') args.params = hit.params;   // a user emotion is a set of parameter values
+          const bad = refusal(await http('/command', { name: 'set_expression', args }), 'выражение не применилось');
           if (bad) problems.push(bad); else applied.emotion = hit.label || hit.key;
         }
       }
@@ -587,6 +606,14 @@ function apply(ctx) {
         // Accessories are not part of the catalog: a name that does not exist comes back as an error.
         try { await http('/props', { op: 'show', name: a.gesture }); applied.gesture = a.gesture; }
         catch (e) { problems.push(String((e && e.message) || 'жест не найден')); }
+      }
+      if (a.look) {
+        const want = LOOK_TARGETS[String(a.look).trim().toLowerCase()];
+        if (!want) problems.push('не знаю, куда смотреть: «' + a.look + '» — есть window, cursor, front');
+        else {
+          const bad = refusal(await http('/command', { name: 'look_at', args: { target: want } }), 'взгляд не перевёлся');
+          if (bad) problems.push(bad); else applied.look = want;
+        }
       }
       if (!Object.keys(applied).length) {
         return {
@@ -847,6 +874,24 @@ function apply(ctx) {
         const body = await readJson(req);
         if (!PROP_OPS.includes(body.op)) { sendJson(res, 200, { ok: false, error: 'Неизвестная операция.' }); return; }
         sendJson(res, 200, await http('/props', body, IMPORT_TIMEOUT));
+      },
+    });
+
+    // ---- Parameter map: per-model sliders (set/reset) and user emotions (save/remove).
+    const PARAM_OPS = ['set', 'reset', 'save', 'remove'];
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-live2d/parameters',
+      handler: async (req, res) => {
+        try {
+          if (req.method === 'GET') { sendJson(res, 200, await http('/parameters')); return; }
+          if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+          const body = await readJson(req);
+          if (!PARAM_OPS.includes(body.op)) { sendJson(res, 200, { ok: false, error: 'Неизвестная операция.' }); return; }
+          const result = await http('/parameters', body, 15000);
+          if (body.op === 'save' || body.op === 'remove') catalogCache.delete(String(activeModelId || ''));
+          sendJson(res, 200, result);
+        } catch (e) { sendJson(res, 200, { ok: false, error: e.message }); }
       },
     });
     webServer.register({

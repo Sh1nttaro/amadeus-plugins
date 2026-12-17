@@ -40,6 +40,7 @@ const api = {
   setVisible: (visible) => electron.ipcRenderer.send("window:visible", visible),
   setInteractive: (interactive) => electron.ipcRenderer.send("window:interactive", interactive),
   windows: () => electron.ipcRenderer.invoke("desktop:windows"),
+  foreground: () => electron.ipcRenderer.invoke("desktop:foreground"),
   windowBounds: (hwnd) => electron.ipcRenderer.invoke("desktop:windowBounds", hwnd),
   perch: (hwnd) => electron.ipcRenderer.invoke("desktop:perch", hwnd),
   speak: (speech) => electron.ipcRenderer.send("bubble:speak", speech),

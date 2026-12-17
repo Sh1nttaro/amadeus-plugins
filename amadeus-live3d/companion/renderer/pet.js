@@ -17,6 +17,7 @@ const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 // ------------------------------------------------------------------ renderer
 const canvas = document.getElementById('c');
+window.__captureView = null;
 const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' });
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -51,9 +52,22 @@ function drawArea(x, y, w, h) {
 // pixels; pet.scale converts (px per meter). The orthographic camera maps meters to pixels.
 function fitCamera() {
   const k = pxPerM;
-  camera.left = 0; camera.right = W / k; camera.top = H / k; camera.bottom = 0;
+  const capture = window.__captureView;
+  const viewW = capture ? capture.width : W, viewH = capture ? capture.height : H;
+  camera.left = capture ? capture.x / k : 0;
+  camera.right = camera.left + viewW / k;
+  camera.top = capture ? (H - capture.y) / k : H / k;
+  camera.bottom = camera.top - viewH / k;
   camera.updateProjectionMatrix();
 }
+window.__setCaptureView = (view) => {
+  if (view && ![view.x, view.y, view.width, view.height].every(Number.isFinite)) throw new Error('Invalid capture bounds.');
+  window.__captureView = view || null;
+  if (view) drawArea(view.x, view.y, view.width, view.height);
+  renderer.setClearColor(0x000000, view ? 1 : 0);
+  if (!view) resize(); else fitCamera();
+  return true;
+};
 window.addEventListener('resize', resize);
 resize();
 
@@ -467,7 +481,18 @@ function parseVMD(buffer) {
     if (f > last) last = f;
   }
   for (const k in bones) bones[k].sort((a, b) => a.f - b.f);
-  return { bones, last };
+  // face/morph keyframes (expressions): name[15] + frame[4] + weight[4], linear interpolation
+  const morphs = {};
+  if (o + 4 <= u8.length) {
+    const mcount = dv.getUint32(o, true); o += 4;
+    if (o + mcount * 23 <= u8.length) for (let i = 0; i < mcount; i++, o += 23) {
+      const name = toHalf(str(o, 15)).trim();
+      if (!name) continue;
+      (morphs[name] = morphs[name] || []).push({ f: dv.getUint32(o + 15, true), w: dv.getFloat32(o + 19, true) });
+    }
+  }
+  for (const k in morphs) morphs[k].sort((a, b) => a.f - b.f);
+  return { bones, morphs, last };
 }
 function bezierY(x, x1, y1, x2, y2) {
   if (x1 === y1 && x2 === y2) return x;
@@ -637,7 +662,53 @@ function bakeVMD(vmd, vrm, name = 'vmd') {
   tracks.push(new THREE.VectorKeyframeTrack(N.hips.node.name + '.position', times, hipsPos));
   const clip = new THREE.AnimationClip(name, (frames - 1) / VMD_FPS, tracks);
   clip.keepRoot = true;                                  // drift already removed, sway kept
+  const face = bakeVMDFace(vmd, frames);                 // MMD face morphs → VRM presets
+  if (face) clip.userData = { face };
   return clip;
+}
+// MMD face morph names → VRM expression preset (five standard presets + blink + lip-sync vowels).
+// Names are already half-width-kana normalised by parseVMD's toHalf(); weights blend per frame.
+const VMD_FACE = {
+  '笑い': 'happy', 'にこり': 'happy', 'にこっ': 'happy', 'にっこり': 'happy', '笑': 'happy', 'にやり': 'happy', 'にやにや': 'happy', 'ワ': 'happy', '照れ': 'happy',
+  '怒り': 'angry', '青筋': 'angry', 'じと目': 'angry',
+  '困る': 'sad', 'かなり困る': 'sad',
+  'びっくり': 'surprised', 'はぅ': 'surprised', 'なぬ!': 'surprised', '青ざめ': 'surprised',
+  '真面目': 'relaxed', 'なごみ': 'relaxed',
+  'まばたき': 'blink', 'ウィンク': 'blink', 'ウィンク2': 'blink', 'ウィンク右': 'blink', 'ｳｨﾝｸ2右': 'blink',
+  'あ': 'aa', 'い': 'ih', 'い2': 'ih', 'う': 'ou', 'え': 'ee', 'お': 'oh',
+};
+function sampleMorph(keys, f) {
+  if (!keys || !keys.length) return 0;
+  if (f <= keys[0].f || keys.length === 1) return keys[0].w;
+  if (f >= keys[keys.length - 1].f) return keys[keys.length - 1].w;
+  let lo = 0, hi = keys.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (keys[m].f <= f) lo = m; else hi = m; }
+  const a = keys[lo], b = keys[hi], x = (f - a.f) / (b.f - a.f);
+  return a.w + (b.w - a.w) * x;
+}
+/** Bake VMD face morphs into per-preset per-frame weights (30 fps). Only live presets are kept. */
+function bakeVMDFace(vmd, frames) {
+  const M = vmd.morphs;
+  if (!M) return null;
+  const src = {};
+  for (const [mname, keys] of Object.entries(M)) {
+    const preset = VMD_FACE[mname];
+    if (preset) (src[preset] = src[preset] || []).push(keys);
+  }
+  const out = {};
+  for (const [preset, lists] of Object.entries(src)) {
+    const arr = new Float32Array(frames);
+    let live = false;
+    for (let f = 0; f < frames; f++) {
+      let v = 0;
+      for (const keys of lists) v = Math.max(v, sampleMorph(keys, f));
+      v = clamp(v, 0, 1);
+      arr[f] = v;
+      if (v > 0.02) live = true;
+    }
+    if (live) out[preset] = arr;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 
@@ -883,19 +954,23 @@ function base(state, t) {
   const br = Math.sin(mo.breathPhase || 0);
   const brUp = (br + 1) * 0.5;
   // relaxed arms with a little life in them
-  const armSway = noise(t * 0.6, 4.1) * 0.03;
+  const armSway = noise(t * 0.6, 4.1) * 0.045;
   set('leftShoulder', 0, 0, brUp * 0.02); set('rightShoulder', 0, 0, -brUp * 0.02);
-  set('leftUpperArm', 0.06 + armSway, 0.05, -1.24 - brUp * 0.02); set('rightUpperArm', 0.06 - armSway, -0.05, 1.24 + brUp * 0.02);
-  set('leftLowerArm', 0, -0.32 + noise(t * 0.5, 7) * 0.05, 0); set('rightLowerArm', 0, 0.32 + noise(t * 0.5, 9) * 0.05, 0);
-  set('leftHand', 0.05, 0, -0.12); set('rightHand', 0.05, 0, 0.12);
+  set('leftUpperArm', 0.1 + armSway, 0.04, -1.32 - brUp * 0.02); set('rightUpperArm', 0.1 - armSway, -0.04, 1.32 + brUp * 0.02);
+  set('leftLowerArm', 0, -0.38 + noise(t * 0.5, 7) * 0.05, 0); set('rightLowerArm', 0, 0.38 + noise(t * 0.5, 9) * 0.05, 0);
+  set('leftHand', 0.08, 0, -0.1); set('rightHand', 0.08, 0, 0.1);
   set('spine', br * 0.012, 0, 0); set('chest', br * 0.022, 0, 0); set('upperChest', br * 0.012, 0, 0);
   mo.curlL = mo.curlR = 0.32;
   if (STANDING.has(state)) {
-    // slow weight shift from foot to foot + micro sway
-    const shift = (Math.sin(t * 0.32) * 0.04 + noise(t * 0.25, 1.3) * 0.015) * (1 - mo.gait);
+    // contrapposto: weight on one leg, hips and shoulders tilt in opposite directions into a
+    // soft S. A slow bias picks a preferred leg (settled, not a metronome); a gentle sway keeps
+    // it alive, and the amplitude breathes so it never reads as a machine.
+    const bias = noise(t * 0.12, 21) * 0.06;
+    const sway = Math.sin(t * 0.3 + noise(t * 0.07, 11) * 0.6) * (0.05 + 0.02 * Math.sin(t * 0.11 + 2));
+    const shift = (bias + sway + noise(t * 0.25, 1.3) * 0.015) * (1 - mo.gait);
     set('hips', 0, noise(t * 0.2, 2) * 0.03, shift);
     set('spine', br * 0.012 + noise(t * 0.3, 5) * 0.01, noise(t * 0.27, 6) * 0.02, -shift * 0.8);
-    set('neck', noise(t * 0.35, 8) * 0.015, 0, shift * 0.3);
+    set('neck', noise(t * 0.35, 8) * 0.015, 0, shift * 0.35);
     set('leftUpperLeg', 0, 0, -shift * 0.6); set('rightUpperLeg', 0, 0, -shift * 0.6);
     set('leftLowerLeg', Math.max(0, shift) * 0.9, 0, 0); set('rightLowerLeg', Math.max(0, -shift) * 0.9, 0, 0);
     set('leftFoot', -Math.max(0, shift) * 0.4, 0, shift * 0.5); set('rightFoot', -Math.max(0, -shift) * 0.4, 0, shift * 0.5);
@@ -904,7 +979,7 @@ function base(state, t) {
     // knuckles under the chin, the other hand holds that elbow, head tilted
     set('neck', 0.05, 0, 0.08); set('head', 0.04, 0.06, 0.1 + Math.sin(t * 0.7) * 0.03);
     set('rightHand', 0.5, 0, 0.2); set('spine', 0.04, 0, 0);
-    reachFor('right', { at: ['head', [-0.01, 0.0, 0.1]], pole: [-0.35, -1, 0.5], reach: 0.55, curl: 0.95, w: 1 });
+    reachFor('right', { at: ['head', [-0.01, -0.075, 0.1]], pole: [-0.5, -1, 0.3], reach: 0.8, curl: 0.75, w: 1 });
     reachFor('left', { at: ['rightLowerArm', [0, -0.03, 0.035]], pole: [0.6, -1, 0.3], reach: 0.65, curl: 0.45, w: 1 });
   }
   if (state === 'typing') {
@@ -985,16 +1060,19 @@ function base(state, t) {
   if (g > 0.001) {
     const ph = mo.phase * Math.PI * 2;
     const s = Math.sin(ph), c = Math.cos(ph);
-    const kneeL = Math.max(0, Math.sin(ph + 0.9)), kneeR = Math.max(0, Math.sin(ph + Math.PI + 0.9));
+    // knee: base bend stays ~15deg so the stance leg never locks straight, and the swing
+    // leg folds gently (soft max, no hard click at the top of the lift)
+    const kL = Math.sin(ph + 0.9), kR = Math.sin(ph + Math.PI + 0.9);
+    const kneeL = Math.log(1 + Math.exp(6 * kL)) / 6, kneeR = Math.log(1 + Math.exp(6 * kR)) / 6;
     p.leftUpperLeg = add(p.leftUpperLeg, -0.42 * s * g, 0, 0); p.rightUpperLeg = add(p.rightUpperLeg, 0.42 * s * g, 0, 0);
-    p.leftLowerLeg = add(p.leftLowerLeg, (0.12 + 0.85 * kneeL) * g, 0, 0); p.rightLowerLeg = add(p.rightLowerLeg, (0.12 + 0.85 * kneeR) * g, 0, 0);
+    p.leftLowerLeg = add(p.leftLowerLeg, (0.26 + 0.7 * kneeL) * g, 0, 0); p.rightLowerLeg = add(p.rightLowerLeg, (0.26 + 0.7 * kneeR) * g, 0, 0);
     p.leftFoot = add(p.leftFoot, 0.25 * Math.sin(ph - 0.6) * g, 0, 0); p.rightFoot = add(p.rightFoot, -0.25 * Math.sin(ph - 0.6) * g, 0, 0);
     const as = Math.sin(ph - 0.25);
     p.leftUpperArm = add(p.leftUpperArm, 0.32 * as * g, 0, 0.04 * g); p.rightUpperArm = add(p.rightUpperArm, -0.32 * as * g, 0, -0.04 * g);
     p.leftLowerArm = add(p.leftLowerArm, 0, -0.22 * Math.max(0, -as) * g, 0); p.rightLowerArm = add(p.rightLowerArm, 0, 0.22 * Math.max(0, as) * g, 0);
-    p.hips = add(p.hips, 0, 0.1 * s * g, 0.035 * c * g);
-    p.spine = add(p.spine, 0.06 * g, -0.08 * s * g, 0);
-    p.chest = add(p.chest, 0, -0.04 * s * g, 0);
+    p.hips = add(p.hips, 0, 0.12 * s * g, 0.04 * c * g);
+    p.spine = add(p.spine, 0.06 * g, -0.09 * s * g, 0);
+    p.chest = add(p.chest, 0, -0.06 * s * g, 0);
     p.head = add(p.head, -0.03 * g, 0.05 * s * g, 0);
     mo.bob = (Math.abs(c) - 0.6) * 0.022 * g;         // up on the passing pose, down on contact
   }
@@ -1020,7 +1098,7 @@ const GESTURES = {
     p.spine = add(p.spine, -0.18 * k, 0, 0); p.chest = add(p.chest, -0.1 * k, 0, 0); p.head = add(p.head, -0.25 * k, 0, 0);
     p.leftFoot = add(p.leftFoot, 0.3 * k, 0, 0); p.rightFoot = add(p.rightFoot, 0.3 * k, 0, 0);
   }, face: (k) => ({ relaxed: 0.6 * k, blink: 0.75 * k }) },
-  yawn: { dur: 3.2, a: 0.8, r: 0.9, ik(k, t) { reachFor('right', { at: ['head', [0.0, 0.045, 0.115]], pole: [-0.6, -1, 0.3], reach: 0.7, curl: 0.3, w: k }); }, f(p, k) {
+  yawn: { dur: 3.2, a: 0.8, r: 0.9, ik(k, t) { reachFor('right', { at: ['head', [0.0, -0.05, 0.11]], pole: [-0.55, -1, 0.2], reach: 0.7, curl: 0.45, w: k }); }, f(p, k) {
     p.rightUpperArm = mix(p.rightUpperArm, [-0.95, 0.2, 1.0], k); p.rightLowerArm = mix(p.rightLowerArm, [0, 2.1, 0.1], k); p.rightHand = mix(p.rightHand, [0.3, 0, 0.2], k);
     p.head = add(p.head, -0.22 * k, 0, 0.05 * k); p.chest = add(p.chest, -0.05 * k, 0, 0);
   }, face: (k) => ({ aa: 0.75 * k, blink: 0.65 * k, relaxed: 0.3 * k }) },
@@ -1036,7 +1114,7 @@ const GESTURES = {
     p.leftUpperLeg = add(p.leftUpperLeg, -Math.max(0, s) * 0.25 * k, 0, 0); p.rightUpperLeg = add(p.rightUpperLeg, -Math.max(0, -s) * 0.25 * k, 0, 0);
     mo.bob += (b - 0.5) * 0.03 * k;
   }, face: (k) => ({ happy: 0.8 * k }) },
-  bow: { dur: 2.4, a: 0.7, r: 0.8, ik(k, t) { reachFor('left', { at: ['hips', [0.04, -0.12, 0.12]], pole: [1, -1, 0.3], reach: 0.8, curl: 0.3, w: k * 0.9 }); reachFor('right', { at: ['hips', [-0.04, -0.12, 0.12]], pole: [-1, -1, 0.3], reach: 0.8, curl: 0.3, w: k * 0.9 }); }, f(p, k) { p.spine = add(p.spine, 0.42 * k, 0, 0); p.chest = add(p.chest, 0.18 * k, 0, 0); p.head = add(p.head, 0.2 * k, 0, 0); p.leftUpperArm = mix(p.leftUpperArm, [-0.2, 0.3, -1.3], k); p.rightUpperArm = mix(p.rightUpperArm, [-0.2, -0.3, 1.3], k); } , face: (k) => ({ relaxed: 0.5 * k }) },
+  bow: { dur: 2.4, a: 0.7, r: 0.8, ik(k, t) { reachFor('left', { at: ['hips', [0.04, -0.12, 0.12]], pole: [1, -1, 0.3], reach: 0.8, curl: 0.3, w: k * 0.9 }); reachFor('right', { at: ['hips', [-0.04, -0.12, 0.12]], pole: [-1, -1, 0.3], reach: 0.8, curl: 0.3, w: k * 0.9 }); }, f(p, k) { p.spine = add(p.spine, 0.5 * k, 0, 0); p.chest = add(p.chest, 0.22 * k, 0, 0); p.head = add(p.head, 0.2 * k, 0, 0); p.leftUpperArm = mix(p.leftUpperArm, [-0.2, 0.3, -1.3], k); p.rightUpperArm = mix(p.rightUpperArm, [-0.2, -0.3, 1.3], k); } , face: (k) => ({ relaxed: 0.5 * k }) },
   look_around: { dur: 3.8, a: 0.6, r: 0.8, f(p, k, t) { const y = Math.sin(t * 1.5) * 0.55; p.head = add(p.head, 0.04 * k, y * k, 0); p.neck = add(p.neck, 0, y * 0.25 * k, 0); p.spine = add(p.spine, 0, y * 0.1 * k, 0); } },
   shrug: { dur: 2.0, a: 0.4, r: 0.6, ik(k, t) { reachFor('left', { at: ['hips', [0.34, 0.1, 0.18]], pole: [1, -0.3, -0.7], reach: 0.9, curl: 0.08, w: k }); reachFor('right', { at: ['hips', [-0.34, 0.1, 0.18]], pole: [-1, -0.3, -0.7], reach: 0.9, curl: 0.08, w: k }); }, f(p, k) {
     p.leftShoulder = add(p.leftShoulder, 0, 0, 0.22 * k); p.rightShoulder = add(p.rightShoulder, 0, 0, -0.22 * k);
@@ -1076,8 +1154,11 @@ const GESTURES = {
     reachFor('right', { at: ['hips', [-0.05, -0.02, -0.17]], pole: [-1, -1, 0.4], reach: 0.75, curl: 0.4, w: k * 0.85 });
   } },
   swat: { dur: 1.1, a: 0.12, r: 0.45, ik(k, t) { const s = ease(t / 0.35) - ease((t - 0.45) / 0.3); reachFor('right', { at: ['chest', [-0.12 - s * 0.22, 0.06 + s * 0.06, 0.18 + s * 0.12]], pole: [-1, -0.4, 0.2], reach: 1, curl: 0.15, w: k, palm: [-0.3, 0, 1] }); }, f(p, k) { p.spine = add(p.spine, -0.06 * k, -0.12 * k, 0); p.head = add(p.head, 0.05 * k, 0.1 * k, 0); }, face: (k) => ({ angry: 0.9 * k }) },
-  giggle: { dur: 2.5, a: 0.25, r: 0.55, ik(k, t) { const s = Math.sin(t * 16) * 0.006; reachFor('right', { at: ['head', [-0.005, 0.035 + s, 0.115]], pole: [-0.4, -1, 0.25], reach: 0.8, curl: 0.55, w: k }); }, f(p, k, t) { const s = Math.sin(t * 16) * 0.025 * k; p.leftShoulder = add(p.leftShoulder, 0, 0, s); p.rightShoulder = add(p.rightShoulder, 0, 0, -s); p.head = add(p.head, 0.06 * k, 0, 0.1 * k); p.rightUpperArm = mix(p.rightUpperArm, [-0.95, 0.2, 1.0], k * 0.8); p.rightLowerArm = mix(p.rightLowerArm, [0, 2.0, 0], k * 0.8); }, face: (k) => ({ happy: 1 * k, blink: 0.55 * k }) },
+  giggle: { dur: 2.5, a: 0.25, r: 0.55, ik(k, t) { const s = Math.sin(t * 16) * 0.006; reachFor('right', { at: ['head', [-0.01, -0.045 + s, 0.10]], pole: [-0.5, -1, 0.1], reach: 0.8, curl: 0.65, w: k }); }, f(p, k, t) { const s = Math.sin(t * 16) * 0.025 * k; p.leftShoulder = add(p.leftShoulder, 0, 0, s); p.rightShoulder = add(p.rightShoulder, 0, 0, -s); p.head = add(p.head, 0.06 * k, 0, 0.1 * k); p.rightUpperArm = mix(p.rightUpperArm, [-0.95, 0.2, 1.0], k * 0.8); p.rightLowerArm = mix(p.rightLowerArm, [0, 2.0, 0], k * 0.8); }, face: (k) => ({ happy: 1 * k, blink: 0.55 * k }) },
 };
+// facial expression layered onto one-shot mocap clips (BVH/Mixamo animate only the body,
+// not the blend shapes, so the face is supplied procedurally for the clip's duration)
+const CLIP_FACE = { angry: { angry: 1 }, sad: { sad: 1 }, surprised: { surprised: 1 }, happy: { happy: 1 } };
 function mix(a, b, k) { a = a || [0, 0, 0]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]; }
 
 // emotion body language, driven by the smoothed facial emotion weights (so body and face agree)
@@ -1105,22 +1186,23 @@ const MOODS = {
     label: 'Радость', face: { happy: 1 }, look: () => [-0.06, 0],
     body(p, t, k) {
       p.spine = add(p.spine, -0.05 * k, 0, 0); p.chest = add(p.chest, -0.04 * k, 0, 0);
-      p.head = add(p.head, -0.05 * k, 0, Math.sin(t * 2.2) * 0.08 * k);
-      p.hips = add(p.hips, 0, Math.sin(t * 2.2) * 0.04 * k, 0);
-      mo.bob += Math.max(0, Math.sin(t * 4.4)) * 0.007 * k;
+      p.head = add(p.head, -0.05 * k, 0, Math.sin(t * 2.2) * 0.1 * k);
+      p.hips = add(p.hips, 0, Math.sin(t * 2.2) * 0.05 * k, 0);
+      mo.bob += Math.max(0, Math.sin(t * 4.4)) * 0.014 * k;
     },
     arms(t, k, both) { both(['head', [0.03, -0.075, 0.12]], [0.8, -1, 0.1], 0.35, 0.45, k * 0.95, [0, 0.95, -0.3], [-0.75, 0.3, -0.6]); },   // chin on the hands
   },
   excited: {
-    label: 'Восторг', face: { happy: 1, surprised: 0.25 }, mouth: { aa: 0.45 }, look: () => [-0.1, 0],
+    label: 'Восторг', face: { happy: 1, surprised: 0.15 }, mouth: { aa: 0.84 }, blink: (t) => 0.1 + Math.pow(Math.max(0, Math.sin(t * 4.4)), 5) * 0.34, look: () => [-0.05, 0],
     body(p, t, k) {
-      const b = Math.abs(Math.sin(t * 6.2));
-      mo.bob += b * 0.012 * k;
-      p.spine = add(p.spine, -0.06 * k, 0, 0); p.chest = add(p.chest, -0.05 * k, 0, 0);
-      p.head = add(p.head, -0.08 * k, 0, Math.sin(t * 3.1) * 0.07 * k);
-      p.hips = add(p.hips, 0, Math.sin(t * 3.1) * 0.05 * k, 0);
+      const b = Math.abs(Math.sin(t * 7.2));
+      mo.bob += b * 0.045 * k;
+      p.spine = add(p.spine, -0.09 * k, 0, 0); p.chest = add(p.chest, -0.07 * k, 0, 0);
+      p.head = add(p.head, -0.09 * k, 0, 0.06 * k + Math.sin(t * 3.6) * 0.11 * k);
+      p.hips = add(p.hips, 0, Math.sin(t * 3.6) * 0.07 * k, 0);
+      p.leftShoulder = add(p.leftShoulder, 0, 0, b * 0.06 * k); p.rightShoulder = add(p.rightShoulder, 0, 0, -b * 0.06 * k);
     },
-    arms(t, k, both) { const pump = Math.sin(t * 6.2) * 0.025; both(['chest', [0.1, 0.05 + pump, 0.17]], [1, -1, 0], 0.3, 1.2, k, [-1, 0, 0.1]); },   // fists pumping
+    arms(t, k, both) { const pump = Math.sin(t * 7.2) * 0.055; both(['chest', [0.065, 0.075 + pump, 0.19]], [1, -1, 0], 0.35, 0.7, k, [-1, 0, 0.1]); },   // fists together at the upper chest, pumping
   },
   love: {
     label: 'Нежность', face: { happy: 0.75, relaxed: 0.45 }, blink: (t) => 0.15 + Math.max(0, Math.sin(t * 0.9)) * 0.35, look: () => [0.02, 0],
@@ -1129,7 +1211,7 @@ const MOODS = {
       p.hips = add(p.hips, 0, Math.sin(t * 0.9) * 0.05 * k, Math.sin(t * 0.9) * 0.015 * k);
       p.spine = add(p.spine, 0.02 * k, 0, -0.03 * k);
     },
-    arms(t, k, both) { both(['chest', [0.03, 0.07, 0.15]], [1, -1, -0.2], 0.5, 0.5, k * 0.95, [-0.35, 0, -0.95], [-0.5, 0.85, 0]); },   // hands together at the heart
+    arms(t, k, both) { both(['chest', [0.01, 0.06, 0.20]], [1, -1, -0.2], 0.5, 0.5, k * 0.95, [-0.35, 0, -0.95], [-0.5, 0.85, 0]); },   // hands together at the heart
   },
   proud: {
     label: 'Гордость', face: { happy: 0.55, relaxed: 0.25 }, look: () => [-0.14, 0.05],
@@ -1157,7 +1239,7 @@ const MOODS = {
     },
     arms(t, k, both, busy) {
       if (!busy('right')) reachFor('right', { at: ['head', [-0.005, -0.075, 0.1]], pole: [-0.5, -1, 0.3], reach: 0.8, curl: 0.75, w: k });                                   // fingers at the chin
-      if (!busy('left')) reachFor('left', { at: ['chest', [-0.06, -0.19, 0.13]], pole: [1, -0.6, 0.3], reach: 0.6, curl: 0.45, w: k * 0.9, palm: [0, 1, 0] });                 // supporting the elbow
+      if (!busy('left')) reachFor('left', { at: ['rightLowerArm', [0, -0.025, 0.025]], pole: [0.6, -1, 0.3], reach: 0.65, curl: 0.45, w: k * 0.9, palm: [0, 1, 0] });                // supporting just below the elbow
     },
   },
   surprised: {
@@ -1168,7 +1250,7 @@ const MOODS = {
       p.leftShoulder = add(p.leftShoulder, 0, 0, 0.1 * s * k); p.rightShoulder = add(p.rightShoulder, 0, 0, -0.1 * s * k);
       mo.bob += s * 0.01 * k;
     },
-    arms(t, k, both) { both(['chest', [0.06, 0.04, 0.14]], [1, -1, 0], 0.9, 0.12, k * 0.9, [0, 0, -1], [-0.45, 0.89, 0]); },   // palms flat on the chest
+    arms(t, k, both) { both(['chest', [0.02, 0.05, 0.14]], [1, -1, 0], 0.9, 0.12, k * 0.9, [0, 0, -1], [-0.45, 0.89, 0]); },   // palms flat on the chest
   },
   scared: {
     label: 'Испуг', face: { surprised: 0.65, sad: 0.55 }, mouth: { oh: 0.25 }, look: (t) => [0.02, noise(t * 1.5, 7) * 0.35], intro: 1,
@@ -1191,7 +1273,7 @@ const MOODS = {
       p.hips = add(p.hips, 0, Math.sin(t * 1.3) * 0.06 * k, 0);
       p.leftUpperLeg = add(p.leftUpperLeg, 0, 0, -0.04 * k); p.rightUpperLeg = add(p.rightUpperLeg, 0, 0, 0.04 * k);   // knees in
     },
-    arms(t, k, both) { both(['hips', [0.03, -0.04, 0.17]], [0.7, -1, 0.3], 0.75, 0.3 + Math.sin(t * 5) * 0.15, k * 0.9, [-1, 0.2, 0.1]); },   // fiddling fingers in front
+    arms(t, k, both) { both(['head', [0.12, -0.08, 0.11]], [0.7, -1, 0.3], 0.75, 0.05, k * 0.9, [-1, 0, 0], [0, 1, 0]); },   // open palms on the cheeks, fingers point up
   },
   sad: {
     label: 'Грусть', face: { sad: 0.9 }, look: () => [0.12, 0],
@@ -1201,7 +1283,7 @@ const MOODS = {
       p.leftShoulder = add(p.leftShoulder, 0, -0.12 * k, -0.06 * k); p.rightShoulder = add(p.rightShoulder, 0, 0.12 * k, 0.06 * k);
       p.hips = add(p.hips, 0, 0, Math.sin(t * 0.8) * 0.02 * k);
     },
-    arms(t, k, both) { both(['hips', [0.035, -0.06, 0.17]], [0.7, -1, 0.3], 0.8, 0.5, k * 0.85, [-1, 0.25, 0]); },   // hands clasped low
+    arms(t, k, both) { both(['hips', [0.01, -0.04, 0.14]], [0.7, -1, 0.3], 0.8, 0.5, k * 0.85, [-1, 0.25, 0]); },   // hands clasped low
   },
   pout: {
     label: 'Обида', face: { angry: 0.45, sad: 0.3 }, mouth: { ou: 0.45 }, look: (t) => (Math.sin(t * 0.7) > 0.85 ? [-0.05, 0.15] : [-0.08, 0.6]),
@@ -1210,15 +1292,15 @@ const MOODS = {
       p.chest = add(p.chest, 0, 0.1 * k, 0);
       p.hips = add(p.hips, 0, -0.08 * k, 0);
     },
-    arms(t, k, both, busy) {                                                                    // arms crossed
-      if (!busy('left')) reachFor('left', { at: ['chest', [-0.085, -0.04, 0.13]], pole: [1, -0.2, 0.4], reach: 0.55, curl: 0.5, w: k, palm: [-0.2, 0, -1] });
-      if (!busy('right')) reachFor('right', { at: ['chest', [0.095, -0.08, 0.12]], pole: [-1, -0.2, 0.4], reach: 0.55, curl: 0.5, w: k, palm: [0.2, 0, -1] });
+    arms(t, k, both, busy) {                                                                    // arms crossed high on the chest
+      if (!busy('left')) reachFor('left', { at: ['chest', [-0.08, 0.08, 0.09]], pole: [1, -0.2, 0.4], reach: 0.55, curl: 0.5, w: k, palm: [-0.2, 0, -1] });
+      if (!busy('right')) reachFor('right', { at: ['chest', [0.08, 0.08, 0.09]], pole: [-1, -0.2, 0.4], reach: 0.55, curl: 0.5, w: k, palm: [0.2, 0, -1] });
     },
   },
   angry: {
     label: 'Злость', face: { angry: 0.95 }, look: () => [0.08, 0],
     body(p, t, k) {
-      const tr = noise(t * 18, 3) * 0.012 * k;
+      const tr = noise(t * 16, 3) * 0.02 * k;
       p.spine = add(p.spine, 0.06 * k, 0, 0); p.chest = add(p.chest, -0.04 * k, 0, 0);
       p.head = add(p.head, 0.1 * k + tr, 0, 0);
       p.leftUpperLeg = add(p.leftUpperLeg, 0, 0, 0.06 * k); p.rightUpperLeg = add(p.rightUpperLeg, 0, 0, -0.06 * k);   // wide stance
@@ -1257,7 +1339,7 @@ function moodUpdate(dt) {
     if (mood.k < 0.05) { mood.name = pet.mood.name; mood.t0 = clock.t; } else want = 0;
   }
   if (pet.sleeping) want = 0;
-  mood.k += (want - mood.k) * damp(want > mood.k ? 5 : 2.6, dt);
+  mood.k += (want - mood.k) * damp(want > mood.k ? 3.2 : 1.9, dt);
   if (!active && mood.k < 0.01) { mood.k = 0; mood.name = ''; pet.mood = null; }
 }
 const moodDef = () => (mood.name && mood.k > 0.005 ? MOODS[mood.name] : null);
@@ -1280,23 +1362,25 @@ function moodArms() {
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
 const SEGMENTS = ['Proximal', 'Intermediate', 'Distal'];
 function fingers(p) {
+  const shyFan = moodDef() === MOODS.shy ? mood.k : 0;
   for (const side of ['left', 'right']) {
     const curl = side === 'left' ? mo.curlL : mo.curlR;
     const sign = side === 'left' ? -1 : 1;
     FINGERS.forEach((f, i) => {
-      const spread = (i - 1.5) * 0.05 * (1.2 - Math.min(1, curl));
+      const spread = (i - 1.5) * (0.05 + 0.13 * shyFan) * (1.2 - Math.min(1, curl));
       const c = f === 'Index' && side === 'right' && mo.pointR ? curl * (1 - mo.pointR) : curl * (0.9 + i * 0.08);
       SEGMENTS.forEach((s, j) => {
         p[side + f + s] = [0, j === 0 ? sign * spread : 0, sign * c * (j === 0 ? 0.8 : j === 1 ? 1.1 : 0.8)];
       });
     });
-    const th = side === 'right' && mo.thumbUp ? 0.1 : Math.min(0.9, curl);
+    const th = side === 'right' && mo.thumbUp ? 0.1 : Math.min(0.9, Math.max(curl, 0.55 * shyFan));
     p[side + 'ThumbProximal'] = [0, -sign * 0.25 * th, sign * 0.15 * th];
     p[side + 'ThumbDistal'] = [0, -sign * 0.35 * th, 0];
   }
   mo.pointR = 0; mo.thumbUp = 0;
 }
 
+let fastCur = 1;                 // smoothed follow-speed multiplier (removes the grab/drop snap)
 const poseCur = new Map();     // bone -> Quaternion (smoothed)
 const layerClip = new Map(), layerOut = new Map();   // head/neck: clip value and what we wrote on top of it
 const tmpE = new THREE.Euler(), tmpQ = new THREE.Quaternion();
@@ -1308,7 +1392,7 @@ for (const side of ['left', 'right']) {
 }
 const BONES = BODY.concat(FINGER_BONES);
 // follow speed per bone: torso and head trail the limbs a little (overlapping action)
-const RATE = { hips: 7, spine: 6, chest: 5.5, upperChest: 5.5, neck: 5, head: 4.2, leftShoulder: 6, rightShoulder: 6, leftUpperArm: 7.5, rightUpperArm: 7.5, leftLowerArm: 6.5, rightLowerArm: 6.5, leftHand: 5.5, rightHand: 5.5, leftUpperLeg: 11, rightUpperLeg: 11, leftLowerLeg: 11, rightLowerLeg: 11, leftFoot: 11, rightFoot: 11 };
+const RATE = { hips: 8, spine: 7, chest: 6.5, upperChest: 6.5, neck: 6, head: 5, leftShoulder: 7, rightShoulder: 7, leftUpperArm: 8.5, rightUpperArm: 8.5, leftLowerArm: 8, rightLowerArm: 8, leftHand: 7.5, rightHand: 7.5, leftUpperLeg: 11, rightUpperLeg: 11, leftLowerLeg: 11, rightLowerLeg: 11, leftFoot: 11, rightFoot: 11 };
 
 
 
@@ -1373,7 +1457,7 @@ function twoBone(ua, la, end, T, pole) {
   const S = ua.getWorldPosition(new V3()), E0 = la.getWorldPosition(new V3()), H0 = end.getWorldPosition(new V3());
   const L1 = S.distanceTo(E0), L2 = E0.distanceTo(H0);
   const toT = T.clone().sub(S);
-  const d = clamp(toT.length(), 1e-4, (L1 + L2) * 0.999);
+  const d = clamp(toT.length(), 1e-4, (L1 + L2) * 0.999);   // reach the target; seated legs are already bent by the pose
   const dir = toT.normalize();
   const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
   const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
@@ -1392,10 +1476,10 @@ function solveLegs() {
     legIK[side] = null;
     if (!r || r.w < 0.01) continue;
     const ul = bone(side + 'UpperLeg'), ll = bone(side + 'LowerLeg'), ft = bone(side + 'Foot');
-    const T = bodyPoint('hips', r.at);
+    const T = r.world ? root.localToWorld(new V3().fromArray(r.world)) : bodyPoint('hips', r.at);
     if (!ul || !ll || !ft || !T) continue;
     const fkU = ul.quaternion.clone(), fkL = ll.quaternion.clone();
-    twoBone(ul, ll, ft, T, bodyDir(r.pole));
+    twoBone(ul, ll, ft, T, r.world ? new V3().fromArray(r.pole || [0, 0, 1]).applyQuaternion(root.quaternion).normalize() : bodyDir(r.pole));
     ul.quaternion.copy(fkU.slerp(ul.quaternion, clamp(r.w, 0, 1)));
     ll.quaternion.copy(fkL.slerp(ll.quaternion, clamp(r.w, 0, 1)));
     ul.updateMatrixWorld(true);
@@ -1451,10 +1535,12 @@ function solveArm(side, T, pole, reach) {
   const L = armLen[side];
   const ua = bone(side + 'UpperArm'), la = bone(side + 'LowerArm'), hd = bone(side + 'Hand');
   if (!L || !ua || !la || !hd) return;
-  const L1 = L.upper, L2 = L.lower + L.hand * reach;
+  const L1 = L.upper, L2 = L.lower;                        // aim the wrist: the palm rests on the body, fingers curl separately
   const S = ua.getWorldPosition(new V3());
   const toT = T.clone().sub(S);
-  const d = clamp(toT.length(), 1e-4, (L1 + L2) * 0.995);
+  const dMax = (L1 + L2) * 0.999;
+  const dMin = Math.max(Math.abs(L1 - L2), Math.sqrt(Math.max(0, L2 * L2 - L1 * L1))) + 1e-3;
+  const d = clamp(toT.length(), dMin, dMax);               // the wrist lands on the target; `reach` is obsolete (targets already encode the pose)
   const dir = toT.normalize();
   const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
   const h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
@@ -1710,13 +1796,20 @@ function solveIK(dt) {
     if (req) st.req = req;
     if (st.w < 0.002 || !st.req) { st.has = false; continue; }
     const r = st.req;
-    const T = bodyPoint(r.at[0], r.at[1]);
+    const T = r.world ? root.localToWorld(new V3().fromArray(r.world)) : bodyPoint(r.at[0], r.at[1]);
     if (!T) continue;
-    if (!st.has) { st.t.copy(T); st.has = true; } else st.t.lerp(T, damp(16, dt));
+    // Palms rest ON the chest / head, never inside it: if the raw target sits inside a body
+    // capsule, snap it to the surface. This stops the IK from fighting the collision (the hand
+    // would otherwise sink in or jitter short of the target), for every mood and gesture.
+    if (!r.world && body.caps && body.caps.length) {
+      const sw = shoulderWidth();
+      if (sw) { const hit = deepest(T, TORSO.concat(['head']), sw); if (hit) T.copy(hit.target); }
+    }
+    if (!st.has) { const hd = bone(side + 'Hand'); st.t.copy(hd ? hd.getWorldPosition(new V3()) : T); st.has = true; } else st.t.lerp(T, damp(16, dt));
     const ua = bone(side + 'UpperArm'), la = bone(side + 'LowerArm');
     if (!ua || !la) continue;
     const fkU = ua.quaternion.clone(), fkL = la.quaternion.clone();
-    solveArm(side, st.t, bodyDir(r.pole || [side === 'left' ? 1 : -1, -1, 0]), r.reach == null ? 1 : r.reach);
+    solveArm(side, st.t, r.world ? new V3().fromArray(r.pole || [side === 'left' ? 1 : -1, -0.6, 0.4]).applyQuaternion(root.quaternion).normalize() : bodyDir(r.pole || [side === 'left' ? 1 : -1, -1, 0]), r.reach == null ? 1 : r.reach);
     ua.quaternion.copy(fkU.slerp(ua.quaternion, st.w));
     la.quaternion.copy(fkL.slerp(la.quaternion, st.w));
     ua.updateMatrixWorld(true);
@@ -1751,18 +1844,276 @@ function orientHand(side, palm, fingersDir, w) {
 }
 const sideSign = (side) => (side === 'left' ? 1 : -1);    // model's left is +x
 
+// ------------------------------------------------------------------ pose studio (posing mode)
+// A frozen pose edited with the cursor right on the desktop overlay: arms and legs are pulled by
+// IK (wrist / foot targets), head, torso and hips are turned by Euler angles, and spring bones
+// (hair, skirt, cape, sleeves) are rotated directly. Targets are root-local (metres from the feet,
+// model frame) so a saved pose does not depend on where she stands on screen.
+const POSING_EULER = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand', 'leftFoot', 'rightFoot'];
+const posing = {
+  on: false, prevFrozen: false,
+  euler: {}, arms: { left: null, right: null }, legs: { left: null, right: null }, spring: {},
+  drag: null, hover: null, hoverX: 0, hoverY: 0, lastPick: 0, tip: null,
+  joints: null, jointByBone: null, rawToNorm: null, meshes: null,
+};
+const raycaster = new THREE.Raycaster();
+const v3p = new V3(), q4p = new THREE.Quaternion(), q4q = new THREE.Quaternion();
+const toDeg = (r) => r * 180 / Math.PI, toRad = (d) => d * Math.PI / 180;
+const round4 = (x) => Math.round(x * 10000) / 10000;
+
+/** Index the loaded model: spring joints, raw→normalized bone names, skinned meshes. */
+function buildPoseIndex() {
+  posing.joints = new Map(); posing.jointByBone = new Map(); posing.rawToNorm = new Map(); posing.meshes = [];
+  if (!pet.vrm) return;
+  const counts = {};
+  if (pet.vrm.springBoneManager) for (const j of pet.vrm.springBoneManager.joints) {
+    const nm = (j.bone && j.bone.name) || 'joint';
+    const k = nm + '#' + (counts[nm] = (counts[nm] || 0) + 1);
+    posing.joints.set(k, j); posing.jointByBone.set(j.bone, j);
+  }
+  const hb = pet.vrm.humanoid && pet.vrm.humanoid.humanBones;
+  if (hb) for (const n of Object.keys(hb)) { const raw = pet.vrm.humanoid.getRawBoneNode(n); if (raw) posing.rawToNorm.set(raw, n); }
+  pet.vrm.scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry && o.geometry.attributes.skinIndex) posing.meshes.push(o); });
+}
+/** What a raw bone belongs to: arm / leg (IK), head / torso (Euler) or a spring bone (clothes, hair). */
+function classifyBone(node) {
+  if (!node) return null;
+  const norm = posing.rawToNorm && posing.rawToNorm.get(node);
+  if (norm) {
+    let m;
+    if ((m = /^(left|right)(Hand|LowerArm|UpperArm|Shoulder|.*(Index|Middle|Ring|Little|Thumb).*)$/.exec(norm))) return { kind: 'arm', side: m[1], bone: norm, label: m[1] === 'left' ? 'Левая рука' : 'Правая рука' };
+    if ((m = /^(left|right)(UpperLeg|LowerLeg|Foot|Toes)$/.exec(norm))) return { kind: 'leg', side: m[1], bone: norm, label: m[1] === 'left' ? 'Левая нога' : 'Правая нога' };
+    if (norm === 'head' || norm === 'jaw' || /Eye/.test(norm)) return { kind: 'head', bone: 'head', label: 'Голова' };
+    if (norm === 'neck') return { kind: 'head', bone: 'neck', label: 'Шея' };
+    if (norm === 'upperChest' || norm === 'chest' || norm === 'spine') return { kind: 'torso', bone: norm, label: 'Корпус' };
+    if (norm === 'hips') return { kind: 'torso', bone: 'hips', label: 'Таз' };
+    return null;
+  }
+  let j = posing.jointByBone && posing.jointByBone.get(node);
+  if (!j && node.parent) { let p = node.parent; while (p && !j) { j = posing.jointByBone.get(p); p = p.parent; } }
+  if (j) { for (const [k, v] of posing.joints) if (v === j) return { kind: 'spring', key: k, label: 'Одежда / волосы' }; }
+  return null;
+}
+/** Dominant bone(s) of the picked triangle → the body part under the cursor. */
+function identifyHit(hit) {
+  const mesh = hit.object, geo = mesh.geometry;
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, sk = mesh.skeleton;
+  if (!si || !sw || !sk || !hit.face) return null;
+  const votes = new Map();
+  for (const vi of [hit.face.a, hit.face.b, hit.face.c]) {
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(vi, k); if (w < 0.02) continue;
+      const b = sk.bones[si.getComponent(vi, k)]; if (!b) continue;
+      votes.set(b, (votes.get(b) || 0) + w);
+    }
+  }
+  const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
+  for (const [b] of ranked) { const part = classifyBone(b); if (part) return { part, bone: b, ranked: ranked.map((x) => x[0].name) }; }
+  return { part: null, bone: null, ranked: ranked.map((x) => x[0].name) };
+}
+function pickPartAt(cx, cy, raw) {
+  if (!pet.vrm || !posing.meshes || !posing.meshes.length) return null;
+  const r = canvas.getBoundingClientRect();
+  const ndc = { x: ((cx - r.left) / Math.max(1, r.width)) * 2 - 1, y: -(((cy - r.top) / Math.max(1, r.height)) * 2 - 1) };
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(posing.meshes, false);
+  let first = null;
+  for (const h of hits) { const got = identifyHit(h); if (got && got.part) return got; if (!first && raw && got) first = got; }
+  return first;
+}
+function poseTipShow(text, x, y) {
+  if (!posing.tip) {
+    if (!text) return;
+    posing.tip = document.createElement('div');
+    posing.tip.style.cssText = 'position:fixed;left:0;top:0;padding:5px 10px;border-radius:8px;background:rgba(18,16,24,.88);color:#f5f3fa;font:500 12px/16px "Segoe UI",system-ui,sans-serif;pointer-events:none;z-index:99999;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.35)';
+    document.body.appendChild(posing.tip);
+  }
+  if (!text) { posing.tip.style.display = 'none'; return; }
+  posing.tip.style.display = 'block';
+  posing.tip.textContent = text;
+  posing.tip.style.left = Math.round(x + 16) + 'px';
+  posing.tip.style.top = Math.round(y + 16) + 'px';
+}
+function poseHover(e, now) {
+  if (posing.drag) { poseTipShow(posing.drag.part.label + ' — тяните', e.clientX, e.clientY); return; }
+  if (!cursor.over) { posing.hover = null; poseTipShow('', 0, 0); return; }
+  if (!posing.hover || Math.hypot(e.clientX - posing.hoverX, e.clientY - posing.hoverY) > 3) {
+    if (now - posing.lastPick > 80) {
+      posing.lastPick = now; posing.hoverX = e.clientX; posing.hoverY = e.clientY;
+      root.updateMatrixWorld(true);
+      posing.hover = pickPartAt(e.clientX, e.clientY);
+    }
+  }
+  poseTipShow(posing.hover ? 'Тяните: ' + posing.hover.part.label.toLowerCase() : 'Тяните часть тела', e.clientX, e.clientY);
+}
+function poseStartDrag(e) {
+  root.updateMatrixWorld(true);
+  const got = pickPartAt(e.clientX, e.clientY);
+  if (!got) return false;
+  const part = got.part;
+  const d = { part: part, x: e.clientX, y: e.clientY };
+  if (part.kind === 'arm' || part.kind === 'leg') {
+    const side = part.side, store = part.kind === 'arm' ? posing.arms : posing.legs;
+    const endBone = bone(side + (part.kind === 'arm' ? 'Hand' : 'Foot'));
+    const cur = store[side];
+    const pos = endBone ? root.worldToLocal(endBone.getWorldPosition(new V3())).toArray() : [0, 1, 0];
+    const defPole = part.kind === 'arm' ? [side === 'left' ? 1 : -1, -0.6, 0.4] : [side === 'left' ? 0.12 : -0.12, 0, 1];
+    store[side] = { w: cur && cur.w ? cur.w.slice() : pos, pole: cur && cur.pole ? cur.pole : defPole };
+    d.kind = part.kind; d.side = side;
+  } else if (part.kind === 'head' || part.kind === 'torso') {
+    if (!posing.euler[part.bone]) posing.euler[part.bone] = [0, 0, 0];
+    posing.euler[part.bone] = posing.euler[part.bone].slice();
+    d.kind = 'euler'; d.bone = part.bone;
+  } else if (part.kind === 'spring') {
+    if (!posing.spring[part.key]) posing.spring[part.key] = [0, 0, 0, 1];
+    d.kind = 'spring'; d.key = part.key;
+  } else return false;
+  posing.drag = d; posing.hover = got;
+  poseTipShow(part.label + ' — тяните', e.clientX, e.clientY);
+  return true;
+}
+function poseDragMove(e) {
+  const d = posing.drag; if (!d) return;
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  d.x = e.clientX; d.y = e.clientY;
+  poseTipShow(d.part.label + ' — тяните', e.clientX, e.clientY);
+  if (!dx && !dy) return;
+  const k = 1 / Math.max(1, pet.scale);                     // pixels → metres in root-local space
+  if (d.kind === 'arm' || d.kind === 'leg') {
+    const store = d.kind === 'arm' ? posing.arms : posing.legs;
+    const it = store[d.side]; if (!it) return;
+    it.w[0] = clamp(it.w[0] + dx * k, -1.3, 1.3);
+    it.w[1] = clamp(it.w[1] - dy * k, -0.2, 2.2);
+  } else if (d.kind === 'euler') {
+    const e2 = posing.euler[d.bone]; if (!e2) return;
+    const s = d.bone === 'hips' ? 0.0035 : 0.005;
+    e2[1] = clamp(e2[1] + dx * s, -toRad(150), toRad(150));  // yaw: face left / right
+    e2[0] = clamp(e2[0] + dy * s, -toRad(90), toRad(90));    // pitch: bend forward / back
+  } else if (d.kind === 'spring') {
+    const j = posing.joints && posing.joints.get(d.key); if (!j || !j.bone) return;
+    const dw = new THREE.Quaternion().setFromAxisAngle(v3p.set(0, 0, 1), dx * 0.008);
+    if (dy) dw.premultiply(new THREE.Quaternion().setFromAxisAngle(v3p.set(1, 0, 0), dy * 0.004));
+    const pq = j.bone.parent ? j.bone.parent.getWorldQuaternion(q4q) : new THREE.Quaternion();
+    const dl = pq.clone().invert().multiply(dw).multiply(pq);   // world delta in the parent's local frame
+    const q = new THREE.Quaternion().fromArray(posing.spring[d.key]).premultiply(dl);
+    q.normalize();
+    posing.spring[d.key] = q.toArray();
+  }
+}
+/** Rotate the overridden spring bones after VRM's own spring simulation has run this frame. */
+function applySpringPose() {
+  if (!posing.on || !posing.joints || !pet.vrm) return false;
+  let any = false;
+  for (const key in posing.spring) {
+    const j = posing.joints.get(key); if (!j || !j.bone) continue;
+    q4p.fromArray(posing.spring[key]);
+    j.bone.quaternion.copy(j._initialLocalRotation).premultiply(q4p);
+    j.bone.updateMatrix();
+    j.bone.matrixWorldNeedsUpdate = true;
+    any = true;
+  }
+  return any;
+}
+function capturePose() {
+  const pose = { v: 1, euler: {}, arms: {}, legs: {}, spring: {} };
+  for (const k in posing.euler) pose.euler[k] = posing.euler[k].map((x) => Math.round(toDeg(x) * 10) / 10);
+  for (const side of ['left', 'right']) {
+    const a = posing.arms[side]; if (a) pose.arms[side] = { w: a.w.map(round4), pole: (a.pole || [0, 0, 0]).map(round4) };
+    const l = posing.legs[side]; if (l) pose.legs[side] = { w: l.w.map(round4), pole: (l.pole || [0, 0, 1]).map(round4) };
+  }
+  for (const k in posing.spring) pose.spring[k] = posing.spring[k].map(round4);
+  return pose;
+}
+/** Snap the skeleton to the current pose in a few synchronous steps (for apply / reset / capture). */
+function poseSnap(loops = 22) {
+  if (!pet.vrm) return;
+  ikState.left.w = ikState.right.w = 0; ikState.left.has = ikState.right.has = false;
+  ikState.left.req = ikState.right.req = null;
+  for (let i = 0; i < loops; i++) {
+    applyPose(1 / 30, 0, false, { still: true, snap: true, ik: true });
+    pet.vrm.update(1 / 30);
+    applySpringPose();
+  }
+  root.updateMatrixWorld(true);
+}
+function applyPoseData(pose) {
+  pose = pose || {};
+  if (!posing.on) setPosing(true);
+  posing.euler = {}; posing.arms = { left: null, right: null }; posing.legs = { left: null, right: null }; posing.spring = {};
+  const e = pose.euler || {};
+  for (const k in e) {
+    const v = e[k];
+    if (Array.isArray(v) && (BONES.includes(k) || POSING_EULER.includes(k))) posing.euler[k] = [toRad(+v[0] || 0), toRad(+v[1] || 0), toRad(+v[2] || 0)];
+  }
+  for (const side of ['left', 'right']) {
+    const a = pose.arms && pose.arms[side];
+    if (a && Array.isArray(a.w)) posing.arms[side] = { w: a.w.map(Number), pole: Array.isArray(a.pole) ? a.pole.map(Number) : (side === 'left' ? [1, -0.6, 0.4] : [-1, -0.6, 0.4]) };
+    const l = pose.legs && pose.legs[side];
+    if (l && Array.isArray(l.w)) posing.legs[side] = { w: l.w.map(Number), pole: Array.isArray(l.pole) ? l.pole.map(Number) : (side === 'left' ? [0.12, 0, 1] : [-0.12, 0, 1]) };
+  }
+  const sp = pose.spring || {};
+  for (const k in sp) { const q = sp[k]; if (Array.isArray(q) && q.length === 4) posing.spring[k] = q.map(Number); }
+  pet.resetSprings = true;
+  if (pet.vrm) poseSnap();
+  return capturePose();
+}
+function resetPose() {
+  posing.euler = {}; posing.arms = { left: null, right: null }; posing.legs = { left: null, right: null }; posing.spring = {};
+  ikState.left.w = ikState.right.w = 0; ikState.left.has = ikState.right.has = false;
+  pet.resetSprings = true;
+  if (posing.on && pet.vrm) poseSnap(12);
+}
+function setPoseAngle(boneName, x, y, z) {
+  if (!BONES.includes(boneName) && !POSING_EULER.includes(boneName)) return false;
+  if (!posing.on) setPosing(true);
+  posing.euler[boneName] = [toRad(Number(x) || 0), toRad(Number(y) || 0), toRad(Number(z) || 0)];
+  return true;
+}
+function setPosing(on) {
+  on = !!on;
+  if (on === posing.on) return;
+  posing.on = on;
+  posing.drag = null; posing.hover = null; posing.lastPick = 0;
+  if (on) {
+    posing.prevFrozen = pet.frozen;
+    pet.frozen = true;
+    pet.sleeping = false;
+    pet.state = 'idle'; pet.stateT = 0; pet.yawTarget = 0; pet.yaw = 0; pet.tilt = 0; pet.squash = 1;
+    pet.walkTo = null; pet.after = null; pet.jumpTo = null; pet.gesture = null; pet.vx = 0; pet.vy = 0;
+    pet.emotion = {}; pet.emotionUntil = 0;
+    pet.surface = { kind: 'floor' }; pet.y = 0;
+    if (clips.current) { clips.current.stop(); clips.current = null; clips.currentRole = ''; }
+    pet.manual.clear(); poseCur.clear(); layerClip.clear(); layerOut.clear();
+    mo.gait = 0; mo.bob = 0; mo.speed = 0; mo.breathPhase = 0; mo.swing = 0; mo.swingV = 0;
+    petting.active = false;
+    posing.euler = {}; posing.arms = { left: null, right: null }; posing.legs = { left: null, right: null }; posing.spring = {};
+    ikState.left.w = ikState.right.w = 0; ikState.left.has = ikState.right.has = false; ikState.left.req = ikState.right.req = null;
+    buildPoseIndex();
+    if (pet.vrm) poseSnap(4);
+  } else {
+    pet.frozen = posing.prevFrozen;
+    posing.spring = {}; posing.euler = {}; posing.arms = { left: null, right: null }; posing.legs = { left: null, right: null };
+    ikState.left.w = ikState.right.w = 0; ikState.left.has = ikState.right.has = false;
+    pet.resetSprings = true;
+    pet.manual.clear();
+  }
+  poseTipShow('', 0, 0);
+}
+
 /** Procedural body: base pose + gait + gesture + emotion + look + fingers, smoothed per bone. */
 function applyPose(dt, t, useClip, opts = {}) {
   mo.ik = { left: null, right: null };
+  const poseOn = posing.on;
+  if (poseOn) useClip = false;                                 // posing owns the body: no clips
   if (useClip) { mo.curlL = mo.curlR = 0.32; mo.bob = 0; }
   // Some downloaded clips animate the torso but omit arm tracks. Without a fallback, Three.js
   // leaves those bones at the model's bind pose (usually a permanent T/A-pose). Fill only the
   // missing tracks with the relaxed procedural stance; clips still own every bone they key.
-  const p = useClip ? base('idle', t) : base(poseState(), t);
+  const p = useClip ? base('idle', t) : base(poseOn ? 'idle' : poseState(), poseOn ? 0 : t);
   const clipTracks = useClip ? tracksFor(clips.current) : null;
   // gesture layer
   pet.gestureFace = null;
-  if (pet.gesture && !opts.still) {
+  if (pet.gesture && !opts.still && !poseOn) {
     const g = GESTURES[pet.gesture.name];
     const gt = t - pet.gesture.t0;
     if (gt > (pet.gesture.dur || (g ? g.dur : 0))) pet.gesture = null;
@@ -1772,17 +2123,37 @@ function applyPose(dt, t, useClip, opts = {}) {
       else if (g.head) g.head(p, k, gt);
       if (g.ik) g.ik(k, gt);
       if (g.face) pet.gestureFace = g.face(k);
+    } else if (pet.gesture.clip && CLIP_FACE[pet.gesture.name]) {
+      // one-shot mocap clip: supply the face for its duration (fast attack, soft release)
+      const k = easeInOut(clamp(gt / 0.4, 0, 1)) * easeInOut(clamp((pet.gesture.dur - gt) / 0.6, 0, 1));
+      const o = {};
+      for (const [ek, ev] of Object.entries(CLIP_FACE[pet.gesture.name])) o[ek] = ev * k;
+      pet.gestureFace = o;
     }
   }
-  if (!useClip) moodBody(p);
-  moodArms();
-  if (mic.rec) { p.head = add(p.head, 0.02, 0, 0.13); p.neck = add(p.neck, 0, 0, 0.04); }   // listening: head tilted towards the user
-  if (petting.active) {                                                     // leans into the hand, eyes closed
+  // VMD dances carry their own face morphs: sample them by clip time (layered over the
+  // base blink/emotion system, the same path as CLIP_FACE)
+  if (useClip && clips.current) {
+    const fc = clips.current.getClip().userData && clips.current.getClip().userData.face;
+    if (fc) {
+      const idx = Math.max(0, Math.floor(clips.current.time * VMD_FPS));
+      const o = pet.gestureFace || {};
+      for (const k in fc) {
+        const v = fc[k][Math.min(idx, fc[k].length - 1)];
+        if (v > 0.02) o[k] = Math.max(o[k] || 0, v);
+      }
+      pet.gestureFace = o;
+    }
+  }
+  if (!useClip && !poseOn) moodBody(p);
+  if (!poseOn) moodArms();
+  if (mic.rec && !poseOn) { p.head = add(p.head, 0.02, 0, 0.13); p.neck = add(p.neck, 0, 0, 0.04); }   // listening: head tilted towards the user
+  if (petting.active && !poseOn) {                                          // leans into the hand, eyes closed
     const hx = headWorld().x, side = clamp((cursor.x - hx) / (pet.heightPx * 0.15), -1, 1);
     p.head = add(p.head, 0.07, 0, -side * 0.14); p.neck = add(p.neck, 0.04, 0, -side * 0.05);
   }
   // talking: soft nods and sways, a hand that sometimes "explains"
-  if (pet.talking && !pet.sleeping && !opts.still) {
+  if (pet.talking && !pet.sleeping && !opts.still && !poseOn) {
     p.head = add(p.head, noise(t * 3.1, 1) * 0.045, noise(t * 1.7, 2) * 0.06, noise(t * 1.3, 3) * 0.03);
     p.chest = add(p.chest, 0, noise(t * 1.1, 4) * 0.03, 0);
     if (STANDING.has(pet.state) && !pet.gesture) {
@@ -1794,13 +2165,15 @@ function applyPose(dt, t, useClip, opts = {}) {
     }
   }
   // head / neck look (additive, also on top of clips)
-  const look = opts.still ? { x: 0, y: 0 } : headLook(dt);
+  const look = (opts.still || poseOn) ? { x: 0, y: 0 } : headLook(dt);
   for (const side of ['left', 'right']) {          // hand shape follows the reach request
     const r = mo.ik[side];
     if (r && r.curl != null) { const key = side === 'left' ? 'curlL' : 'curlR'; mo[key] += (r.curl - mo[key]) * clamp(r.w, 0, 1); }
   }
   fingers(p);
-  const fast = pet.state === 'held' || pet.state === 'fall' || pet.state === 'jump' ? 1.8 : 1;
+  const fastWant = pet.state === 'held' || pet.state === 'fall' || pet.state === 'jump' ? 1.8 : 1;
+  fastCur += (fastWant - fastCur) * damp(fastWant > fastCur ? 12 : 5, dt);
+  const fast = fastCur;
   for (const name of BONES) {
     const node = bone(name);
     if (!node) continue;
@@ -1808,6 +2181,7 @@ function applyPose(dt, t, useClip, opts = {}) {
     if (name === 'head') v = add(v, look.x * 0.65, look.y * 0.65, 0);
     if (name === 'neck') v = add(v, look.x * 0.35, look.y * 0.35, 0);
     if (pet.manual.has(name)) v = pet.manual.get(name);
+    if (poseOn && posing.euler[name]) v = posing.euler[name];
     if (useClip) {
       // a hand that is busy with our gesture (IK) takes our hand pose and fingers over the clip's
       const side = name.startsWith('left') ? 'left' : name.startsWith('right') ? 'right' : '';
@@ -1849,10 +2223,19 @@ function applyPose(dt, t, useClip, opts = {}) {
     else cur.slerp(tmpQ, damp((RATE[name] || 6) * fast, dt));
     node.quaternion.copy(cur);
   }
-  if (!opts.still) solveLegs();
-  if (!opts.still) solveIK(dt);
-  if (!opts.still) keepHandsOut(dt);
-  if (!opts.still) bodyCollide(dt);
+  if (poseOn) {
+    for (const side of ['left', 'right']) {
+      const ar = posing.arms[side];
+      if (ar) reachFor(side, { world: ar.w, pole: ar.pole, curl: 0.32, w: 1 });
+      const lg = posing.legs[side];
+      if (lg) legReach(side, { world: lg.w, pole: lg.pole, w: 1 });
+    }
+  }
+  const solveNow = !opts.still || !!opts.ik;
+  if (solveNow) solveLegs();
+  if (solveNow) solveIK(dt);
+  if (!opts.still && !poseOn) keepHandsOut(dt);
+  if (!opts.still && !poseOn) bodyCollide(dt);
 }
 function poseState() {
   if (pet.phase === 'thinking' && canStand()) return 'think';
@@ -2280,7 +2663,7 @@ function land(surface, y) {
 }
 
 // ------------------------------------------------------------------ interaction
-const drag = { down: false, grabbed: false, sx: 0, sy: 0, ox: 0, oy: 0, hist: [] };
+const drag = { down: false, grabbed: false, sx: 0, sy: 0, ox: 0, oy: 0 };
 const inputLog = []; const logIn = (t, e) => { inputLog.push([Math.round(performance.now()), t, e ? Math.round(e.clientX) : -1, e ? Math.round(e.clientY) : -1, cursor.over ? 1 : 0, interactive ? 1 : 0, drag.down ? 1 : 0]); if (inputLog.length > 60) inputLog.shift(); };
 const petting = { active: false, until: 0, lastX: 0, dir: 0, flips: [] };
 // on the document: the canvas does not see the mouse over the buttons, nor outside the circle in bubble mode
@@ -2292,11 +2675,15 @@ document.addEventListener('mousemove', (e) => {
   flinchCheck(e, moved, dtM);
   cursor.x = e.clientX; cursor.y = e.clientY;
   if (moved > 2) { cursor.t = performance.now(); pet.lastSeenUser = cursor.t; }
+  if (posing.on) {                                                        // posing: the mouse moves the pose, not the pet
+    if (posing.drag) poseDragMove(e); else poseHover(e, nowM);
+    if (!interactive && overButtons(e.clientX, e.clientY)) hitTest();
+    return;
+  }
   if (portrait.drag) {
     if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 4) portrait.drag.moved = true;
     if (portrait.drag.moved) { portrait.cx = clamp(e.clientX + portrait.drag.ox, portrait.r + 4, W - portrait.r - 4); portrait.cy = clamp(e.clientY + portrait.drag.oy, portrait.r + 4, H - portrait.r - 4); }
   } else if (drag.down && !drag.grabbed && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6 && settings.behaviors.physics !== false) grab();
-  if (drag.grabbed) { drag.hist.push([performance.now(), e.clientX, e.clientY]); if (drag.hist.length > 6) drag.hist.shift(); }
   // petting: back-and-forth strokes over the head
   if (cursor.over && !drag.down) {
     const head = headWorld(), wp = screenToWorldPx(e.clientX, e.clientY);
@@ -2321,12 +2708,17 @@ canvas.addEventListener('mousedown', (e) => {
   if (!cursor.over || overButtons(e.clientX, e.clientY)) return;
   if (e.button === 2) { api.menu({ sleeping: pet.sleeping, recording: !!mic.rec }); return; }
   if (e.button !== 0) return;
+  if (posing.on) {                                                        // posing: grab a body part / garment
+    if (poseStartDrag(e)) { hitTest(); if (posing.tip) poseTipShow(posing.drag.part.label + ' — тяните', e.clientX, e.clientY); }
+    return;
+  }
   drag.down = true; drag.sx = e.clientX; drag.sy = e.clientY;
   if (portrait.on) portrait.drag = { ox: portrait.cx - e.clientX, oy: portrait.cy - e.clientY, moved: false };
   drag.ox = pet.x - e.clientX; drag.oy = pet.y - toWorldY(e.clientY);
 });
 window.addEventListener('mouseup', (e) => {
   logIn('up', e);
+  if (posing.drag) { posing.drag = null; if (posing.tip) posing.tip.style.display = 'none'; posing.lastPick = 0; return; }
   if (portrait.drag) { const moved = portrait.drag.moved; portrait.drag = null; drag.down = false; if (moved) portraitSave(); else onTouch(e); return; }
   if (drag.grabbed) release();
   else if (drag.down) onTouch(e);
@@ -2335,7 +2727,7 @@ window.addEventListener('mouseup', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('mousedown', (e) => { if (e.target !== canvas) logIn('down@' + (e.target.id || e.target.tagName), e); }, true);
 function grab() {
-  drag.grabbed = true; drag.hist = [];
+  drag.grabbed = true;
   if (pet.sleeping) setEmotion({ surprised: 0.9 }, 2);
   pet.surface = { kind: 'air' };
   pet.walkTo = null; pet.after = null; pet.jumpTo = null;
@@ -2346,16 +2738,10 @@ function grab() {
 function release() {
   drag.grabbed = false;
   onRelease();
-  const h = drag.hist;
-  if (h.length >= 2) {
-    const a = h[0], b = h[h.length - 1];
-    const dt = Math.max(0.016, (b[0] - a[0]) / 1000);
-    pet.vx = clamp((b[1] - a[1]) / dt, -3000, 3000);
-    pet.vy = clamp(-(b[2] - a[2]) / dt, -3000, 3000);
-  }
+  pet.vx = 0;
+  pet.vy = 0;
   if (settings.behaviors.physics) setState('fall');
-  else { pet.vx = pet.vy = 0; pet.surface = { kind: 'floor' }; pet.y = 0; setState('idle'); }
-  if (Math.hypot(pet.vx, pet.vy) > 1500) setEmotion({ surprised: 0.9 }, 2.5); else setEmotion({ happy: 0.4 }, 1.5);
+  else { pet.surface = { kind: 'floor' }; pet.y = 0; setState('idle'); }
 }
 // hit test: interactive only over the character's pixels (or the bubble)
 const pixel = new Uint8Array(4);
@@ -2378,9 +2764,9 @@ function hitTest() {
     const r = bubbleFrame.getBoundingClientRect();
     cursor.overBubble = cursor.x >= r.left + 10 && cursor.x <= r.right - 10 && cursor.y >= r.top + 10 && cursor.y <= r.bottom - 40;
   } else cursor.overBubble = false;
-  const want = over || drag.down || drag.grabbed || cursor.overBubble;
+  const want = over || drag.down || drag.grabbed || !!posing.drag || cursor.overBubble;
   if (want !== interactive) { logIn(want ? 'int+' : 'int-', null); interactive = want; api.setInteractive(want); bubbleFrame.style.pointerEvents = cursor.overBubble ? 'auto' : 'none'; }
-  canvas.style.cursor = drag.grabbed ? 'grabbing' : over ? 'grab' : 'default';
+  canvas.style.cursor = (drag.grabbed || posing.drag) ? 'grabbing' : over ? 'grab' : 'default';
 }
 // cursor outside of our forwarded events (e.g. over the taskbar): poll occasionally
 setInterval(async () => {
@@ -3520,7 +3906,7 @@ function onLanded(hard, lift) {
 }
 /** A wary companion flinches when the cursor rushes at her. */
 function flinchCheck(e, moved, dtMs) {
-  if (mem.wary < 0.55 || drag.down || pet.sleeping) return;
+  if (mem.wary < 0.55 || drag.down || pet.sleeping || posing.on) return;
   const now = performance.now();
   if (now - touch.lastFlinch < 4000) return;
   const speed = moved / Math.max(1, dtMs) * 1000;
@@ -3571,7 +3957,7 @@ const clock = { t: 0, last: performance.now(), cleared: false };
 let lastHit = 0;
 /** Nothing happens that needs more than 30 frames a second: she stands, sits or sleeps quietly. */
 function quiet() {
-  return !drag.down && !drag.grabbed && !voice.audio && !pet.talking && !pet.gesture && !petting.active && !cursor.over
+  return !posing.on && !drag.down && !drag.grabbed && !voice.audio && !pet.talking && !pet.gesture && !petting.active && !cursor.over
     && (pet.sleeping || ((pet.state === 'idle' || pet.state === 'sit_floor' || pet.state === 'sit_edge') && mood.k < 0.1 && (!clips.currentRole || clips.currentRole === 'idle' || clips.currentRole.startsWith('sit'))));
 }
 function frame(now) {
@@ -3610,7 +3996,7 @@ function update(dt, now) {
   if (pet.state === 'sit_down' && pet.stateT > 1.3) setState('sit_floor');
   if (pet.state === 'stand_up' && pet.stateT > 0.95) { const next = pet.afterStand || 'idle'; pet.afterStand = null; pet.state = 'stand_up_done'; setState(next); }
   // Keep the gentle activity cycle independent of mood or need counters.
-  pet.boredom = clamp(pet.boredom + dt / 300, 0, 1);
+  if (!posing.on) pet.boredom = clamp(pet.boredom + dt / 300, 0, 1);   // posing pauses her life: no boredom, no wandering off
   if (petting.active && now > petting.until) petting.active = false;
 
   // state transitions with durations
@@ -3679,7 +4065,7 @@ function update(dt, now) {
   mo.phase += (pet.speed * dt) / (pet.heightPx * 0.8);     // one stride cycle per ~0.8 body heights
   const asleepNow = pet.state === 'sleep' || pet.state === 'sleep_sit';
   const breathRate = asleepNow ? 0.85 : 1.5 + (face.emoBlend.angry || 0) * 0.8 + (face.emoBlend.surprised || 0) * 0.6 - (face.emoBlend.sad || 0) * 0.4 + (pet.state === 'walk' ? 0.4 : 0);
-  mo.breathPhase = (mo.breathPhase || 0) + dt * breathRate;
+  if (!posing.on) mo.breathPhase = (mo.breathPhase || 0) + dt * breathRate;   // a posed character holds her breath still
   pet.yaw += (pet.yawTarget - pet.yaw) * damp(4.2, dt);
   pet.squash += (1 - pet.squash) * damp(7, dt);
   if (pet.mixer) pet.mixer.update(dt);
@@ -3687,6 +4073,7 @@ function update(dt, now) {
   applyPose(dt, clock.t, useClip);
   updateFace(dt, now);
   pet.vrm.update(dt);
+  if (posing.on) applySpringPose();                        // rotated clothes / hair bones win over the spring simulation
 
   // place the root (feet) on screen; seated/lying poses put the hips on the surface
   const s = pet.state;
@@ -3804,6 +4191,27 @@ async function handle(name, a) {
       const hands = { lHand: rel('leftHand'), lTip: rel('leftMiddleDistal'), rHand: rel('rightHand'), rTip: rel('rightMiddleDistal'), keepOut: [+keepOut.left.toFixed(2), +keepOut.right.toFixed(2)], keepFwd: [+keepFwd.left.toFixed(2), +keepFwd.right.toFixed(2)] };
       return { ok: true, hands, local: { neck: eul('neck'), head: eul('head') }, fromClip, torsoPitchFwd: deg(Math.atan2(torso.z, torso.y)), torsoRoll: deg(Math.atan2(-torso.x, torso.y)), facePitchDown: deg(Math.asin(-face.y)), faceYaw: deg(Math.atan2(face.x, face.z)) };
     }
+    case 'armdbg': {                                   // debug: arm IK geometry (lengths, world positions, resolved targets)
+      root.updateMatrixWorld(true);
+      const sw = shoulderWidth();
+      const out = { sw: +sw.toFixed(4) };
+      for (const side of ['left', 'right']) {
+        const L = armLen[side];
+        const ua = bone(side + 'UpperArm'), la = bone(side + 'LowerArm'), hd = bone(side + 'Hand');
+        const st = ikState[side];
+        const req = st.req;
+        const T = req ? bodyPoint(req.at[0], req.at[1]) : null;
+        out[side] = {
+          arm: L ? { upper: +L.upper.toFixed(4), lower: +L.lower.toFixed(4), hand: +L.hand.toFixed(4) } : null,
+          shoulder: ua ? ua.getWorldPosition(new V3()).toArray().map((x) => +x.toFixed(3)) : null,
+          elbow: la ? la.getWorldPosition(new V3()).toArray().map((x) => +x.toFixed(3)) : null,
+          hand: hd ? hd.getWorldPosition(new V3()).toArray().map((x) => +x.toFixed(3)) : null,
+          target: T ? T.toArray().map((x) => +x.toFixed(3)) : null,
+          ik: req ? { at: req.at, reach: req.reach, pole: req.pole, w: +st.w.toFixed(3) } : null,
+        };
+      }
+      return { ok: true, out };
+    }
     case 'play_clip': {                               // one specific imported clip, from the character card
       let act = null;
       for (const list of Object.values(clips.byRole)) for (const x of list) if (x.userData && x.userData.file === a.file && (x.userData.clip || '') === (a.clip || '')) act = x;
@@ -3887,6 +4295,22 @@ async function handle(name, a) {
     case 'mouse': { let cur = null; try { cur = await api.cursor(); } catch (e) { cur = String(e); } return { cur, ok: true, x: cursor.x, y: cursor.y, over: cursor.over, interactive, down: drag.down, grabbed: drag.grabbed, pdrag: portrait.drag, overBubble: cursor.overBubble, W, H }; }
     case 'head_rect': { if (portrait.on) return { ok: true, portrait: true, cx: Math.round(portrait.cx), cy: Math.round(portrait.cy), r: Math.round(portrait.r) }; const h = headWorld(); return { ok: true, x: Math.round(h.x), y: Math.round(H - h.y), feetY: Math.round(H - pet.y), h: Math.round(pet.heightPx) }; }
     case 'list_moods': return { ok: true, moods: Object.entries(MOODS).map(([id, m]) => ({ id, label: m.label })) };
+    case 'list_gestures': return { ok: true, gestures: Object.keys(GESTURES) };
+    case 'pose_mode': { const on = a.on !== false; setPosing(on); return { ok: true, posing: posing.on, pose: capturePose() }; }
+    case 'pose_capture': return { ok: true, on: posing.on, pose: capturePose() };
+    case 'pose_apply': { if (!a.pose || typeof a.pose !== 'object') return { ok: false, error: 'Нет позы.' }; const pose = applyPoseData(a.pose); return { ok: true, on: posing.on, pose }; }
+    case 'pose_reset': resetPose(); return { ok: true, on: posing.on, pose: capturePose() };
+    case 'pose_set': { const ok = setPoseAngle(a.bone, a.x, a.y, a.z); return ok ? { ok: true, on: posing.on, pose: capturePose() } : { ok: false, error: 'Нет такой кости: ' + a.bone }; }
+    case 'pose_spring_reset': { posing.spring = {}; pet.resetSprings = true; return { ok: true, pose: capturePose() }; }
+    case 'pose_status': return { ok: true, on: posing.on, pose: capturePose(), bones: POSING_EULER };
+    case 'pose_pick': { root.updateMatrixWorld(true); const g = pickPartAt(a.x, a.y, true); return { ok: true, part: g && g.part ? g.part : null, bone: g && g.bone ? g.bone.name : null, ranked: g && g.part ? g.ranked : (g && g.ranked) || null }; }
+    case 'pose_dragtest': {                             // debug: synthetic posing drag without DOM events
+      root.updateMatrixWorld(true);
+      if (!poseStartDrag({ clientX: a.x1, clientY: a.y1 })) return { ok: false, error: 'miss' };
+      for (let i = 1; i <= 10; i++) poseDragMove({ clientX: a.x1 + (a.x2 - a.x1) * i / 10, clientY: a.y1 + (a.y2 - a.y1) * i / 10 });
+      const d = posing.drag; posing.drag = null; poseTipShow('', 0, 0); posing.lastPick = 0;
+      return { ok: true, kind: d.kind, side: d.side, bone: d.bone, key: d.key, pose: capturePose() };
+    }
     case 'set_expression': setEmotion(a.name ? { [a.name]: 1 } : {}, a.seconds || 8); return { ok: true };
     case 'list_expressions': return { ok: true, expressions: listExpressions() };
     case 'sleep': (a.on === false ? wake() : goSleep()); return { ok: true };
@@ -3894,7 +4318,7 @@ async function handle(name, a) {
     case 'list_bones': return { ok: true, bones: pet.vrm ? Object.keys(pet.vrm.humanoid.humanBones) : [] };
     case 'set_pose': pet.manual.set(a.bone, [a.x || 0, a.y || 0, a.z || 0]); return { ok: true };
     case 'reset_pose': pet.manual.clear(); return { ok: true };
-    case 'status': return { ok: true, screen: scene_.kind, speaking: voice.speaking, audio: !!voice.audio, mouth: +Math.max(...Object.values(face.mouth)).toFixed(2), bond: +mem.bond.toFixed(2), wary: +mem.wary.toFixed(2), mood: mood.name, clip: clips.currentRole || '', clipName: clips.current && clips.current.userData ? clips.current.userData.name : '', phase: pet.phase, state: pet.state, sleeping: pet.sleeping, surface: pet.surface.kind === 'window' ? (world.ledges.find((l) => l.id === pet.surface.id) || {}).title || 'window' : pet.surface.kind, x: Math.round(pet.x), y: Math.round(pet.y) };
+    case 'status': { const md = moodDef(); return { ok: true, screen: scene_.kind, speaking: voice.speaking, audio: !!voice.audio, mouth: +Math.max(...Object.values(face.mouth)).toFixed(2), bond: +mem.bond.toFixed(2), wary: +mem.wary.toFixed(2), mood: mood.name, moodK: +mood.k.toFixed(3), moodDef: !!md, moodHasArms: !!(md && md.arms), gait: +mo.gait.toFixed(3), clip: clips.currentRole || '', clipName: clips.current && clips.current.userData ? clips.current.userData.name : '', phase: pet.phase, state: pet.state, sleeping: pet.sleeping, surface: pet.surface.kind === 'window' ? (world.ledges.find((l) => l.id === pet.surface.id) || {}).title || 'window' : pet.surface.kind, x: Math.round(pet.x), y: Math.round(pet.y) }; }
     default: return { ok: false, error: 'Неизвестная команда: ' + name };
   }
 }

@@ -27204,6 +27204,8 @@ function idList(count, get) {
   const ids = Array.from({ length: count }, (_, index) => get(index));
   return Object.assign(ids, { getSize: () => ids.length, at: (index) => ids[index] });
 }
+/** How far the eyes drift on their own, in parameter units (the whole axis is -1..1). */
+const SACCADE_RANGE = 0.12;
 class Live2DCharacter extends CubismUserModel {
   constructor(gl) {
     super();
@@ -27217,6 +27219,17 @@ class Live2DCharacter extends CubismUserModel {
     this.scaleToView = 1;
     this.facing = 1;
     this.sway = 0;
+    /** Eyes wander a little on their own, and shift while the lids are closed: a resting face still lives. */
+    this.saccade = { x: 0, y: 0, tx: 0, ty: 0, next: 0, blink: false };
+    this.eyeLIndex = -1;
+    /** Mouth follows the voice: the smoothed 0..1 opening, and the target asked by the Stage each frame. */
+    this.mouth = 0;
+    this.mouthTarget = 0;
+    /** Parameter indexes that open the mouth (Groups.LipSync, else ParamMouthOpenY when the model has it). */
+    this.lipSyncIndexes = [];
+    /** Live preview of the parameter map: index -> value, cleared after `overridesUntil` (0 = until reset). */
+    this.overrides = null;
+    this.overridesUntil = 0;
     this.ids = {
       angleX: id(CubismDefaultParameterId.ParamAngleX),
       angleY: id(CubismDefaultParameterId.ParamAngleY),
@@ -27225,6 +27238,7 @@ class Live2DCharacter extends CubismUserModel {
       bodyAngleZ: id(CubismDefaultParameterId.ParamBodyAngleZ),
       eyeBallX: id(CubismDefaultParameterId.ParamEyeBallX),
       eyeBallY: id(CubismDefaultParameterId.ParamEyeBallY),
+      eyeLOpen: id(CubismDefaultParameterId.ParamEyeLOpen),
       breath: id(CubismDefaultParameterId.ParamBreath)
     };
     this.feetOffset = 0;
@@ -27243,16 +27257,13 @@ class Live2DCharacter extends CubismUserModel {
     const setting = new CubismModelSettingJson(settingBuffer, settingBuffer.byteLength);
     const moc = await fetchBuffer(resolveFile(setting.getModelFileName()));
     this.loadModel(moc, false);
+    // Optional resources must never take the whole model down: a broken physics/pose/expression
+    // or motion is skipped with a console warning; only the .model3/.moc3/one texture are required.
+    const soft = async (label, fn) => { try { return await fn(); } catch (error) { console.warn(`[live2d] ${label}: ${error && error.message ? error.message : error}`); return void 0; } };
     const physics = setting.getPhysicsFileName();
-    if (physics) {
-      const buffer = await fetchBuffer(resolveFile(physics));
-      this.loadPhysics(buffer, buffer.byteLength);
-    }
+    if (physics) await soft("physics", () => { const buffer = fetchBuffer(resolveFile(physics)); return buffer.then((b) => this.loadPhysics(b, b.byteLength)); });
     const pose = setting.getPoseFileName();
-    if (pose) {
-      const buffer = await fetchBuffer(resolveFile(pose));
-      this.loadPose(buffer, buffer.byteLength);
-    }
+    if (pose) await soft("pose", () => { const buffer = fetchBuffer(resolveFile(pose)); return buffer.then((b) => this.loadPose(b, b.byteLength)); });
     if (setting.getEyeBlinkParameterCount() > 0) this._eyeBlink = CubismEyeBlink.create(setting);
     this._breath = CubismBreath.create();
     const breathing = [
@@ -27266,31 +27277,30 @@ class Live2DCharacter extends CubismUserModel {
     this._breath.setParameters.call(this._breath, list);
     for (let index = 0; index < setting.getExpressionCount(); index++) {
       const name = setting.getExpressionName(index);
-      const buffer = await fetchBuffer(resolveFile(setting.getExpressionFileName(index)));
-      const expression = this.loadExpression(buffer, buffer.byteLength, name);
-      if (expression) this.expressions.set(name, expression);
+      await soft(`expression ${name}`, () => { const buffer = fetchBuffer(resolveFile(setting.getExpressionFileName(index))); return buffer.then((b) => { const expression = this.loadExpression(b, b.byteLength, name); if (expression) this.expressions.set(name, expression); }); });
     }
     const eyeBlinkIds = idList(setting.getEyeBlinkParameterCount(), (index) => setting.getEyeBlinkParameterId(index));
     const lipSyncIds = idList(setting.getLipSyncParameterCount(), (index) => setting.getLipSyncParameterId(index));
+    const parameterIds = this._model._model.parameters.ids || [];
+    let lipTargets = lipSyncIds.filter((n) => parameterIds.indexOf(n) >= 0);
+    if (!lipTargets.length && parameterIds.indexOf("ParamMouthOpenY") >= 0) lipTargets = ["ParamMouthOpenY"];
+    this.lipSyncIndexes = lipTargets.map((n) => parameterIds.indexOf(n));
+    // Which motion group is "at rest": prefer character.json (the importer writes live2d.motions.idle),
+    // then the usual names, then the file name (daiji / 待機 / …) so models with an empty group idle too.
+    let idleGroup = null;
+    await soft("character.json", () => { const buffer = fetchBuffer(resolveFile("character.json")); return buffer.then((b) => { const c = JSON.parse(new TextDecoder().decode(b)); const idle = c && c.live2d && c.live2d.motions && typeof c.live2d.motions.idle === "string" ? c.live2d.motions.idle : null; if (idle !== null) idleGroup = idle; }); });
+    const IDLE_RE = /idle|stand|wait|default|normal|daiji|待機|待机|默认|デフォルト|通常|アイドル|ожид/i;
     for (let group = 0; group < setting.getMotionGroupCount(); group++) {
       const name = setting.getMotionGroupName(group);
       for (let index = 0; index < setting.getMotionCount(name); index++) {
-        const buffer = await fetchBuffer(resolveFile(setting.getMotionFileName(name, index)));
-        const motion = this.loadMotion(
-          buffer,
-          buffer.byteLength,
-          `${name}_${index}`,
-          void 0,
-          void 0,
-          setting,
-          name,
-          index
-        );
+        const fileName = setting.getMotionFileName(name, index) || "";
+        const motion = await soft(`motion ${name}_${index}`, () => { const buffer = fetchBuffer(resolveFile(fileName)); return buffer.then((b) => this.loadMotion(b, b.byteLength, `${name}_${index}`, void 0, void 0, setting, name, index)); });
         if (!motion) continue;
         motion.setEffectIds.call(motion, eyeBlinkIds, lipSyncIds);
         const key = `${name}_${index}`;
         this.motions.set(key, motion);
-        if (/idle/i.test(name)) this.idleMotions.push(key);
+        const isIdle = (idleGroup !== null && name === idleGroup) || /idle/i.test(name) || IDLE_RE.test(fileName);
+        if (isIdle) this.idleMotions.push(key);
         else this.reactionMotions.push(key);
       }
     }
@@ -27298,12 +27308,15 @@ class Live2DCharacter extends CubismUserModel {
     this.getRenderer().startUp(this.gl);
     this.getRenderer().setIsPremultipliedAlpha(true);
     for (let index = 0; index < setting.getTextureCount(); index++) {
-      const texture = await this.loadTexture(resolveFile(setting.getTextureFileName(index)));
-      this.textures.push(texture);
-      this.getRenderer().bindTexture(index, texture);
+      const texture = await soft(`texture ${index}`, () => this.loadTexture(resolveFile(setting.getTextureFileName(index))));
+      if (texture) {
+        this.textures.push(texture);
+        this.getRenderer().bindTexture(index, texture);
+      }
     }
     this._model.update();
     this.figure = this.measureFigure();
+    this.eyeLIndex = parameterIds.indexOf("ParamEyeLOpen");
     this.setInitialized(true);
   }
   /** 5-r.5: createRenderer(width, height, masks); 5-r.4: createRenderer(masks). */
@@ -27475,6 +27488,7 @@ class Live2DCharacter extends CubismUserModel {
     this._motionManager.stopAllMotions();
     this._expressionManager.stopAllMotions();
     this.resetParameters();
+    this.clearOverrides();
   }
   resetParameters() {
     const model = this._model;
@@ -27482,6 +27496,39 @@ class Live2DCharacter extends CubismUserModel {
       model.setParameterValueByIndex(index, model.getParameterDefaultValue(index));
     }
     model.saveParameters();
+  }
+  /** The full parameter map of this model: id + its min/max/default, for the settings editor. */
+  parameterList() {
+    const model = this._model;
+    const ids = model._model.parameters.ids || [];
+    const out = [];
+    for (let index = 0; index < model.getParameterCount(); index++) {
+      out.push({
+        id: ids[index] || String(index),
+        min: model.getParameterMinimumValue(index),
+        max: model.getParameterMaximumValue(index),
+        def: model.getParameterDefaultValue(index),
+      });
+    }
+    return out;
+  }
+  /** Hold the given parameter values (index-keyed) for `seconds` (0 = until reset). Returns how many stuck. */
+  setOverrides(values, seconds) {
+    const ids = this._model._model.parameters.ids || [];
+    const map = {};
+    for (const [name, value] of Object.entries(values || {})) {
+      const index = ids.indexOf(name);
+      if (index < 0 || !Number.isFinite(Number(value))) continue;
+      const low = this._model.getParameterMinimumValue(index), high = this._model.getParameterMaximumValue(index);
+      map[index] = Math.min(high, Math.max(low, Number(value)));
+    }
+    this.overrides = Object.keys(map).length ? map : null;
+    this.overridesUntil = Number.isFinite(Number(seconds)) && Number(seconds) > 0 ? performance.now() + Number(seconds) * 1000 : 0;
+    return Object.keys(map).length;
+  }
+  clearOverrides() {
+    this.overrides = null;
+    this.overridesUntil = 0;
   }
   playReaction() {
     if (!this.reactionMotions.length) return false;
@@ -27508,12 +27555,50 @@ class Live2DCharacter extends CubismUserModel {
     model.addParameterValueById(this.ids.angleZ, dragX * dragY * -30 + this.sway * 0.6);
     model.addParameterValueById(this.ids.bodyAngleX, dragX * 10);
     model.addParameterValueById(this.ids.bodyAngleZ, this.sway);
-    model.addParameterValueById(this.ids.eyeBallX, dragX);
-    model.addParameterValueById(this.ids.eyeBallY, dragY);
+    this.updateSaccade(model, seconds);
+    model.addParameterValueById(this.ids.eyeBallX, dragX + this.saccade.x);
+    model.addParameterValueById(this.ids.eyeBallY, dragY + this.saccade.y);
     this._breath?.updateParameters(model, seconds);
     this._physics?.evaluate(model, seconds);
     this._pose?.updateParameters(model, seconds);
+    this.applyMouth(model, seconds);
+    if (this.overrides) {
+      if (this.overridesUntil && performance.now() > this.overridesUntil) this.overrides = null;
+      else for (const [index, value] of Object.entries(this.overrides)) model.setParameterValueByIndex(Number(index), value);
+    }
     model.update();
+  }
+  /** The voice opens the mouth: fast on attack, softer on release, clamped to the parameter range. */
+  applyMouth(model, seconds) {
+    const target = this.mouthTarget;
+    if (target <= 0 && this.mouth <= 0.0005) { this.mouth = 0; return; }
+    const blend = target > this.mouth ? Math.min(1, seconds * 30) : Math.min(1, seconds * 14);
+    this.mouth += (target - this.mouth) * blend;
+    if (this.mouth < 0.0005) this.mouth = 0;
+    for (const index of this.lipSyncIndexes) {
+      const low = model.getParameterMinimumValue(index), high = model.getParameterMaximumValue(index);
+      const open = low + (high - low) * this.mouth;
+      model.setParameterValueByIndex(index, Math.max(model.getParameterValueByIndex(index), open));
+    }
+  }
+  /** What the voice is doing right now, 0..1. */
+  setMouth(level) {
+    this.mouthTarget = Math.max(0, Math.min(1, Number(level) || 0));
+  }
+  /** Eyes drift in small steps every second or two, and shift right as the lids close. */
+  updateSaccade(model, seconds) {
+    const s = this.saccade;
+    const blink = this.eyeLIndex >= 0 && model.getParameterValueByIndex(this.eyeLIndex) < 0.5;
+    s.next -= seconds;
+    if (s.next <= 0 || (blink && !s.blink)) {
+      s.tx = (Math.random() * 2 - 1) * SACCADE_RANGE;
+      s.ty = (Math.random() * 2 - 1) * SACCADE_RANGE * 0.6;
+      s.next = 1.2 + Math.random() * 2.4;
+    }
+    s.blink = blink;
+    const blend = Math.min(1, seconds * 18);
+    s.x += (s.tx - s.x) * blend;
+    s.y += (s.ty - s.y) * blend;
   }
   draw(width, height) {
     const projection = new CubismMatrix44();
@@ -27742,6 +27827,9 @@ class Voice {
     this.playerIdle = 0;
     this.source = null;
     this.lostAt = -Infinity;
+    this.mouthAnalyser = null;
+    this.mouthBuf = null;
+    this.speaking = false;
   }
   get recordingNow() {
     return Boolean(this.recording && !this.recording.test);
@@ -27755,6 +27843,16 @@ class Voice {
     if (current.voiceReplies?.muted) return 0;
     const volume = current.voiceDevices?.outputVolume;
     return typeof volume === "number" && isFinite(volume) ? Math.max(0, Math.min(1, volume / 100)) : 0.7;
+  }
+  /** The loudness of the sentence being said, 0..1; the mouth opens by it (works muted too). */
+  mouth() {
+    const analyser = this.mouthAnalyser;
+    if (!analyser || !this.speaking || !this.mouthBuf) return 0;
+    analyser.getFloatTimeDomainData(this.mouthBuf);
+    let sum = 0;
+    for (let i = 0; i < this.mouthBuf.length; i++) sum += this.mouthBuf[i] * this.mouthBuf[i];
+    const rms = Math.sqrt(sum / this.mouthBuf.length);
+    return Math.min(1, rms * 6);
   }
   // --- Recording ------------------------------------------------------------------------------
   async start(test = false) {
@@ -27884,10 +27982,17 @@ class Voice {
           const source = context.createBufferSource();
           const gain = context.createGain();
           gain.gain.value = shape.gain * this.outputScale();
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 512;
+          analyser.smoothingTimeConstant = 0.35;
           source.buffer = buffer;
+          source.connect(analyser);
           source.connect(gain);
           gain.connect(context.destination);
-          source.onended = () => resolve();
+          this.mouthAnalyser = analyser;
+          this.mouthBuf = new Float32Array(analyser.fftSize);
+          this.speaking = true;
+          source.onended = () => { this.speaking = false; this.mouthAnalyser = null; resolve(); };
           this.source = source;
           source.start(0, shape.offset, shape.duration);
         });
@@ -27928,6 +28033,8 @@ class Voice {
     } catch {
     }
     this.source = null;
+    this.speaking = false;
+    this.mouthAnalyser = null;
   }
   /** Silence everything that is said or waiting (the user speaks now, or the window closes). */
   stopSpeaking() {
@@ -28001,6 +28108,8 @@ const IDLE_FRAME = 1 / 30;
 const ACTIVE_FRAME = 1 / 60;
 const GAZE_IDLE_SECONDS = 3;
 const GAZE_COMMAND_MS = 4e3;
+/** How often the window in use is asked for: a gaze that lags a second and a half is still a gaze. */
+const WINDOW_POLL_MS = 1500;
 const ALPHA_HIT = 24;
 const POSE_RESET_MS = 3e3;
 /** How long an emotion or motion is held: the agent may ask for longer, 0 means "until the next action". */
@@ -28020,7 +28129,7 @@ class Stage {
     this.modelId = "";
     this.loading = Promise.resolve({ ok: true });
     this.settings = null;
-    this.behaviors = { wander: true, perch: true, cursor: true };
+    this.behaviors = { wander: true, perch: true, cursor: true, lipSync: true };
     this.scale = 1;
     this.scaleTarget = 1;
     this.scaleFrom = 1;
@@ -28032,6 +28141,7 @@ class Stage {
     this.cursorMovedAt = performance.now();
     this.hovering = false;
     this.gazeCommand = null;
+    this.activeWindow = null;
     this.interactive = false;
     this.pushToTalk = false;
     this.lastPosition = { x: NaN, y: NaN };
@@ -28057,6 +28167,7 @@ class Stage {
     this.resting = false;
     this.contextLost = false;
     this.cursorTimer = 0;
+    this.windowTimer = 0;
     this.poseTimer = 0;
     this.poseGeneration = 0;
     this.lastFrame = 0;
@@ -28182,6 +28293,7 @@ class Stage {
         this.api.move(position.x - this.props.pad.x, position.y - this.props.pad.top);
         this.lastPosition = position;
       }
+      character.setMouth(this.behaviors.lipSync === false ? 0 : this.voice.mouth());
       character.update(step);
       this.paint();
       this.props.frame(this.size, step);
@@ -28352,6 +28464,7 @@ class Stage {
       skipped = this.resting && !skipped;
       if (!skipped) void this.pollCursor();
     }, 16);
+    this.windowTimer = window.setInterval(() => { if (!this.hidden && !document.hidden) void this.pollActiveWindow(); }, WINDOW_POLL_MS);
     this.schedule(false);
     const settings = await this.api.settings();
     if (settings && !this.settings) await this.applySettings(settings);
@@ -28362,6 +28475,7 @@ class Stage {
     cancelAnimationFrame(this.frameHandle);
     clearTimeout(this.frameTimer);
     clearInterval(this.cursorTimer);
+    clearInterval(this.windowTimer);
     window.removeEventListener("resize", this.resizeCanvas);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
@@ -28603,10 +28717,27 @@ class Stage {
       }
       case "set_expression": {
         const name = String(args.name ?? "");
+        if (args.params && typeof args.params === "object") {
+          const applied = character.setOverrides(args.params, Number(args.seconds) || 0);
+          if (!applied) return { ok: false, error: "Нет известных параметров." };
+          this.holdPose(args.seconds);
+          return { ok: true, label: name };
+        }
         if (!character.setExpression(name)) return { ok: false, error: "У этой модели нет такого выражения." };
         this.holdPose(args.seconds);
         return { ok: true, label: name };
       }
+      case "get_parameters":
+        return { ok: true, modelId: this.modelId, params: character.parameterList() };
+      case "set_parameters": {
+        const values = args.values && typeof args.values === "object" ? args.values : {};
+        const applied = character.setOverrides(values, Number(args.seconds) || 0);
+        if (!applied) return { ok: false, error: "Нет известных параметров." };
+        return { ok: true, applied };
+      }
+      case "reset_parameters":
+        character.clearOverrides();
+        return { ok: true };
       case "gesture":
         if (args.event) {
           this.props.event(String(args.event));
@@ -28640,12 +28771,23 @@ class Stage {
         if (!result?.ok) return { ok: false, error: result?.error ?? "Персонаж ещё не готов." };
         return { ok: true, label: `идёт к ${result.x}` };
       }
-      case "look_at": {
-        const x = Number(args.x), y = Number(args.y);
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: "Нужны координаты x и y." };
+      case "look_at": {                                        // a point, the cursor, the window in use, or nothing
+        const target = String(args.target || "").trim().toLowerCase();
+        if (target === "front") { this.gazeCommand = null; return { ok: true, target: "front" }; }
+        let point = null;
+        if (target === "cursor") point = { x: this.cursor.x, y: this.cursor.y };
+        if (target === "window") {
+          if (!this.activeWindow) await this.pollActiveWindow(true);
+          const bounds = this.activeWindow && this.activeWindow.bounds;
+          if (!bounds || bounds.width <= 0) return { ok: false, error: "Активное окно не найдено." };
+          point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.35 };
+        }
+        const x = Number.isFinite(Number(args.x)) ? Number(args.x) : point && point.x;
+        const y = Number.isFinite(Number(args.y)) ? Number(args.y) : point && point.y;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, error: "Нужны x и y или target: window, cursor, front." };
         this.gazeCommand = { x, y, until: performance.now() + GAZE_COMMAND_MS };
         if (this.behavior) this.behavior.facing = x >= this.behavior.feet.x ? 1 : -1;
-        return { ok: true };
+        return { ok: true, target: target || "point" };
       }
       case "sit_on_window": {
         const result = await this.behavior?.sitOnWindow(String(args.hwnd ?? ""));
@@ -28676,6 +28818,14 @@ class Stage {
     const ms = poseHold(seconds);
     if (ms > 0) this.schedulePoseReset(ms); else this.cancelPoseTimer();
   }
+  /** The window the user is working in: what she watches once the cursor rests. */
+  async pollActiveWindow(force = false) {
+    if (!force && this.behaviors.cursor === false) { this.activeWindow = null; return; }
+    try {
+      const fg = await this.api.foreground();
+      this.activeWindow = fg && fg.bounds ? fg : null;
+    } catch { this.activeWindow = null; }
+  }
   async pollCursor() {
     if (document.hidden || !this.character) return;
     const now = performance.now();
@@ -28700,24 +28850,36 @@ class Stage {
     gl.clear(gl.COLOR_BUFFER_BIT);
     character.draw(this.canvas.width, this.canvas.height);
   }
-  /** Turn the head toward the cursor anywhere on screen; back to neutral when it rests. */
+  /** Where her eyes are on screen: the window's own box, so a portrait or a bubble is anchored right. */
+  headPoint(behavior) {
+    const { width, height } = this.size;
+    const portrait = this.portrait.on && Number.isFinite(this.portrait.x) && this.portrait.x >= 0;
+    const top = portrait ? this.portrait.y : behavior.feet.y - height * 0.99;
+    const left = portrait ? this.portrait.x : behavior.feet.x - width / 2;
+    return { x: left + width / 2, y: top + height * 0.2 };
+  }
+  /** The point she should face right now: what was asked, else the cursor, else the window in use. */
+  gazePoint(behavior, head) {
+    const asked = this.gazeCommand;
+    if (asked) {
+      if (performance.now() < asked.until) return { x: asked.x, y: asked.y };
+      this.gazeCommand = null;
+    }
+    if (this.behaviors.cursor === false || behavior.mode === "hop" || behavior.mode === "fall") return head;
+    const idle = (performance.now() - this.cursorMovedAt) / 1e3 > GAZE_IDLE_SECONDS;
+    if (!idle) return this.cursor;
+    const bounds = this.activeWindow && this.activeWindow.bounds;
+    if (bounds && bounds.width > 0 && bounds.height > 0) return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height * 0.35 };
+    return head;
+  }
+  /** Turn the head toward that point; 0, 0 is straight ahead. */
   look(behavior, character) {
-    const head = { x: behavior.feet.x, y: behavior.feet.y - this.size.height * 0.8 };
-    const display = this.displays.find((d) => this.cursor.x >= d.bounds.x && this.cursor.x < d.bounds.x + d.bounds.width) ?? this.displays[0];
+    const head = this.headPoint(behavior);
+    const point = this.gazePoint(behavior, head);
+    const display = this.displays.find((d) => point.x >= d.bounds.x && point.x < d.bounds.x + d.bounds.width) ?? this.displays[0];
     const halfWidth = display ? display.bounds.width / 2 : 960;
     const halfHeight = display ? display.bounds.height / 2 : 540;
-    const asked = this.gazeCommand;
-    if (asked && performance.now() < asked.until) {
-      character.lookAt(clamp((asked.x - head.x) / halfWidth, -1, 1), clamp((head.y - asked.y) / halfHeight, -1, 1));
-      return;
-    }
-    if (asked) this.gazeCommand = null;
-    const idle = (performance.now() - this.cursorMovedAt) / 1e3 > GAZE_IDLE_SECONDS;
-    if (!behavior.enabled.cursor || idle || behavior.mode === "hop" || behavior.mode === "fall") {
-      character.lookAt(0, 0);
-      return;
-    }
-    character.lookAt(clamp((this.cursor.x - head.x) / halfWidth, -1, 1), clamp((head.y - this.cursor.y) / halfHeight, -1, 1));
+    character.lookAt(clamp((point.x - head.x) / halfWidth, -1, 1), clamp((head.y - point.y) / halfHeight, -1, 1));
   }
   /** Is the cursor over a visible pixel of the figure? Read right after drawing, same frame. */
   hitTest(position) {

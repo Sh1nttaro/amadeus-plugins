@@ -83,7 +83,7 @@ let pendingBubbleSpeech = null;
 let pendingBubbleSide = 'right';
 let menu = null;
 let activeModelId = '';
-let behaviors = { wander: true, perch: true, cursor: true, focusBubble: true };
+let behaviors = { wander: true, perch: true, cursor: true, focusBubble: true, lipSync: true };
 let hidden = false;
 const DEFAULT_VOICE_INSTRUCT = 'Говори живо, не монотонно. Эмоцию выбирай по смыслу: радость — тепло; грусть/сочувствие — мягко, тише и медленнее; удивление/вопрос — с любопытством и подъёмом интонации; объяснение — уверенно и ясно, с паузами по смыслу. Естественно, без переигрывания.';
 const LEGACY_VOICE_INSTRUCT = 'Естественная русская речь, выразительная интонация по смыслу, спокойные паузы и чёткая дикция.';
@@ -152,7 +152,7 @@ function loadPersisted() {
       if (typeof data.activeModelId === 'string' && MODEL_ID.test(data.activeModelId)) activeModelId = data.activeModelId;
       if (typeof data.hidden === 'boolean') hidden = data.hidden;
       if (data.behaviors && typeof data.behaviors === 'object') {
-        for (const k of ['wander', 'perch', 'cursor', 'focusBubble']) if (typeof data.behaviors[k] === 'boolean') behaviors[k] = data.behaviors[k];
+        for (const k of ['wander', 'perch', 'cursor', 'focusBubble', 'lipSync']) if (typeof data.behaviors[k] === 'boolean') behaviors[k] = data.behaviors[k];
       }
       if (data.voiceReplies && typeof data.voiceReplies === 'object') {
         if (typeof data.voiceReplies.enabled === 'boolean') voiceReplies.enabled = data.voiceReplies.enabled;
@@ -469,7 +469,7 @@ function applySettingsPatch(patch) {
     changed = true;
   }
   if (patch.behaviors && typeof patch.behaviors === 'object') {
-    for (const k of ['wander', 'perch', 'cursor', 'focusBubble']) {
+    for (const k of ['wander', 'perch', 'cursor', 'focusBubble', 'lipSync']) {
       if (typeof patch.behaviors[k] === 'boolean' && patch.behaviors[k] !== behaviors[k]) {
         behaviors[k] = patch.behaviors[k];
         changed = true;
@@ -690,10 +690,48 @@ function modelUrl(modelId) {
   }
 }
 
+// User-made emotions live next to the model in emotions.json: [{ name, params }], where
+// `params` maps a model parameter id to a value. They ride in the catalog like the built-in
+// expressions, so the agent can show them with the same live2d_act verb.
+function emotionsFile(id) {
+  return path.join(MODELS_DIR, id, 'emotions.json');
+}
+function listEmotions(id) {
+  if (typeof id !== 'string' || !MODEL_ID.test(id)) return [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(emotionsFile(id), 'utf8'));
+    const arr = Array.isArray(raw) ? raw : (Array.isArray(raw && raw.emotions) ? raw.emotions : []);
+    return arr
+      .filter((e) => e && typeof e.name === 'string' && e.name && e.params && typeof e.params === 'object' && Object.keys(e.params).length)
+      .map((e) => ({ name: e.name.slice(0, 40), params: e.params }));
+  } catch {
+    return [];
+  }
+}
+function writeEmotions(id, emotions) {
+  fs.writeFileSync(emotionsFile(id), JSON.stringify(emotions, null, 2));
+}
+function saveEmotion(id, name, params) {
+  if (!name) return { ok: false, error: 'Назовите эмоцию.' };
+  if (!params || typeof params !== 'object' || !Object.keys(params).length) return { ok: false, error: 'Нет параметров для сохранения.' };
+  const emotions = listEmotions(id).filter((e) => e.name !== name);
+  emotions.push({ name: name.slice(0, 40), params });
+  try { writeEmotions(id, emotions); return { ok: true, emotions }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+function removeEmotion(id, name) {
+  const emotions = listEmotions(id).filter((e) => e.name !== name);
+  try { writeEmotions(id, emotions); return { ok: true, emotions }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+function userExpressions(id) {
+  return listEmotions(id).map((e) => ({ key: e.name, label: e.name, params: e.params, user: true }));
+}
+
 function listActions() {
   try {
     const catalog = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, activeModelId, 'catalog.json'), 'utf8'));
-    return { character: activeModelId, motions: catalog.motions || [], expressions: catalog.expressions || [] };
+    return { character: activeModelId, motions: catalog.motions || [], expressions: (catalog.expressions || []).concat(userExpressions(activeModelId)) };
   } catch {
     return { character: activeModelId, motions: [], expressions: [] };
   }
@@ -718,7 +756,7 @@ function fullModel(id) {
       label: g.label || g.key,
       items: (g.items || []).map((it, i) => ({ index: i, label: it.label })),
     }));
-    const expressions = (cat.expressions || []).map((e) => ({ name: e.key, label: e.label || e.key }));
+    const expressions = (cat.expressions || []).map((e) => ({ name: e.key, label: e.label || e.key })).concat(userExpressions(id).map((e) => ({ name: e.key, label: e.label, user: true })));
     const previewFile = path.join(MODELS_DIR, id, 'preview.png');
     return {
       id,
@@ -1342,6 +1380,16 @@ function registerIpc() {
     const world = await deskQuery();
     return deskWindowList(world);
   });
+  // The window the user is working in: what her gaze falls on once the cursor rests.
+  // Her own windows and the editor hosting her are not "someone else's work", so they are skipped.
+  ipcMain.handle('desktop:foreground', async () => {
+    if (hidden) return null;
+    const world = await deskQuery();
+    const fg = Number(world && world.fg) || 0;
+    if (!fg || ownHwnds().has(fg)) return null;
+    const found = ((world && world.windows) || []).find((w) => w.id === fg);
+    return found ? { hwnd: fg, title: found.title || '', bounds: dipBounds(found) } : null;
+  });
   ipcMain.handle('desktop:windowBounds', async (_e, hwnd) => {
     if (hidden || hwnd === null || hwnd === undefined) return null;
     const world = await deskQuery();
@@ -1485,6 +1533,28 @@ const server = http.createServer((req, res) => {
       } catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
     } else if (req.method === 'POST' && route === '/props') {
       json(200, await propsDo(body));
+    } else if (req.method === 'GET' && route === '/parameters') {
+      try {
+        const result = await commandResult({ name: 'get_parameters', args: {} }, 15000);
+        json(200, { ok: true, modelId: activeModelId, params: (result && result.params) || [], emotions: listEmotions(activeModelId) });
+      } catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
+    } else if (req.method === 'POST' && route === '/parameters') {
+      try {
+        const op = body.op;
+        if (op === 'set') {
+          const result = await commandResult({ name: 'set_parameters', args: { values: body.values || {}, seconds: Number(body.seconds) || 0 } }, 15000);
+          json(200, { ok: true, result });
+        } else if (op === 'reset') {
+          const result = await commandResult({ name: 'reset_parameters', args: {} }, 15000);
+          json(200, { ok: true, result });
+        } else if (op === 'save') {
+          json(200, saveEmotion(activeModelId, String(body.name || '').trim(), body.params || {}));
+        } else if (op === 'remove') {
+          json(200, removeEmotion(activeModelId, String(body.name || '').trim()));
+        } else {
+          json(200, { ok: false, error: 'Неизвестная операция.' });
+        }
+      } catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }
     } else if (req.method === 'POST' && route === '/wait_ready') {
       try { const result = await waitReady(body.timeoutMs || 20000); json(200, { ok: true, result }); }
       catch (e) { json(200, { ok: false, error: String((e && e.message) || e) }); }

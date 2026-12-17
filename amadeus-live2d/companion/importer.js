@@ -380,6 +380,17 @@ function existingHashes(modelsDir) {
 
 function sha1(file) { return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex'); }
 
+/** First four ASCII bytes of a file, '' if it is missing or unreadable. */
+function readMagic(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(4);
+    const n = fs.readSync(fd, buf, 0, 4, 0);
+    fs.closeSync(fd);
+    return n === 4 ? buf.toString('ascii') : '';
+  } catch { return ''; }
+}
+
 const legacyHashCache = new Map();
 function legacyMocHash(dir, character) {
   try {
@@ -434,7 +445,12 @@ function buildDescriptor(model3Name, model, id, displayName, names, source) {
   const refs = model.FileReferences || {};
   const groups = refs.Motions || {};
   const expressions = refs.Expressions || [];
-  const idleGroup = Object.keys(groups).find((g) => IDLE.test(g) || groups[g].some((m) => IDLE.test(path.posix.basename(m.File)))) || '';
+  // The "at rest" group may have an empty key (''), so a null sentinel distinguishes
+  // "not found" from "the empty group" — the latter is still a valid idle group.
+  let idleGroup = null;
+  for (const g of Object.keys(groups)) {
+    if (IDLE.test(g) || groups[g].some((m) => IDLE.test(path.posix.basename(m.File)))) { idleGroup = g; break; }
+  }
   const groupLabel = (key) => {
     if (!key || key === 'Imported') return 'Движения';
     if (key === 'Extra') return 'Другие движения';
@@ -454,7 +470,7 @@ function buildDescriptor(model3Name, model, id, displayName, names, source) {
       model: model3Name,
       scale: 1,
       translate: { x: 0, y: 0 },
-      motions: idleGroup ? Object.fromEntries(['idle', 'thinking', 'waiting', 'tool', 'done', 'failed'].map((phase) => [phase, idleGroup])) : {},
+      motions: idleGroup !== null ? Object.fromEntries(['idle', 'thinking', 'waiting', 'tool', 'done', 'failed'].map((phase) => [phase, idleGroup])) : {},
       expressions: {},
       expressionSlots: expressions.length ? [{
         id: 'expressions', label: 'Эмоции', none: 'Нет',
@@ -513,35 +529,48 @@ function installFromTree(root, sourceName, modelsDir) {
   for (const model3File of model3s) {
     const dir = path.dirname(model3File);
     const label = path.basename(model3File);
-    let model;
-    try { model = readJson(model3File); } catch { problems.push(`${label}: файл повреждён.`); continue; }
-    const refs = model && model.FileReferences;
-    if (!refs || typeof refs.Moc !== 'string' || !Array.isArray(refs.Textures) || !refs.Textures.length) { problems.push(`${label}: нет ссылки на .moc3 или текстуры.`); continue; }
-    const missing = model3References(model).filter((rel) => !findCaseInsensitive(dir, rel));
-    if (missing.length) { problems.push(`${label}: не хватает файлов — ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}. Возможно, архив неполный.`); continue; }
-    const mocHash = sha1(findCaseInsensitive(dir, refs.Moc.replace(/\\/g, '/')));
-    if (hashes.has(mocHash)) {
-      const known = hashes.get(mocHash);
-      if (!skipped.some((k) => k.id === known.id)) skipped.push(known);
-      continue;
+    let id = null, target = null;
+    try {
+      let model;
+      try { model = readJson(model3File); } catch { problems.push(`${label}: файл повреждён.`); continue; }
+      const refs = model && model.FileReferences;
+      if (!refs || typeof refs.Moc !== 'string' || !Array.isArray(refs.Textures) || !refs.Textures.length) { problems.push(`${label}: нет ссылки на .moc3 или текстуры.`); continue; }
+      const missing = model3References(model).filter((rel) => !findCaseInsensitive(dir, rel));
+      if (missing.length) { problems.push(`${label}: не хватает файлов — ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}. Возможно, архив неполный.`); continue; }
+      const mocFile = findCaseInsensitive(dir, refs.Moc.replace(/\\/g, '/'));
+      if (readMagic(mocFile) !== 'MOC3') { problems.push(`${label}: ${refs.Moc} не является моделью Cubism 3+ (неверный формат файла).`); continue; }
+      const emptyTex = model3References(model)
+        .filter((rel) => /\.(png|jpe?g|webp)$/i.test(rel))
+        .filter((rel) => { const f = findCaseInsensitive(dir, rel); return f && fs.statSync(f).size === 0; });
+      if (emptyTex.length) { problems.push(`${label}: пустые текстуры — ${emptyTex.slice(0, 3).join(', ')}${emptyTex.length > 3 ? '…' : ''}.`); continue; }
+      const mocHash = sha1(mocFile);
+      if (hashes.has(mocHash)) {
+        const known = hashes.get(mocHash);
+        if (!skipped.some((k) => k.id === known.id)) skipped.push(known);
+        continue;
+      }
+      const modelStem = label.replace(/\.model3\.json$/i, '');
+      const displayName = ((model3s.length === 1 ? stem : `${stem} · ${modelStem}`).replace(/\s+/g, ' ').trim() || cleanName(modelStem) || modelStem).slice(0, 60);
+      const base = idPart(model3s.length === 1 ? stem : `${stem}-${modelStem}`);
+      id = base;
+      for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
+      used.add(id);
+      target = path.join(modelsDir, id);
+      copyDir(dir, target);
+      const names = vtsNames(target);
+      const targetModel3 = path.join(target, path.basename(model3File));
+      const completed = completeReferences(target, path.basename(model3File), readJson(targetModel3));
+      fs.writeFileSync(targetModel3, JSON.stringify(completed, null, 2));
+      const { descriptor, catalog } = buildDescriptor(path.basename(model3File), completed, id, displayName, names, { archive: path.basename(sourceName), mocHash, importedAt: new Date().toISOString() });
+      fs.writeFileSync(path.join(target, 'character.json'), JSON.stringify(descriptor, null, 2));
+      fs.writeFileSync(path.join(target, 'catalog.json'), JSON.stringify(catalog, null, 2));
+      hashes.set(mocHash, { id, name: displayName });
+      imported.push({ id, name: displayName, motions: catalog.motions.reduce((n, g) => n + g.items.length, 0), expressions: catalog.expressions.length });
+    } catch (e) {
+      if (target) { try { fs.rmSync(target, { recursive: true, force: true }); } catch {} }
+      if (id) used.delete(id);
+      problems.push(`${label}: ${e && e.message ? e.message : e}`);
     }
-    const modelStem = label.replace(/\.model3\.json$/i, '');
-    const displayName = ((model3s.length === 1 ? stem : `${stem} · ${modelStem}`).replace(/\s+/g, ' ').trim() || cleanName(modelStem) || modelStem).slice(0, 60);
-    const base = idPart(model3s.length === 1 ? stem : `${stem}-${modelStem}`);
-    let id = base;
-    for (let n = 2; used.has(id); n++) id = `${base}-${n}`;
-    used.add(id);
-    const target = path.join(modelsDir, id);
-    copyDir(dir, target);
-    const names = vtsNames(target);
-    const targetModel3 = path.join(target, path.basename(model3File));
-    const completed = completeReferences(target, path.basename(model3File), readJson(targetModel3));
-    fs.writeFileSync(targetModel3, JSON.stringify(completed, null, 2));
-    const { descriptor, catalog } = buildDescriptor(path.basename(model3File), completed, id, displayName, names, { archive: path.basename(sourceName), mocHash, importedAt: new Date().toISOString() });
-    fs.writeFileSync(path.join(target, 'character.json'), JSON.stringify(descriptor, null, 2));
-    fs.writeFileSync(path.join(target, 'catalog.json'), JSON.stringify(catalog, null, 2));
-    hashes.set(mocHash, { id, name: displayName });
-    imported.push({ id, name: displayName, motions: catalog.motions.reduce((n, g) => n + g.items.length, 0), expressions: catalog.expressions.length });
   }
   return { imported, skipped: skipped.filter((k) => !imported.some((m) => m.id === k.id)), problems };
 }
