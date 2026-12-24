@@ -1,0 +1,329 @@
+// amadeus-notes, node half: the same-origin routes the Plugins page talks to
+// and the agent tools that work with the same tasks and notes.
+import { defineTool } from '@deepseek-ai/dsh-tools';
+import {
+  createStore,
+  STATUSES,
+  TYPES,
+  PRIORITIES,
+  NOTE_COLORS,
+} from './store.js';
+
+const name = 'amadeus-notes';
+const inject = ['tools'];
+
+const store = createStore();
+
+const looseOutput = {
+  schema: { type: 'object', additionalProperties: true },
+  render: (_args, value) => [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+};
+
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+  res.end(body);
+}
+
+function readJson(req) {
+  return new Promise((resolve) => {
+    let buf = '';
+    req.setEncoding('utf8');
+    req.on('data', (c) => { buf += c; if (buf.length > 4 * 1024 * 1024) req.destroy(); });
+    req.on('end', () => { try { const v = buf ? JSON.parse(buf) : {}; resolve(v && typeof v === 'object' ? v : {}); } catch { resolve({}); } });
+    req.on('close', () => resolve({}));
+  });
+}
+
+/** Picks the fields the caller is allowed to write; everything else is ignored. */
+function pick(source, fields) {
+  const out = {};
+  if (!source || typeof source !== 'object') return out;
+  for (const field of fields) if (field in source) out[field] = source[field];
+  return out;
+}
+
+const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order'];
+const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment'];
+const NOTE_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+const NOTE_PATCH_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+
+function filterTasks(tasks, { status, type, priority, label, query } = {}) {
+  const needle = String(query || '').trim().toLowerCase();
+  const tag = String(label || '').trim().toLowerCase();
+  return tasks.filter((task) => {
+    if (status && task.status !== status) return false;
+    if (type && task.type !== type) return false;
+    if (priority && task.priority !== priority) return false;
+    if (tag && !(task.labels || []).some((l) => l.toLowerCase() === tag)) return false;
+    if (needle) {
+      const haystack = `${task.key} ${task.title} ${task.description} ${(task.labels || []).join(' ')} ${task.assignee}`.toLowerCase();
+      if (!haystack.includes(needle)) return false;
+    }
+    return true;
+  });
+}
+
+function filterNotes(notes, { query, tag } = {}) {
+  const needle = String(query || '').trim().toLowerCase();
+  const wanted = String(tag || '').trim().toLowerCase();
+  return notes.filter((note) => {
+    if (wanted && !(note.tags || []).some((t) => t.toLowerCase() === wanted)) return false;
+    if (!needle) return true;
+    return `${note.title} ${note.body} ${(note.tags || []).join(' ')}`.toLowerCase().includes(needle);
+  });
+}
+
+function noteSummary(note) {
+  const { body, ...rest } = note;
+  const text = String(body || '').replace(/[#>*`_~\-|]/g, ' ').replace(/\s+/g, ' ').trim();
+  return { ...rest, preview: text.slice(0, 160), length: String(body || '').length };
+}
+
+function toolError(error) {
+  return { ok: false, error: String((error && error.message) || error) };
+}
+
+function registerTools(ctx) {
+  ctx.tools.register(defineTool({
+    name: 'notes_list_tasks',
+    description: 'Список задач (как в Jira) из плагина amadeus-notes. Фильтры необязательны: status (todo, in_progress, review, done), type (task, story, bug), priority (lowest, low, medium, high, highest), label, query.',
+    parameters: {
+      status: { type: 'string', description: 'Статус: todo, in_progress, review, done.' },
+      type: { type: 'string', description: 'Тип: task, story, bug.' },
+      priority: { type: 'string', description: 'Приоритет: lowest, low, medium, high, highest.' },
+      label: { type: 'string', description: 'Метка (точное совпадение).' },
+      query: { type: 'string', description: 'Поиск по ключу, названию, описанию, меткам.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      return { ok: true, tasks: filterTasks(store.listTasks(), args || {}) };
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_get_task',
+    description: 'Одна задача по ключу (например NT-3) или id, целиком — с описанием, комментариями и историей.',
+    parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
+    output: looseOutput,
+    async execute(args) {
+      const task = store.getTask(args.id);
+      return task ? { ok: true, task } : { ok: false, error: `Задача не найдена: ${args.id}` };
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_create_task',
+    description: 'Создать задачу. Обязательно title; остальное (description в Markdown, type, status, priority, labels, due YYYY-MM-DD, assignee) — по желанию.',
+    parameters: {
+      title: { type: 'string', required: true, description: 'Название задачи.' },
+      description: { type: 'string', description: 'Описание в Markdown.' },
+      type: { type: 'string', description: 'task, story или bug.' },
+      status: { type: 'string', description: 'todo, in_progress, review или done.' },
+      priority: { type: 'string', description: 'lowest, low, medium, high, highest.' },
+      labels: { type: 'string', description: 'Метки через запятую.' },
+      due: { type: 'string', description: 'Срок, YYYY-MM-DD.' },
+      assignee: { type: 'string', description: 'Исполнитель.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        return { ok: true, task: store.createTask(pick(args, TASK_INPUT_FIELDS)) };
+      } catch (error) { return toolError(error); }
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_update_task',
+    description: 'Изменить задачу по ключу или id. Передавай только меняющиеся поля; comment добавит комментарий в ленту.',
+    parameters: {
+      id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' },
+      title: { type: 'string', description: 'Новое название.' },
+      description: { type: 'string', description: 'Новое описание в Markdown.' },
+      type: { type: 'string', description: 'task, story или bug.' },
+      status: { type: 'string', description: 'todo, in_progress, review или done.' },
+      priority: { type: 'string', description: 'lowest, low, medium, high, highest.' },
+      labels: { type: 'string', description: 'Метки через запятую (заменяют старые).' },
+      due: { type: 'string', description: 'Срок, YYYY-MM-DD; пустая строка убирает срок.' },
+      assignee: { type: 'string', description: 'Исполнитель.' },
+      comment: { type: 'string', description: 'Добавить комментарий.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        return { ok: true, task: store.updateTask(args.id, pick(args, TASK_PATCH_FIELDS)) };
+      } catch (error) { return toolError(error); }
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_delete_task',
+    description: 'Удалить задачу по ключу или id.',
+    parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
+    output: looseOutput,
+    async execute(args) {
+      try { return { ok: true, task: store.deleteTask(args.id) }; }
+      catch (error) { return toolError(error); }
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_list_notes',
+    description: 'Список заметок из плагина amadeus-notes (без текста, с коротким превью). Фильтры: query, tag.',
+    parameters: {
+      query: { type: 'string', description: 'Поиск по заголовку, тексту и тегам.' },
+      tag: { type: 'string', description: 'Тег (точное совпадение).' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      return { ok: true, notes: filterNotes(store.listNotes(), args || {}).map(noteSummary) };
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_read_note',
+    description: 'Прочитать заметку целиком (Markdown) по её id из notes_list_notes.',
+    parameters: { id: { type: 'string', required: true, description: 'id заметки.' } },
+    output: looseOutput,
+    async execute(args) {
+      const note = store.getNote(args.id);
+      return note ? { ok: true, note } : { ok: false, error: `Заметка не найдена: ${args.id}` };
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_create_note',
+    description: 'Создать заметку. body — Markdown (заголовки, списки, цитаты, код, таблицы, **жирный**). tags через запятую; pinned — закрепить.',
+    parameters: {
+      title: { type: 'string', description: 'Заголовок заметки.' },
+      body: { type: 'string', description: 'Текст заметки в Markdown.' },
+      tags: { type: 'string', description: 'Теги через запятую.' },
+      pinned: { type: 'boolean', description: 'Закрепить заметку.' },
+      color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        return { ok: true, note: store.createNote(pick(args, NOTE_INPUT_FIELDS)) };
+      } catch (error) { return toolError(error); }
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_update_note',
+    description: 'Изменить заметку по id: передавай только меняющиеся поля (title, body, tags, pinned, color).',
+    parameters: {
+      id: { type: 'string', required: true, description: 'id заметки.' },
+      title: { type: 'string', description: 'Новый заголовок.' },
+      body: { type: 'string', description: 'Новый текст в Markdown.' },
+      tags: { type: 'string', description: 'Теги через запятую (заменяют старые).' },
+      pinned: { type: 'boolean', description: 'Закрепить (true) или открепить (false).' },
+      color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose, или пусто.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        return { ok: true, note: store.updateNote(args.id, pick(args, NOTE_PATCH_FIELDS)) };
+      } catch (error) { return toolError(error); }
+    },
+  }));
+
+  ctx.tools.register(defineTool({
+    name: 'notes_delete_note',
+    description: 'Удалить заметку по id.',
+    parameters: { id: { type: 'string', required: true, description: 'id заметки.' } },
+    output: looseOutput,
+    async execute(args) {
+      try { return { ok: true, note: store.deleteNote(args.id) }; }
+      catch (error) { return toolError(error); }
+    },
+  }));
+}
+
+function registerRoutes(ctx) {
+  ctx.inject(['webServer'], (hostCtx) => {
+    const host = hostCtx.webServer;
+    if (!host || typeof host.register !== 'function') return;
+
+    // Another site open in the browser must not reach these routes: cross-site
+    // requests are refused, and so is a POST that is not JSON.
+    const webServer = {
+      register: ({ handler, raw = false, ...r }) => host.register({
+        ...r,
+        handler: async (req, res) => {
+          const foreign = String(req.headers['sec-fetch-site'] || '') === 'cross-site';
+          const plain = req.method === 'POST' && !raw && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''));
+          if (foreign || plain) { req.resume(); sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+          try { await handler(req, res); }
+          catch (e) { if (!res.headersSent) sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); else res.destroy(); }
+        },
+      }),
+    };
+
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/state',
+      handler: async (req, res) => {
+        if (req.method !== 'GET') { res.writeHead(405, { allow: 'GET' }); res.end(); return; }
+        const snapshot = store.snapshot();
+        sendJson(res, 200, {
+          ok: true,
+          tasks: snapshot.tasks,
+          notes: snapshot.notes,
+          meta: { statuses: STATUSES, types: TYPES, priorities: PRIORITIES, colors: NOTE_COLORS },
+        });
+      },
+    });
+
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/tasks',
+      handler: async (req, res) => {
+        if (req.method === 'GET') { sendJson(res, 200, { ok: true, tasks: store.listTasks() }); return; }
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+        const body = await readJson(req);
+        try {
+          if (body.op === 'create') {
+            sendJson(res, 200, { ok: true, task: store.createTask(pick(body.input, TASK_INPUT_FIELDS)) });
+          } else if (body.op === 'update') {
+            sendJson(res, 200, { ok: true, task: store.updateTask(body.id, pick(body.patch, TASK_PATCH_FIELDS)) });
+          } else if (body.op === 'comment') {
+            sendJson(res, 200, { ok: true, task: store.updateTask(body.id, { comment: String(body.text || '') }) });
+          } else if (body.op === 'delete') {
+            sendJson(res, 200, { ok: true, task: store.deleteTask(body.id) });
+          } else {
+            sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
+          }
+        } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+      },
+    });
+
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/notes',
+      handler: async (req, res) => {
+        if (req.method === 'GET') { sendJson(res, 200, { ok: true, notes: store.listNotes() }); return; }
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+        const body = await readJson(req);
+        try {
+          if (body.op === 'create') {
+            sendJson(res, 200, { ok: true, note: store.createNote(pick(body.input, NOTE_INPUT_FIELDS)) });
+          } else if (body.op === 'update') {
+            sendJson(res, 200, { ok: true, note: store.updateNote(body.id, pick(body.patch, NOTE_PATCH_FIELDS)) });
+          } else if (body.op === 'delete') {
+            sendJson(res, 200, { ok: true, note: store.deleteNote(body.id) });
+          } else {
+            sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
+          }
+        } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+      },
+    });
+  });
+}
+
+function apply(ctx) {
+  registerTools(ctx);
+  registerRoutes(ctx);
+}
+
+export { apply, inject, name };

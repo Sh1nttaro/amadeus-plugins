@@ -1,0 +1,132 @@
+// node --test amadeus-notes/test/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createStore,
+  normalizeTask,
+  applyTaskPatch,
+  normalizeNote,
+  applyNotePatch,
+  normalizeLabels,
+  normalizeTags,
+  defaultStoreDir,
+} from '../lib/store.js';
+
+function tempStore() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amadeus-notes-'));
+  return { dir, store: createStore(dir) };
+}
+
+test('a task needs a title and gets sane defaults', () => {
+  assert.throws(() => normalizeTask({ title: '   ' }), /название/);
+  const task = normalizeTask({ title: '  Починить  сборку ', labels: 'UI, ui,  back-end ' });
+  assert.equal(task.title, 'Починить сборку');
+  assert.equal(task.type, 'task');
+  assert.equal(task.status, 'todo');
+  assert.equal(task.priority, 'medium');
+  assert.deepEqual(task.labels, ['UI', 'back-end']);
+  assert.equal(task.history.length, 1);
+  assert.equal(task.history[0].kind, 'created');
+});
+
+test('labels and tags are trimmed, deduplicated and accept strings', () => {
+  assert.deepEqual(normalizeLabels('a, b ,, A'), ['a', 'b']);
+  assert.deepEqual(normalizeTags(['one', 'Two', 'one']), ['one', 'Two']);
+  assert.deepEqual(normalizeTags(null), []);
+});
+
+test('creating tasks numbers their keys in order and persists them', () => {
+  const { dir, store } = tempStore();
+  const first = store.createTask({ title: 'Первая' });
+  const second = store.createTask({ title: 'Вторая', status: 'in_progress', priority: 'high' });
+  assert.equal(first.key, 'NT-1');
+  assert.equal(second.key, 'NT-2');
+  assert.equal(first.order, 1);
+  assert.equal(second.order, 2);
+  assert.equal(store.listTasks().length, 2);
+
+  const reopened = createStore(dir);
+  assert.deepEqual(reopened.listTasks().map((t) => t.key), ['NT-1', 'NT-2']);
+  assert.equal(reopened.getTask('nt-2').title, 'Вторая');
+  assert.equal(reopened.getTask(second.id).id, second.id);
+});
+
+test('updating a task records history and accepts only real changes', () => {
+  const { store } = tempStore();
+  const task = store.createTask({ title: 'Задача', description: 'старое' });
+  const moved = store.updateTask('NT-1', { status: 'done', priority: 'highest', comment: 'Готово!' });
+  assert.equal(moved.status, 'done');
+  assert.equal(moved.priority, 'highest');
+  const kinds = moved.history.map((e) => e.kind);
+  assert.deepEqual(kinds, ['created', 'comment', 'updated', 'updated']);
+  const comment = moved.history.find((e) => e.kind === 'comment');
+  assert.equal(comment.text, 'Готово!');
+  const status = moved.history.find((e) => e.field === 'status');
+  assert.equal(status.from, 'todo');
+  assert.equal(status.to, 'done');
+
+  const unchanged = store.updateTask(task.id, { title: 'Задача', status: 'done' });
+  assert.equal(unchanged.history.length, moved.history.length);
+  assert.throws(() => store.updateTask('NT-99', { title: 'нет' }), /не найдена/);
+});
+
+test('invalid enum values fall back instead of corrupting a task', () => {
+  const { task: patched, changed } = applyTaskPatch({ ...normalizeTask({ title: 'x' }), status: 'todo' }, { status: 'nonsense' });
+  assert.equal(patched.status, 'todo');
+  assert.equal(changed, false);
+  const note = applyNotePatch(normalizeNote({ title: 'n' }), { color: 'rainbow', pinned: 'yes' });
+  assert.equal(note.note.color, '');
+  assert.equal(note.note.pinned, false);
+});
+
+test('deleting a task removes it and keeps the key counter', () => {
+  const { store } = tempStore();
+  store.createTask({ title: 'Одна' });
+  store.createTask({ title: 'Две' });
+  store.deleteTask('NT-1');
+  assert.deepEqual(store.listTasks().map((t) => t.key), ['NT-2']);
+  const third = store.createTask({ title: 'Три' });
+  assert.equal(third.key, 'NT-3');
+  assert.throws(() => store.deleteTask('NT-1'), /не найдена/);
+});
+
+test('notes: create, update, persist and delete', () => {
+  const { dir, store } = tempStore();
+  const note = store.createNote({ title: '', body: '# Привет', tags: 'дом, дела', pinned: true, color: 'amber' });
+  assert.equal(note.title, 'Без названия');
+  assert.deepEqual(note.tags, ['дом', 'дела']);
+  assert.equal(note.pinned, true);
+  assert.equal(note.color, 'amber');
+
+  const updated = store.updateNote(note.id, { title: 'Список покупок', body: '- хлеб\n- молоко', pinned: false });
+  assert.equal(updated.title, 'Список покупок');
+  assert.equal(updated.pinned, false);
+  assert.ok(updated.updated >= note.updated);
+
+  const reopened = createStore(dir);
+  assert.equal(reopened.getNote(note.id).body, '- хлеб\n- молоко');
+
+  reopened.deleteNote(note.id);
+  assert.equal(reopened.listNotes().length, 0);
+  assert.throws(() => reopened.updateNote(note.id, { title: 'x' }), /не найдена/);
+});
+
+test('the default folder sits under ~/.dsh/storages/amadeus-notes', () => {
+  assert.equal(defaultStoreDir('C:/home/u'), path.join('C:/home/u', '.dsh', 'storages', 'amadeus-notes'));
+});
+
+test('the snapshot reads both files and creates them lazily', () => {
+  const { dir, store } = tempStore();
+  assert.deepEqual(store.snapshot(), { tasks: [], notes: [] });
+  assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), false);
+  store.createTask({ title: 'x' });
+  store.createNote({ title: 'y' });
+  assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), true);
+  assert.equal(fs.existsSync(path.join(dir, 'notes.json')), true);
+  const snap = store.snapshot();
+  assert.equal(snap.tasks.length, 1);
+  assert.equal(snap.notes.length, 1);
+});
