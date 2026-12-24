@@ -10,11 +10,14 @@
 | `amadeus-mascot` | настраиваемый SVG-маскот в шапке чата, выражения и анимационные эффекты | нет |
 | [`amadeus-harness`](amadeus-harness/README.md) | Claude Code и Codex как исполнители чата | npm-runtime ставится плагином |
 | `amadeus-desktop-use` | инструменты управления Windows и видимый указатель действий агента | нет |
+| [`amadeus-notes`](amadeus-notes/README.md) | задачи «как в Jira» и заметки с Markdown/Mermaid; заметки и задачи можно вынести окнами на рабочий стол | runtime (для окон) |
 
 В репозитории хранятся исходники плагинов. Для live2D и live3D отдельный скрипт устанавливает
 Electron, окружения Python, модели синтеза и распознавания речи (около 5–6 ГБ) в общую папку
-runtime, по умолчанию `W:\amadeus-runtime`. Runtime не входит в git. Остальные плагины используют
-средства DSH; `amadeus-harness` устанавливает выбранный исполнитель отдельно из своей вкладки настроек.
+runtime, по умолчанию `W:\amadeus-runtime`. Runtime не входит в git. Из этого же Electron
+`amadeus-notes` рисует окна заметок и задач на рабочем столе — без runtime сам плагин работает,
+просто окна не открываются. Остальные плагины используют средства DSH; `amadeus-harness`
+устанавливает выбранный исполнитель отдельно из своей вкладки настроек.
 
 ---
 
@@ -24,7 +27,9 @@ runtime, по умолчанию `W:\amadeus-runtime`. Runtime не входит
 `amadeus-live3d` и `amadeus-desktop-use` рассчитаны на Windows 10/11. Для live2D/live3D нужны
 [`uv`](https://docs.astral.sh/uv/), интернет на время установки и около 6 ГБ свободного места
 для общего runtime. Для `amadeus-harness` нужны Node.js с npm и интернет для установки Claude Code
-или Codex из интерфейса плагина. `amadeus-orb` и `amadeus-mascot` не требуют отдельных сред.
+или Codex из интерфейса плагина. `amadeus-notes` для окон на рабочем столе берёт Electron из того же
+runtime (достаточно шага 2); без него работает только страница в DSH. `amadeus-orb` и `amadeus-mascot`
+не требуют отдельных сред.
 
 Команды ниже — для PowerShell. В примерах репозиторий клонируется в `W:\plugins-dsh`, профиль
 DSH называется `desktop`. Если у вас другой путь или профиль, поправьте `$repo` и `$profileDir`.
@@ -35,7 +40,7 @@ DSH называется `desktop`. Если у вас другой путь и�
 git clone https://github.com/Sh1nttaro/amadeus-plugins.git W:\plugins-dsh
 ```
 
-### 2. Установить общий runtime (только для live2D и live3D)
+### 2. Установить общий runtime (для live2D, live3D и окон `amadeus-notes`)
 
 ```powershell
 winget install astral-sh.uv
@@ -87,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File W:\plugins-dsh\amadeus-live3d\setup\ins
 $repo = 'W:\plugins-dsh'
 $profileDir = "$env:USERPROFILE\.dsh\profiles\desktop"
 # Оставьте здесь только плагины, которые хотите подключить.
-$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-mascot', 'amadeus-harness', 'amadeus-desktop-use'
+$plugins = 'amadeus-live3d', 'amadeus-live2d', 'amadeus-orb', 'amadeus-mascot', 'amadeus-harness', 'amadeus-desktop-use', 'amadeus-notes'
 
 New-Item -ItemType Directory -Force "$profileDir\plugins", "$profileDir\node_modules" | Out-Null
 foreach ($p in $plugins) {
@@ -100,7 +105,7 @@ foreach ($p in $plugins) {
 ```
 
 Затем в `%USERPROFILE%\.dsh\profiles\desktop\package.json` добавьте **те же имена**, что выбрали
-в `$plugins`, в `dependencies` и `dsh.profile.bundles`. Пример для всех шести плагинов (при выборе
+в `$plugins`, в `dependencies` и `dsh.profile.bundles`. Пример для всех семи плагинов (при выборе
 части удалите лишние строки; остальное содержимое файла сохраните):
 
 ```json
@@ -111,11 +116,12 @@ foreach ($p in $plugins) {
     "amadeus-orb": "link:./plugins/amadeus-orb",
     "amadeus-mascot": "link:./plugins/amadeus-mascot",
     "amadeus-harness": "link:./plugins/amadeus-harness",
-    "amadeus-desktop-use": "link:./plugins/amadeus-desktop-use"
+    "amadeus-desktop-use": "link:./plugins/amadeus-desktop-use",
+    "amadeus-notes": "link:./plugins/amadeus-notes"
   },
   "dsh": {
     "profile": {
-      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-mascot", "amadeus-harness", "amadeus-desktop-use"]
+      "bundles": ["…то, что уже было…", "amadeus-live3d", "amadeus-live2d", "amadeus-orb", "amadeus-mascot", "amadeus-harness", "amadeus-desktop-use", "amadeus-notes"]
     }
   }
 }
@@ -142,6 +148,9 @@ foreach ($p in $plugins) {
 - **desktop-use** — отдельный прозрачный указатель агента и инструменты снимка экрана, перемещения, клика, прокрутки и ввода.
 - **harness** — выбор DSH / Claude Code / Codex в композере чата. Для Claude Code или Codex
   дополнительно подключите провайдера с совместимым API и установите нужный runtime на вкладке «Харнесы».
+- **notes** — пункт «Задачи и заметки» в сайдбаре: канбан задач и заметки в одном живом Markdown-поле
+  (в том числе диаграммы Mermaid). Кнопка «На рабочий стол» открывает заметку или задачу отдельным
+  окном поверх окон.
 
 ## Обновление
 
@@ -182,6 +191,7 @@ git -C W:\plugins-dsh pull
 | Что | Почему / что делать |
 |---|---|
 | Персонаж не появляется | нет Electron в runtime → `install-runtime.ps1 -Check` |
+| Заметка не появляется на рабочем столе | нет Electron в runtime (шаг 2) → `install-runtime.ps1 -Check` или задайте `AMADEUS_RUNTIME` и перезапустите DSH |
 | Нет голоса | установите runtime: `install-runtime.ps1`; для Qwen нужны CUDA PyTorch и модель |
 | Runtime не на `W:` | задайте `AMADEUS_RUNTIME` (шаг 2) и перезапустите DSH |
 | Плагин не появился в DSH | проверьте ссылки в `plugins\` и `node_modules\` и обе записи в `package.json`; перезапустите DSH полностью (из трея тоже) |
@@ -244,6 +254,18 @@ git -C W:\plugins-dsh pull
 эффектов; режим «Точки» показывает орб. Библиотеки лежат в `assets/vendor` и отдаются по HTTP, в профиль не
 ставятся. Подробнее — [`amadeus-mascot/README.md`](amadeus-mascot/README.md).
 
+### `amadeus-notes` — задачи и заметки
+
+Задачи «как в Jira» (канбан и список, типы, приоритеты, метки, сроки, комментарии, история) и заметки
+с Markdown в одном плагине: вкладка «Задачи» и вкладка «Заметки» в сайдбаре и в разделе Plugins.
+Заметка — одно живое поле: текст сразу отрисован со стилями (заголовки, списки, чекбоксы, цитаты,
+код, таблицы, ссылки, картинки, диаграммы Mermaid), а клик по блоку превращает только его в
+Markdown для правки. Кнопка «На рабочий стол» выносит заметку или задачу отдельным окном без рамки
+(поверх окон, перетаскивание за заголовок, авто-высота); окна рисует отдельный Electron-процесс
+`companion/`, который запускает хост и который читает те же JSON-файлы. Данные:
+`~/.dsh/storages/amadeus-notes/{tasks,notes,desktop}.json`. Агенту доступны инструменты для работы
+с задачами и заметками. Подробнее — [`amadeus-notes/README.md`](amadeus-notes/README.md).
+
 ### `amadeus-harness`
 
 См. [`amadeus-harness/README.md`](amadeus-harness/README.md).
@@ -295,7 +317,8 @@ Live2D Inc.) и открытые обёртки вокруг неё.
 
 **Библиотеки внутри плагинов:** three.js (MIT), @pixiv/three-vrm и three-vrm-animation (MIT, pixiv Inc.,
 текст лицензии в `amadeus-live3d/companion/renderer/vendor/three-vrm.LICENSE`), ldrs,
-react-spinners и react-useanimations (MIT, тексты в `amadeus-mascot/assets/vendor/NOTICE.md`).
+react-spinners и react-useanimations (MIT, тексты в `amadeus-mascot/assets/vendor/NOTICE.md`),
+Mermaid (MIT, `amadeus-notes/companion/vendor/mermaid.min.js`).
 
 ## Для разработчиков
 

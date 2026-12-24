@@ -1,6 +1,10 @@
 // amadeus-notes, node half: the same-origin routes the Plugins page talks to
 // and the agent tools that work with the same tasks and notes.
 import { defineTool } from '@deepseek-ai/dsh-tools';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   createStore,
   STATUSES,
@@ -12,7 +16,60 @@ import {
 const name = 'amadeus-notes';
 const inject = ['tools'];
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const COMPANION_DIR = path.join(__dirname, '..', 'companion');
+const MERMAID_FILE = path.join(COMPANION_DIR, 'vendor', 'mermaid.min.js');
+
 const store = createStore();
+
+// ------------------------------------------------------------------ desktop widgets
+// Each pinned note/task is a small frameless Electron window drawn by companion/.
+// The sidecar is optional: without the shared runtime the widget is still stored,
+// and the page reports that desktop windows are unavailable.
+let desktopProcess = null;
+let desktopStarting = null;
+let desktopFailedAt = 0;
+
+process.once('exit', () => { try { desktopProcess?.kill(); } catch {} });
+
+function electronBinary() {
+  // Same standalone Electron as live2D/live3D (setup/install-runtime.ps1 puts it in the runtime folder).
+  const runtime = process.env.AMADEUS_RUNTIME || 'W:\\amadeus-runtime';
+  const cand = process.env.AMADEUS_COMPANION_ELECTRON || path.join(runtime, 'electron', 'electron.exe');
+  if (!existsSync(cand)) throw new Error('Не найден Electron (' + cand + '). Установите runtime: amadeus-live3d\\setup\\install-runtime.ps1');
+  return cand;
+}
+
+function ensureDesktop() {
+  if (desktopProcess && desktopProcess.exitCode === null) return Promise.resolve();
+  if (desktopStarting) return desktopStarting;
+  desktopStarting = new Promise((resolve, reject) => {
+    let child;
+    try {
+      const env = { ...process.env, AMADEUS_PARENT_PID: String(process.pid), AMADEUS_NOTES_DIR: store.dir };
+      delete env.ELECTRON_RUN_AS_NODE;
+      child = spawn(electronBinary(), [COMPANION_DIR], { stdio: ['ignore', 'pipe', 'pipe'], env, windowsHide: true });
+    } catch (e) { desktopFailedAt = Date.now(); reject(e); return; }
+    desktopProcess = child;
+    child.stderr.on('data', (chunk) => process.stderr.write('[notes-desktop] ' + chunk));
+    const fail = (e) => { clearTimeout(timer); desktopFailedAt = Date.now(); try { child.kill(); } catch {} reject(e); };
+    const timer = setTimeout(() => fail(new Error('Окна рабочего стола не запустились (таймаут).')), 30000);
+    let buf = '';
+    const onData = (chunk) => {
+      buf = (buf + chunk.toString()).slice(-2048);
+      if (/"type"\s*:\s*"ready"/.test(buf)) {
+        clearTimeout(timer);
+        child.stdout.off('data', onData);
+        child.stdout.resume();
+        resolve();
+      }
+    };
+    child.stdout.on('data', onData);
+    child.on('error', fail);
+    child.on('exit', () => { if (desktopProcess === child) desktopProcess = null; });
+  }).catch((e) => { desktopFailedAt = Date.now(); throw e; }).finally(() => { desktopStarting = null; });
+  return desktopStarting;
+}
 
 const looseOutput = {
   schema: { type: 'object', additionalProperties: true },
@@ -270,8 +327,55 @@ function registerRoutes(ctx) {
           ok: true,
           tasks: snapshot.tasks,
           notes: snapshot.notes,
+          desktop: snapshot.widgets,
           meta: { statuses: STATUSES, types: TYPES, priorities: PRIORITIES, colors: NOTE_COLORS },
         });
+      },
+    });
+
+    // Desktop widgets: add/remove a note or task window, update widget options.
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/desktop',
+      handler: async (req, res) => {
+        if (req.method === 'GET') { sendJson(res, 200, { ok: true, widgets: store.listWidgets() }); return; }
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+        const body = await readJson(req);
+        try {
+          if (body.op === 'add') {
+            const widget = store.addWidget(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'top']));
+            let desktopError = '';
+            try { await ensureDesktop(); }
+            catch (e) { desktopError = String((e && e.message) || e); }
+            sendJson(res, 200, { ok: true, widget, widgets: store.listWidgets(), desktopError });
+          } else if (body.op === 'remove') {
+            store.removeWidget(body.id);
+            sendJson(res, 200, { ok: true, widgets: store.listWidgets() });
+          } else if (body.op === 'update') {
+            const widget = store.updateWidget(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top']));
+            sendJson(res, 200, { ok: true, widget, widgets: store.listWidgets() });
+          } else {
+            sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
+          }
+        } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+      },
+    });
+
+    // Mermaid (MIT, vendored in companion/vendor) for the live Markdown field in the page.
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/assets/mermaid.min.js',
+      handler: async (req, res) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
+        let body;
+        try { body = readFileSync(MERMAID_FILE); }
+        catch { sendJson(res, 404, { ok: false, error: 'mermaid.min.js не найден' }); return; }
+        res.writeHead(200, {
+          'content-type': 'application/javascript; charset=utf-8',
+          'content-length': String(body.length),
+          'cache-control': 'public, max-age=86400',
+        });
+        res.end(req.method === 'HEAD' ? undefined : body);
       },
     });
 
@@ -324,6 +428,8 @@ function registerRoutes(ctx) {
 function apply(ctx) {
   registerTools(ctx);
   registerRoutes(ctx);
+  // Bring back the pinned windows after a DSH restart.
+  if (store.listWidgets().length) ensureDesktop().catch(() => {});
 }
 
 export { apply, inject, name };

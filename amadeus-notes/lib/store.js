@@ -11,6 +11,9 @@ export const TYPES = ['task', 'story', 'bug'];
 export const PRIORITIES = ['lowest', 'low', 'medium', 'high', 'highest'];
 export const NOTE_COLORS = ['violet', 'blue', 'cyan', 'green', 'amber', 'rose'];
 export const TASK_KEY_PREFIX = 'NT';
+/** Desktop widgets: one small always-on-top window per pinned note or task. */
+export const WIDGET_KINDS = ['note', 'task'];
+export const WIDGET_SIZE = { note: { w: 340, h: 220 }, task: { w: 320, h: 180 } };
 
 const TITLE_MAX = 240;
 const TEXT_MAX = 200000;
@@ -196,8 +199,10 @@ export function defaultStoreDir(home = homedir()) {
 export function createStore(dir = defaultStoreDir()) {
   const tasksFile = join(dir, 'tasks.json');
   const notesFile = join(dir, 'notes.json');
+  const widgetsFile = join(dir, 'desktop.json');
   const emptyTasks = () => ({ version: 1, nextNumber: 1, tasks: [] });
   const emptyNotes = () => ({ version: 1, notes: [] });
+  const emptyWidgets = () => ({ version: 1, widgets: [] });
 
   const loadTasks = () => {
     const data = readJson(tasksFile, null);
@@ -211,8 +216,16 @@ export function createStore(dir = defaultStoreDir()) {
     const data = readJson(notesFile, null);
     return { version: Number(data?.version) || 1, notes: Array.isArray(data?.notes) ? data.notes : [] };
   };
+  const loadWidgets = () => {
+    const data = readJson(widgetsFile, null);
+    const widgets = (Array.isArray(data?.widgets) ? data.widgets : []).filter(
+      (w) => w && typeof w.id === 'string' && WIDGET_KINDS.includes(w.kind) && typeof w.refId === 'string' && w.refId,
+    );
+    return { version: Number(data?.version) || 1, widgets };
+  };
   const saveTasks = (data) => writeJsonAtomic(tasksFile, data);
   const saveNotes = (data) => writeJsonAtomic(notesFile, data);
+  const saveWidgets = (data) => writeJsonAtomic(widgetsFile, data);
 
   function findTaskIndex(tasks, idOrKey) {
     const needle = String(idOrKey ?? '').trim();
@@ -264,6 +277,7 @@ export function createStore(dir = defaultStoreDir()) {
     if (index < 0) throw new Error(`Задача не найдена: ${idOrKey}`);
     const [removed] = data.tasks.splice(index, 1);
     saveTasks(data);
+    removeWidgetsByRef('task', removed.id);
     return removed;
   }
 
@@ -300,13 +314,77 @@ export function createStore(dir = defaultStoreDir()) {
     if (index < 0) throw new Error(`Заметка не найдена: ${id}`);
     const [removed] = data.notes.splice(index, 1);
     saveNotes(data);
+    removeWidgetsByRef('note', removed.id);
     return removed;
+  }
+
+  // -------------------------------------------------------------- desktop widgets
+  function listWidgets() {
+    return loadWidgets().widgets;
+  }
+
+  /** Pins a note or a task to the desktop; pinning the same item twice returns the existing widget. */
+  function addWidget(input = {}) {
+    const kind = WIDGET_KINDS.includes(input.kind) ? input.kind : null;
+    if (!kind) throw new Error('Виджет: kind должен быть note или task.');
+    const refId = String(input.refId ?? '').trim();
+    if (kind === 'note' && !getNote(refId)) throw new Error(`Заметка не найдена: ${refId}`);
+    if (kind === 'task' && !getTask(refId)) throw new Error(`Задача не найдена: ${refId}`);
+    const data = loadWidgets();
+    const existing = data.widgets.find((w) => w.kind === kind && w.refId === refId);
+    if (existing) return existing;
+    const size = WIDGET_SIZE[kind];
+    const widget = {
+      id: `w-${randomUUID().slice(0, 8)}`,
+      kind,
+      refId,
+      x: Number.isFinite(input.x) ? Math.round(input.x) : null,
+      y: Number.isFinite(input.y) ? Math.round(input.y) : null,
+      w: Number.isFinite(input.w) ? Math.round(input.w) : size.w,
+      h: Number.isFinite(input.h) ? Math.round(input.h) : size.h,
+      top: input.top !== false,
+      created: nowIso(),
+    };
+    data.widgets.push(widget);
+    saveWidgets(data);
+    return widget;
+  }
+
+  function updateWidget(id, patch = {}) {
+    const data = loadWidgets();
+    const widget = data.widgets.find((w) => w.id === String(id));
+    if (!widget) throw new Error(`Виджет не найден: ${id}`);
+    for (const field of ['x', 'y', 'w', 'h']) {
+      if (Number.isFinite(patch[field])) widget[field] = Math.round(patch[field]);
+    }
+    if (typeof patch.top === 'boolean') widget.top = patch.top;
+    saveWidgets(data);
+    return widget;
+  }
+
+  function removeWidget(id) {
+    const data = loadWidgets();
+    const index = data.widgets.findIndex((w) => w.id === String(id));
+    if (index < 0) return null;
+    const [removed] = data.widgets.splice(index, 1);
+    saveWidgets(data);
+    return removed;
+  }
+
+  /** Drops every widget that showed the given note or task (called when the item is deleted). */
+  function removeWidgetsByRef(kind, refId) {
+    const data = loadWidgets();
+    const kept = data.widgets.filter((w) => !(w.kind === kind && w.refId === refId));
+    if (kept.length === data.widgets.length) return 0;
+    saveWidgets({ ...data, widgets: kept });
+    return data.widgets.length - kept.length;
   }
 
   return {
     dir,
     tasksFile,
     notesFile,
+    widgetsFile,
     listTasks,
     getTask,
     createTask,
@@ -317,6 +395,11 @@ export function createStore(dir = defaultStoreDir()) {
     createNote,
     updateNote,
     deleteNote,
-    snapshot: () => ({ tasks: listTasks(), notes: listNotes() }),
+    listWidgets,
+    addWidget,
+    updateWidget,
+    removeWidget,
+    removeWidgetsByRef,
+    snapshot: () => ({ tasks: listTasks(), notes: listNotes(), widgets: listWidgets() }),
   };
 }

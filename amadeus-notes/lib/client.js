@@ -35,6 +35,8 @@ window.__ModuleLoader__.load({
     var API_TASKS = "/amadeus-notes/tasks";
     var API_NOTES = "/amadeus-notes/notes";
     var API_STATE = "/amadeus-notes/state";
+    var API_DESKTOP = "/amadeus-notes/desktop";
+    var MERMAID_SRC = "/amadeus-notes/assets/mermaid.min.js";
 
     var PANEL_ID = "amadeus-notes";
 
@@ -68,6 +70,25 @@ window.__ModuleLoader__.load({
       var Comp = prim[props.name];
       if (!Comp) return null;
       return h(Comp, { size: props.size || 16, className: props.className });
+    }
+
+    /** Monitor glyph for "pin to desktop" buttons (the kit has no desktop icon). */
+    function DeskIcon(props) {
+      var size = props.size || 15;
+      return h("svg", {
+        width: size,
+        height: size,
+        viewBox: "0 0 16 16",
+        fill: "none",
+        stroke: "currentColor",
+        strokeWidth: 1.3,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+        "aria-hidden": "true"
+      },
+        h("rect", { x: "1.6", y: "2.6", width: "12.8", height: "8.6", rx: "1.6" }),
+        h("path", { d: "M5.4 13.6h5.2M8 11.2v2.4" })
+      );
     }
 
     function SearchBox(props) {
@@ -138,21 +159,95 @@ window.__ModuleLoader__.load({
       );
     }
 
-    var MD_LABELS = {
-      code: {
-        copyLabel: "Копировать",
-        copiedLabel: "Скопировано",
-        toolbarLabels: { codeLabel: "Код", wrapLabel: "Переносить строки", unwrapLabel: "Без переноса" }
-      },
-      footnotes: "Сноски"
-    };
+    // Mermaid is loaded lazily from the plugin's own route (it is ~3.5 MB), only
+    // when the document actually contains a ```mermaid block.
+    var mermaidLoading = null;
+    var mermaidSeq = 0;
+
+    function pageIsDark() {
+      try {
+        var bg = String(getComputedStyle(document.body).backgroundColor || "");
+        var m = bg.match(/rgba?\(([^)]+)\)/);
+        if (!m) return false;
+        var parts = m[1].split(",").map(function (v) { return parseFloat(v); });
+        if (parts.length >= 3 && parts[3] !== 0) return (parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114) < 128;
+      } catch (e) {}
+      return false;
+    }
+
+    function ensureMermaid() {
+      if (typeof window !== "undefined" && window.mermaid && typeof window.mermaid.render === "function") return Promise.resolve(window.mermaid);
+      if (mermaidLoading) return mermaidLoading;
+      mermaidLoading = new Promise(function (resolve, reject) {
+        if (typeof document === "undefined") { reject(new Error("no document")); return; }
+        var script = document.createElement("script");
+        script.src = MERMAID_SRC;
+        script.async = true;
+        script.dataset.pluginAsset = "amadeus-notes-mermaid";
+        script.onload = function () {
+          try {
+            if (!window.mermaid) throw new Error("mermaid не загрузился");
+            window.mermaid.initialize({
+              startOnLoad: false,
+              securityLevel: "strict",
+              theme: pageIsDark() ? "dark" : "default",
+              fontFamily: "inherit",
+              themeVariables: { background: "transparent" }
+            });
+            resolve(window.mermaid);
+          } catch (e) { mermaidLoading = null; reject(e); }
+        };
+        script.onerror = function () { mermaidLoading = null; reject(new Error("Не удалось загрузить mermaid")); };
+        document.head.appendChild(script);
+      });
+      return mermaidLoading;
+    }
+
+    function MermaidDiagram(props) {
+      var source = String(props.source || "").trim();
+      var svgState = useState("");
+      var svg = svgState[0];
+      var setSvg = svgState[1];
+      var errState = useState("");
+      var err = errState[0];
+      var setErr = errState[1];
+
+      useEffect(function () {
+        var alive = true;
+        if (!source) return undefined;
+        setErr("");
+        ensureMermaid().then(function (mermaid) {
+          var id = "an-mermaid-" + (++mermaidSeq) + "-" + Date.now();
+          return mermaid.render(id, source).then(function (res) {
+            if (!alive) return;
+            if (res && res.svg) setSvg(res.svg);
+            else setErr("Пустая диаграмма");
+          }, function (e) {
+            if (alive) setErr(String((e && e.message) || e).split("\n")[0]);
+          });
+        }).catch(function (e) {
+          if (alive) setErr(String((e && e.message) || e));
+        });
+        return function () { alive = false; };
+      }, [source]);
+
+      if (err) {
+        return h("div", { className: "an-mermaid an-mermaid-error" },
+          h("pre", null, h("code", null, source)),
+          h("div", { className: "an-mermaid-msg" }, "Mermaid: " + err)
+        );
+      }
+      if (!svg) {
+        return h("div", { className: "an-mermaid an-mermaid-loading" },
+          h("pre", null, h("code", null, source))
+        );
+      }
+      return h("div", { className: "an-mermaid", dangerouslySetInnerHTML: { __html: svg } });
+    }
 
     function MdView(props) {
-      var className = "an-md" + (props.className ? " " + props.className : "");
-      if (prim.MarkdownText) {
-        return h("div", { className: className }, h(prim.MarkdownText, { text: props.text, labels: MD_LABELS, variant: "body" }));
-      }
-      return h("div", { className: className + " an-md-fallback" }, renderMarkdown(props.text));
+      var className = "an-md an-md-fallback" + (props.className ? " " + props.className : "");
+      return h("div", { className: className }, renderMarkdown(props.text));
     }
 
     function ModalShell(props) {
@@ -184,12 +279,12 @@ window.__ModuleLoader__.load({
       ".an-main{box-sizing:border-box;flex:1 1 auto;min-height:0;height:100%;width:100%;overflow-y:auto;padding:20px 36px 56px}",
       ".an-page{display:flex;flex-direction:column;gap:18px;width:100%;max-width:1160px;color:var(--dsw-alias-label-primary,#ededf0);font-size:14px;padding-bottom:24px}",
       // hero
-      ".an-hero{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}",
+      ".an-hero{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:16px 20px;border-radius:20px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:linear-gradient(115deg,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 10%,var(--dsw-alias-bg-module-platform,#26272b)),var(--dsw-alias-bg-module-platform,#26272b) 68%)}",
       ".an-hero-icon{flex:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;color:var(--dsw-alias-state-business-primary,#5b7bff);background:linear-gradient(140deg,color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 24%,transparent),color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 9%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 26%,transparent)}",
       ".an-hero-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 240px}",
       ".an-hero-title{font-size:20px;font-weight:600;line-height:28px;letter-spacing:-.01em}",
       ".an-hero-sub{font-size:13px;line-height:19px;color:var(--dsw-alias-label-caption,#9a98a3);max-width:640px}",
-      ".an-hero-tabs{flex:none;display:flex;align-items:center;padding-top:6px}",
+      ".an-hero-tabs{flex:none;display:flex;align-items:center}",
       ".an-tabs{width:300px;max-width:100%}",
       ".an-fallback-tabs{display:inline-flex;gap:2px;padding:4px;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-module-platform,#26272b)}",
       ".an-fallback-tab{height:34px;padding:0 16px;border:none;border-radius:var(--dsw-radius-md,9px);background:transparent;color:var(--dsw-alias-label-secondary,#b9b8c2);font:inherit;font-size:13px;font-weight:500;cursor:pointer}",
@@ -216,14 +311,14 @@ window.__ModuleLoader__.load({
       ".an-muted{color:var(--dsw-alias-label-caption,#9a98a3)}",
       ".an-overdue{color:var(--dsw-alias-state-error-primary,#ef4444)!important}",
       ".an-danger-text{color:var(--dsw-alias-state-error-primary,#ef4444)!important}",
-      ".an-empty{padding:32px 16px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:14px;text-align:center;color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px}",
+      ".an-empty{padding:32px 16px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:16px;text-align:center;color:var(--dsw-alias-label-secondary,#b9b8c2);font-size:13px;background:color-mix(in srgb,var(--dsw-alias-bg-module-platform,#26272b) 45%,transparent)}",
       ".an-error{font-size:12.5px;color:var(--dsw-alias-state-error-primary,#f38f9c)}",
       ".an-tag{display:inline-flex;align-items:center;border-radius:999px;padding:1px 8px;font-size:11px;line-height:17px;font-weight:500;white-space:nowrap;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);color:var(--dsw-alias-label-tertiary,#9a98a3)}",
       // board
-      ".an-board{display:flex;gap:12px;align-items:flex-start;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px}",
-      ".an-col{flex:0 0 250px;max-width:250px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:16px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);min-height:156px;transition:border-color .15s,background .15s}",
+      ".an-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}",
+      ".an-col{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:18px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:color-mix(in srgb,var(--dsw-alias-bg-module-platform,#26272b) 72%,var(--dsw-alias-bg-layer-1,#18191d));min-height:156px;transition:border-color .15s,background .15s}",
       ".an-col-over{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 60%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 6%,var(--dsw-alias-bg-layer-1,#18191d))}",
-      ".an-col-head{display:flex;align-items:center;gap:8px;padding:2px 2px 2px 4px}",
+      ".an-col-head{display:flex;align-items:center;gap:8px;padding:2px 2px 2px 6px}",
       ".an-col-dot{flex:none;width:8px;height:8px;border-radius:50%}",
       ".an-dot-todo{background:var(--dsw-alias-label-tertiary,#8f93a0)}",
       ".an-dot-in_progress{background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
@@ -237,8 +332,8 @@ window.__ModuleLoader__.load({
       ".an-quick-add{width:100%;box-sizing:border-box;height:32px;padding:0 10px;border-radius:10px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;transition:border-color .15s,background .15s}",
       ".an-quick-add::placeholder{color:var(--dsw-alias-label-dimmed,#6f7280)}",
       ".an-quick-add:focus{outline:none;border-style:solid;border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 70%,transparent);background:var(--dsw-alias-bg-layer-2,#1f2025)}",
-      ".an-card{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-2,#1e1f24);cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s}",
-      ".an-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 45%,var(--dsw-alias-border-l3,#ffffff1f));box-shadow:var(--dsw-elevation-soft,0 6px 16px rgba(0,0,0,.25))}",
+      ".an-card{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:13px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#1b1c20);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.08));cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s}",
+      ".an-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 45%,var(--dsw-alias-border-l3,#ffffff1f));box-shadow:0 6px 18px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 14%,rgba(0,0,0,.10))}",
       ".an-card:active{cursor:grabbing}",
       ".an-card-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
       ".an-key{font-size:11.5px;font-weight:600;letter-spacing:.02em;color:var(--dsw-alias-label-caption,#9a98a3);font-variant-numeric:tabular-nums}",
@@ -285,45 +380,66 @@ window.__ModuleLoader__.load({
       ".an-comment-bar{display:flex;gap:8px;align-items:center;margin-top:2px}",
       ".an-comment-bar .an-searchbox,.an-comment-bar .an-search{flex:1 1 auto;max-width:none}",
       // notes
-      ".an-notes{display:grid;grid-template-columns:276px minmax(0,1fr);gap:14px;align-items:start}",
-      ".an-side{display:flex;flex-direction:column;gap:10px;padding:10px;border-radius:16px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d)}",
+      ".an-notes{display:grid;grid-template-columns:288px minmax(0,1fr);gap:16px;align-items:start}",
+      ".an-side{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:18px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.06))}",
       ".an-side-head{display:flex;gap:8px;align-items:center}",
       ".an-side-head .an-searchbox,.an-side-head .an-search{flex:1 1 auto;max-width:none;min-width:0}",
       ".an-side-list{display:flex;flex-direction:column;gap:4px;max-height:620px;overflow-y:auto;padding-right:2px}",
-      ".an-note-item{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 11px 10px 14px;border-radius:11px;border:.5px solid transparent;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden;transition:background .12s,border-color .12s}",
+      ".an-note-item{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 12px 10px 15px;border-radius:12px;border:.5px solid transparent;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden;transition:background .12s,border-color .12s}",
       ".an-note-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
-      ".an-note-item-active,.an-note-item-active:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 12%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 34%,transparent)}",
-      ".an-note-stripe{position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-note-item-active,.an-note-item-active:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 11%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 32%,transparent)}",
+      ".an-note-stripe{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:0 3px 3px 0;background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
       ".an-note-item-title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550;line-height:18px;min-width:0}",
-      ".an-note-item-title>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".an-note-item-title>span:not([class]){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
       ".an-note-item-preview{font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption,#9a98a3);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}",
       ".an-note-item-meta{font-size:11px;color:var(--dsw-alias-label-caption,#9a98a3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}",
       ".an-pin{display:inline-flex;align-items:center;color:var(--dsw-alias-state-warn-primary,#f59e0b);flex:none}",
-      ".an-editor{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:16px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);min-width:0}",
-      ".an-editor-head{display:flex;flex-direction:column;gap:8px}",
-      ".an-editor-title{width:100%;box-sizing:border-box;padding:4px 2px 10px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:19px;font-weight:600;line-height:26px}",
+      ".an-editor{display:flex;flex-direction:column;gap:12px;padding:16px 18px;border-radius:18px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.06));min-width:0}",
+      ".an-editor-head{display:flex;flex-direction:column;gap:10px}",
+      ".an-editor-title{width:100%;box-sizing:border-box;padding:2px 2px 12px;border:none;border-bottom:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:21px;font-weight:650;letter-spacing:-.01em;line-height:28px}",
       ".an-editor-title:focus{outline:none;border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 60%,transparent)}",
       ".an-editor-title::placeholder{color:var(--dsw-alias-label-dimmed,#6f7280)}",
       ".an-editor-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}",
-      ".an-tags-input{flex:1 1 120px;min-width:90px;height:32px;padding:0 11px;border-radius:var(--dsw-radius-md,9px);border:.5px solid var(--dsw-alias-border-l4,#ffffff26);background:var(--dsw-alias-bg-layer-1,#17181c);color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;box-sizing:border-box}",
+      ".an-editor-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:28px}",
+      ".an-tags-input{flex:1 1 120px;min-width:90px;height:30px;padding:0 11px;border-radius:var(--dsw-radius-md,9px);border:.5px solid var(--dsw-alias-border-l4,#ffffff26);background:color-mix(in srgb,var(--dsw-alias-bg-module-platform,#26272b) 70%,transparent);color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;box-sizing:border-box}",
       ".an-tags-input:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
-      ".an-tags-input::placeholder{color:var(--dsw-alias-label-dimmed,#6f7280)}",
-      ".an-color-dots{display:inline-flex;gap:5px;align-items:center}",
-      ".an-color-dot{width:18px;height:18px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}",
+      ".an-tags-input::placeholder{color:var(--dsw-alias-label-caption,#8a8f9d)}",
+      ".an-color-dots{display:inline-flex;gap:6px;align-items:center}",
+      ".an-color-dot{width:19px;height:19px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);transition:transform .12s}",
+      ".an-color-dot:hover{transform:scale(1.12)}",
       ".an-color-dot-active{border-color:var(--dsw-alias-label-primary,#ededf0)}",
-      ".an-save-state{font-size:11.5px;color:var(--dsw-alias-label-caption,#9a98a3);margin-left:auto}",
-      ".an-format-bar{display:flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:11px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:transparent}",
-      ".an-fmt{min-width:30px!important;padding:0 8px!important;color:var(--dsw-alias-label-secondary,#b9b8c2)!important}",
-      ".an-fmt:hover{color:var(--dsw-alias-label-primary,#ededf0)!important}",
-      ".an-fmt-sep{width:1px;margin:4px 4px;background:var(--dsw-alias-border-l3,#ffffff1f)}",
-      ".an-note-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:stretch}",
-      ".an-note-col{display:flex;flex-direction:column;gap:6px;min-width:0}",
-      ".an-note-col-label{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--dsw-alias-label-caption,#9a98a3);padding-left:2px}",
-      ".an-note-text{width:100%;box-sizing:border-box;min-height:380px;max-height:560px;padding:12px 14px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#17181c);color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;line-height:1.65;resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}",
-      ".an-note-text:focus{outline:none;border-color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
-      ".an-note-text::placeholder{color:var(--dsw-alias-label-dimmed,#6f7280)}",
+      ".an-save-state{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-secondary,#b9b8c2);padding:4px 10px;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+      ".an-save-state:empty{display:none}",
+      ".an-save-state::before{content:\"\";width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.7}",
+      ".an-save-saving{color:var(--dsw-alias-state-warn-primary,#d97706)}",
+      ".an-save-saved{color:var(--dsw-alias-state-success-primary,#22a35a)}",
+      ".an-save-error{color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".an-format-bar{position:sticky;top:0;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:1px;padding:4px 5px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-module-platform,#26272b)}",
+      ".an-fmt{min-width:30px!important;height:28px!important;padding:0 8px!important;border-radius:8px!important;color:var(--dsw-alias-label-secondary,#b9b8c2)!important;font-size:12.5px!important;font-weight:500!important;line-height:1!important}",
+      ".an-fmt:hover{color:var(--dsw-alias-label-primary,#ededf0)!important;background:var(--dsw-alias-bg-layer-1,#18191d)!important;box-shadow:0 1px 2px rgba(0,0,0,.10)!important}",
+      ".an-fmt-sep{width:1px;height:18px;margin:0 4px;background:var(--dsw-alias-border-l4,#ffffff26)}",
+      ".an-live-field{display:flex;flex-direction:column;gap:8px;min-width:0;font-size:14px;line-height:1.65}",
+      ".an-live-surface{min-height:400px;max-height:660px;overflow-y:auto;padding:8px 6px 18px;border-radius:14px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-bg-module-platform,#26272b) 55%,var(--dsw-alias-bg-layer-1,#17181c)),var(--dsw-alias-bg-layer-1,#17181c) 140px);overflow-wrap:anywhere}",
+      ".an-live-block{position:relative;padding:6px 14px;margin:2px 0;border-radius:10px;cursor:text;transition:background .12s,box-shadow .12s}",
+      ".an-live-block:hover{background:color-mix(in srgb,var(--dsw-alias-bg-layer-1,#17181c) 70%,transparent);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l3,#ffffff1f)}",
+      ".an-live-block::after{content:\"✎\";position:absolute;right:9px;top:5px;font-size:12px;line-height:1;color:var(--dsw-alias-label-caption,#8a8f9d);opacity:0;transition:opacity .12s;pointer-events:none}",
+      ".an-live-block:hover::after{opacity:.85}",
+      ".an-live-field .an-live-editing::after{display:none}",
+      ".an-live-hint{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-caption,#8a8f9d);padding:0 2px}",
+      ".an-live-field .an-live-block>:first-child{margin-top:0}",
+      ".an-live-field .an-live-block>:last-child{margin-bottom:0}",
+      ".an-live-field .an-live-block p,.an-live-field .an-live-block h1,.an-live-field .an-live-block h2,.an-live-field .an-live-block h3,.an-live-field .an-live-block h4,.an-live-field .an-live-block ul,.an-live-field .an-live-block ol,.an-live-field .an-live-block blockquote,.an-live-field .an-live-block pre,.an-live-field .an-live-block table,.an-live-field .an-live-block .an-mermaid{margin:0}",
+      ".an-live-field .an-live-editing{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 7%,var(--dsw-alias-bg-layer-1,#17181c));box-shadow:inset 2px 0 0 var(--dsw-alias-state-business-primary,#4d6bfe),0 0 0 .5px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 40%,transparent)}",
+      ".an-live-edit{display:block;width:100%;box-sizing:border-box;padding:3px 0;border:none;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:13px;line-height:1.65;resize:none;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;caret-color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-live-edit:focus{outline:none}",
+      ".an-live-edit::placeholder{color:var(--dsw-alias-label-caption,#8a8f9d)}",
+      ".an-live-empty{margin:6px;padding:20px 14px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:12px;color:var(--dsw-alias-label-secondary,#b9b8c2);font-size:13.5px;cursor:text;text-align:center;transition:border-color .12s,background .12s}",
+      ".an-live-empty:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 5%,transparent)}",
+      ".an-desk-mark{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;color:var(--dsw-alias-state-business-primary,#4d6bfe);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 13%,transparent);flex:none;margin-left:2px}",
+      ".an-desk-btn-on{color:var(--dsw-alias-state-business-primary,#4d6bfe)!important;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 12%,transparent)!important}",
+      ".an-desk-btn-on:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 18%,transparent)!important}",
+      ".an-desk-error{margin:0;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:12px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 40%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 10%,transparent);font-size:12.5px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
       ".an-md{min-height:160px;padding:14px 16px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#17181c);overflow-y:auto;overflow-wrap:anywhere}",
-      ".an-md-note{min-height:380px;max-height:560px}",
       ".an-md-modal{min-height:150px;max-height:300px}",
       ".an-md-empty{color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px}",
       ".an-md-fallback{font-size:14px;line-height:1.65}",
@@ -337,7 +453,13 @@ window.__ModuleLoader__.load({
       ".an-md-fallback ul,.an-md-fallback ol{margin:0 0 10px;padding-left:22px}",
       ".an-md-fallback li{margin:3px 0}",
       ".an-md-fallback li.an-task{list-style:none;margin-left:-20px;display:flex;gap:8px;align-items:flex-start}",
-      ".an-md-fallback .an-check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-top:3px;border-radius:4px;border:1.5px solid var(--dsw-alias-state-business-primary,#4d6bfe);font-size:11px;line-height:1;color:#fff}",
+      ".an-md-fallback .an-check{flex:none;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-top:3px;border-radius:4px;border:1.5px solid var(--dsw-alias-state-business-primary,#4d6bfe);font-size:11px;line-height:1;color:#fff;cursor:pointer}",
+      ".an-md-fallback img.an-md-img{max-width:100%;border-radius:8px;display:block;margin:8px 0}",
+      ".an-mermaid{display:flex;justify-content:center;margin:0 0 10px;padding:12px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-module-platform,#26272b);overflow-x:auto}",
+      ".an-mermaid svg{max-width:100%;height:auto}",
+      ".an-mermaid-loading,.an-mermaid-error{display:block;background:transparent;border-style:dashed;text-align:left}",
+      ".an-mermaid pre{margin:0;padding:0;border:none;background:transparent}",
+      ".an-mermaid-msg{margin-top:6px;font-size:12px;color:var(--dsw-alias-state-danger-primary,#ef4444)}",
       ".an-md-fallback .an-check-done{background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
       ".an-md-fallback li.an-task-done{color:var(--dsw-alias-label-caption,#9a98a3);text-decoration:line-through}",
       ".an-md-fallback blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--dsw-alias-state-business-primary,#4d6bfe);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 9%,transparent);color:var(--dsw-alias-label-secondary,#c4c3cd)}",
@@ -352,7 +474,7 @@ window.__ModuleLoader__.load({
       ".an-md-fallback th,.an-md-fallback td{padding:6px 10px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);text-align:left}",
       ".an-md-fallback th{background:color-mix(in srgb,#ffffff 5%,transparent);font-weight:600}",
       ".an-placeholder{padding:36px 16px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:16px;text-align:center;color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px}",
-      "@media (max-width:1180px){.an-note-grid{grid-template-columns:minmax(0,1fr)}}",
+      "@media (max-width:1020px){.an-board{display:flex;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px}.an-col{flex:0 0 244px}}",
       "@media (max-width:900px){.an-notes{grid-template-columns:minmax(0,1fr)}.an-side-list{max-height:240px}}"
     ].join("");
 
@@ -427,7 +549,7 @@ window.__ModuleLoader__.load({
     function renderInline(text) {
       var out = [];
       var source = String(text || "");
-      var re = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
+      var re = /`([^`\n]+)`|!\[([^\]\n]*)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
       var last = 0;
       var m;
       var n = 0;
@@ -435,12 +557,13 @@ window.__ModuleLoader__.load({
         if (m.index > last) out.push(source.slice(last, m.index));
         n += 1;
         if (m[1] !== undefined) out.push(h("code", { key: "i" + n }, m[1]));
-        else if (m[2] !== undefined) out.push(h("strong", { key: "i" + n }, renderInline(m[2])));
-        else if (m[3] !== undefined) out.push(h("strong", { key: "i" + n }, renderInline(m[3])));
-        else if (m[4] !== undefined) out.push(h("del", { key: "i" + n }, renderInline(m[4])));
-        else if (m[5] !== undefined) out.push(h("em", { key: "i" + n }, renderInline(m[5])));
-        else if (m[6] !== undefined) out.push(h("em", { key: "i" + n }, renderInline(m[6])));
-        else if (m[7] !== undefined) out.push(h("a", { key: "i" + n, href: m[8], target: "_blank", rel: "noreferrer noopener" }, m[7]));
+        else if (m[2] !== undefined) out.push(h("img", { key: "i" + n, className: "an-md-img", src: m[3], alt: m[2], loading: "lazy" }));
+        else if (m[4] !== undefined) out.push(h("strong", { key: "i" + n }, renderInline(m[4])));
+        else if (m[5] !== undefined) out.push(h("strong", { key: "i" + n }, renderInline(m[5])));
+        else if (m[6] !== undefined) out.push(h("del", { key: "i" + n }, renderInline(m[6])));
+        else if (m[7] !== undefined) out.push(h("em", { key: "i" + n }, renderInline(m[7])));
+        else if (m[8] !== undefined) out.push(h("em", { key: "i" + n }, renderInline(m[8])));
+        else if (m[9] !== undefined) out.push(h("a", { key: "i" + n, href: m[10], target: "_blank", rel: "noreferrer noopener" }, m[9]));
         last = re.lastIndex;
       }
       if (last < source.length) out.push(source.slice(last));
@@ -468,14 +591,19 @@ window.__ModuleLoader__.load({
 
         if (!trimmed) { i += 1; continue; }
 
-        // fenced code
+        // fenced code (```mermaid becomes a diagram)
         if (/^```/.test(trimmed)) {
+          var fenceInfo = (trimmed.match(/^```\s*([\w+#.-]*)/) || [])[1] || "";
           var codeLines = [];
           i += 1;
           while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i += 1; }
           i += 1;
           k += 1;
-          blocks.push(h("pre", { key: "b" + k }, h("code", null, codeLines.join("\n"))));
+          if (fenceInfo.toLowerCase() === "mermaid") {
+            blocks.push(h(MermaidDiagram, { key: "b" + k, source: codeLines.join("\n") }));
+          } else {
+            blocks.push(h("pre", { key: "b" + k, "data-lang": fenceInfo || undefined }, h("code", null, codeLines.join("\n"))));
+          }
           continue;
         }
 
@@ -535,11 +663,13 @@ window.__ModuleLoader__.load({
             i += 1;
           }
           k += 1;
+          var taskOrdinal = -1;
           blocks.push(h("ul", { key: "b" + k }, items.map(function (item, index) {
             var tm = item.match(/^\[([ xX])\]\s+(.*)$/);
             if (tm) {
+              taskOrdinal += 1;
               var done = tm[1].toLowerCase() === "x";
-              return h("li", { key: index, className: "an-task" + (done ? " an-task-done" : "") },
+              return h("li", { key: index, "data-task": String(taskOrdinal), className: "an-task" + (done ? " an-task-done" : "") },
                 h("span", { className: "an-check" + (done ? " an-check-done" : "") }, done ? "✓" : ""),
                 h("span", null, renderInline(tm[2])));
             }
@@ -617,6 +747,7 @@ window.__ModuleLoader__.load({
         h("div", { className: "an-card-top" },
           h(TypeTag, { type: task.type }),
           h("span", { className: "an-key" }, task.key),
+          props.onDesktop ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 })) : null,
           h("span", { className: "an-flex" }),
           h(PriorityTag, { priority: task.priority })
         ),
@@ -671,7 +802,12 @@ window.__ModuleLoader__.load({
         props.tasks.length
           ? h("div", { className: "an-col-list" },
               props.tasks.map(function (task) {
-                return h(TaskCard, { key: task.id, task: task, onOpen: props.onOpen });
+                return h(TaskCard, {
+                  key: task.id,
+                  task: task,
+                  onOpen: props.onOpen,
+                  onDesktop: props.desktopIds && props.desktopIds.indexOf(task.id) >= 0
+                });
               })
             )
           : h("div", { className: "an-col-empty" }, "Пусто"),
@@ -702,8 +838,12 @@ window.__ModuleLoader__.load({
           )),
           h("tbody", null, props.tasks.map(function (task) {
             var overdue = task.due && task.status !== "done" && task.due < today;
+            var onDesktop = props.desktopIds && props.desktopIds.indexOf(task.id) >= 0;
             return h("tr", { key: task.id, onClick: function () { props.onOpen(task); } },
-              h("td", { className: "an-key" }, task.key),
+              h("td", { className: "an-key" },
+                task.key,
+                onDesktop ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 })) : null
+              ),
               h("td", null, h(TypeTag, { type: task.type })),
               h("td", { className: "an-table-title", title: task.title }, task.title),
               h("td", null, h(StatusTag, { status: task.status })),
@@ -816,6 +956,15 @@ window.__ModuleLoader__.load({
       var footer = h(react.Fragment, null,
         editing
           ? h(Btn, { variant: "ghost", className: "an-danger-text", disabled: busy, onClick: remove }, confirm ? "Точно удалить?" : "Удалить")
+          : null,
+        editing && props.onToggleDesktop
+          ? h(Btn, {
+              variant: "ghost",
+              disabled: busy,
+              className: "an-desk-btn" + (props.desktopWidget ? " an-desk-btn-on" : ""),
+              icon: h(DeskIcon, { size: 14 }),
+              onClick: props.onToggleDesktop
+            }, props.desktopWidget ? "С рабочего стола" : "На рабочий стол")
           : null,
         h("span", { className: "an-flex" }),
         error ? h("span", { className: "an-error" }, error) : null,
@@ -1004,6 +1153,15 @@ window.__ModuleLoader__.load({
       function openTask(task) { setModal({ mode: "edit", task: task }); }
       function openCreate(status) { setModal({ mode: "create", defaultStatus: status || "todo" }); }
 
+      var desktopWidgets = Array.isArray(props.desktop) ? props.desktop : [];
+      var desktopTaskIds = desktopWidgets.filter(function (w) { return w.kind === "task"; }).map(function (w) { return w.refId; });
+      function desktopTaskWidget(taskId) {
+        for (var i = 0; i < desktopWidgets.length; i++) {
+          if (desktopWidgets[i].kind === "task" && desktopWidgets[i].refId === taskId) return desktopWidgets[i];
+        }
+        return null;
+      }
+
       return h("div", { style: { display: "flex", flexDirection: "column", gap: "12px" } },
         h("div", { className: "an-toolbar" },
           h(SearchBox, { placeholder: "Поиск по задачам…", value: query, onChange: function (e) { setQuery(e.target.value); } }),
@@ -1050,6 +1208,7 @@ window.__ModuleLoader__.load({
                   key: status,
                   status: status,
                   tasks: columnTasks,
+                  desktopIds: desktopTaskIds,
                   onOpen: openTask,
                   onMove: moveTask,
                   onQuickAdd: quickAdd,
@@ -1057,16 +1216,23 @@ window.__ModuleLoader__.load({
                 });
               }))
             : filtered.length
-              ? h(TaskTable, { tasks: filtered, onOpen: openTask })
+              ? h(TaskTable, { tasks: filtered, onOpen: openTask, desktopIds: desktopTaskIds })
               : h("div", { className: "an-empty" }, "Ничего не найдено."),
         modal
-          ? h(TaskModal, {
-              task: modal.mode === "edit" ? (tasks.find(function (t) { return t.id === modal.task.id; }) || modal.task) : null,
-              defaultStatus: modal.defaultStatus || "todo",
-              onSaved: upsertTask,
-              onDeleted: dropTask,
-              onClose: function () { setModal(null); }
-            })
+          ? (function () {
+              var editingTask = modal.mode === "edit" ? (tasks.find(function (t) { return t.id === modal.task.id; }) || modal.task) : null;
+              return h(TaskModal, {
+                task: editingTask,
+                defaultStatus: modal.defaultStatus || "todo",
+                desktopWidget: editingTask ? desktopTaskWidget(editingTask.id) : null,
+                onToggleDesktop: editingTask && props.toggleDesktop
+                  ? function () { props.toggleDesktop("task", editingTask.id); }
+                  : null,
+                onSaved: upsertTask,
+                onDeleted: dropTask,
+                onClose: function () { setModal(null); }
+              });
+            })()
           : null
       );
     }
@@ -1111,6 +1277,356 @@ window.__ModuleLoader__.load({
       return { text: next, selStart: pos, selEnd: pos };
     }
 
+    // ------------------------------------------------------------------ live markdown field
+    // The note body is one field that renders Markdown (and Mermaid) in place:
+    // the clicked block turns into its Markdown source, everything else stays rendered.
+    var MD_TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+    function splitBlocks(source) {
+      var text = String(source || "").replace(/\r\n/g, "\n");
+      var lines = text.split("\n");
+      var blocks = [];
+      var i = 0;
+
+      function push(startLine, endLine) {
+        var start = startLine;
+        var end = endLine;
+        while (start < end && !lines[start].trim()) start += 1;
+        while (end > start && !lines[end - 1].trim()) end -= 1;
+        if (end > start) blocks.push(lines.slice(start, end).join("\n"));
+      }
+
+      while (i < lines.length) {
+        var trimmed = lines[i].trim();
+        if (!trimmed) { i += 1; continue; }
+        var blockStart = i;
+
+        if (/^```/.test(trimmed)) {
+          i += 1;
+          while (i < lines.length && !/^```/.test(lines[i].trim())) i += 1;
+          if (i < lines.length) i += 1;
+          push(blockStart, i);
+          continue;
+        }
+        if (/^([-*_])\s*(\1\s*){2,}$/.test(trimmed)) { i += 1; push(blockStart, i); continue; }
+        if (/^#{1,4}\s+/.test(trimmed)) { i += 1; push(blockStart, i); continue; }
+        if (trimmed.indexOf("|") >= 0 && i + 1 < lines.length && MD_TABLE_SEPARATOR.test(lines[i + 1])) {
+          i += 2;
+          while (i < lines.length && lines[i].trim() && lines[i].indexOf("|") >= 0) i += 1;
+          push(blockStart, i);
+          continue;
+        }
+        if (/^>\s?/.test(trimmed)) {
+          while (i < lines.length && /^>\s?/.test(lines[i].trim())) i += 1;
+          push(blockStart, i);
+          continue;
+        }
+        if (/^[-*+]\s+/.test(trimmed)) {
+          while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) i += 1;
+          push(blockStart, i);
+          continue;
+        }
+        if (/^\d+[.)]\s+/.test(trimmed)) {
+          while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) i += 1;
+          push(blockStart, i);
+          continue;
+        }
+        // paragraph: collect until a blank line or the start of another block
+        while (i < lines.length) {
+          var curTrim = lines[i].trim();
+          if (!curTrim) break;
+          if (/^```/.test(curTrim)) break;
+          if (/^#{1,4}\s+/.test(curTrim)) break;
+          if (/^>\s?/.test(curTrim)) break;
+          if (/^[-*+]\s+/.test(curTrim)) break;
+          if (/^\d+[.)]\s+/.test(curTrim)) break;
+          if (/^([-*_])\s*(\1\s*){2,}$/.test(curTrim)) break;
+          if (curTrim.indexOf("|") >= 0 && i + 1 < lines.length && MD_TABLE_SEPARATOR.test(lines[i + 1])) break;
+          i += 1;
+        }
+        push(blockStart, i);
+      }
+      return blocks;
+    }
+
+    function joinBlocks(parts) {
+      return parts.filter(function (part) { return String(part == null ? "" : part).trim() !== ""; }).join("\n\n");
+    }
+
+    var MD_SNIPPETS = {
+      bold: "**жирный текст**",
+      italic: "*курсив*",
+      strike: "~~зачёркнутый~~",
+      code: "`код`",
+      link: "[ссылка](https://)",
+      h2: "## Заголовок",
+      ul: "- пункт",
+      task: "- [ ] дело",
+      quote: "> цитата",
+      pre: "```\nкод\n```",
+      mermaid: "```mermaid\ngraph TD\n  A[Идея] --> B[Задача]\n```",
+      table: "| Заголовок | Заголовок |\n| --- | --- |\n|  |  |",
+      hr: "---"
+    };
+
+    var MD_FORMAT_ITEMS = [
+      { kind: "bold", label: h("b", null, "B"), title: "Жирный" },
+      { kind: "italic", label: h("i", null, "I"), title: "Курсив" },
+      { kind: "strike", label: h("s", null, "S"), title: "Зачёркнутый" },
+      { sep: true },
+      { kind: "h2", label: "H2", title: "Заголовок" },
+      { kind: "ul", label: "Список", title: "Список" },
+      { kind: "task", label: "Чек-лист", title: "Чек-лист" },
+      { kind: "quote", label: "Цитата", title: "Цитата" },
+      { sep: true },
+      { kind: "code", label: "<>", title: "Код" },
+      { kind: "pre", label: "```", title: "Блок кода" },
+      { kind: "mermaid", label: "Mermaid", title: "Диаграмма Mermaid" },
+      { kind: "link", label: "🔗", title: "Ссылка" },
+      { kind: "table", label: "▦", title: "Таблица" },
+      { kind: "hr", label: "―", title: "Разделитель" }
+    ];
+
+    function MarkdownField(props) {
+      var value = props.value || "";
+      var blocks = useMemo(function () { return splitBlocks(value); }, [value]);
+      var editState = useState(null);
+      var edit = editState[0];
+      var setEdit = editState[1];
+      var taRef = useRef(null);
+      var caretRef = useRef(null);
+
+      function rawList() {
+        return edit ? edit.before.concat([edit.raw], edit.after) : blocks.slice();
+      }
+
+      function startEdit(index, caret) {
+        var list = rawList();
+        var at = Math.max(0, Math.min(index, list.length));
+        var raw = list[at] != null ? list[at] : "";
+        caretRef.current = caret == null ? null : caret;
+        setEdit({ index: at, before: list.slice(0, at), after: list.slice(at + 1), raw: raw });
+      }
+
+      function commit(next) {
+        props.onChange({ body: joinBlocks(next.before.concat([next.raw], next.after)) });
+      }
+
+      // Focus the active block and size it to its content whenever another block becomes active.
+      useEffect(function () {
+        if (!edit) return;
+        var ta = taRef.current;
+        if (!ta) return;
+        ta.style.height = "auto";
+        ta.style.height = Math.max(ta.scrollHeight, 24) + "px";
+        ta.focus();
+        try {
+          var pos = caretRef.current == null ? ta.value.length : caretRef.current;
+          ta.setSelectionRange(pos, pos);
+        } catch (e) {}
+        caretRef.current = null;
+      }, [edit ? edit.index : -1]);
+
+      function onEditorInput(e) {
+        var ta = e.target;
+        ta.style.height = "auto";
+        ta.style.height = Math.max(ta.scrollHeight, 24) + "px";
+        var next = { index: edit.index, before: edit.before, after: edit.after, raw: ta.value };
+        setEdit(next);
+        commit(next);
+      }
+
+      function finishEdit() { setEdit(null); }
+
+      function toggleTask(blockIndex, taskIndex) {
+        var list = rawList();
+        var raw = list[blockIndex] == null ? "" : list[blockIndex];
+        var count = -1;
+        var toggled = raw.replace(/^(\s*[-*+]\s+\[)([ xX])(\])/gm, function (match, head, mark, tail) {
+          count += 1;
+          if (count !== taskIndex) return match;
+          return head + (mark.toLowerCase() === "x" ? " " : "x") + tail;
+        });
+        if (toggled === raw) return;
+        list[blockIndex] = toggled;
+        if (edit) {
+          var at = edit.index;
+          setEdit({ index: at, before: list.slice(0, at), after: list.slice(at + 1), raw: list[at] });
+        }
+        props.onChange({ body: joinBlocks(list) });
+      }
+
+      function onBlockClick(index, e) {
+        var target = e.target;
+        if (target && target.closest && target.closest("a")) return;
+        var check = target && target.closest ? target.closest(".an-check") : null;
+        if (check) {
+          var li = check.closest ? check.closest("[data-task]") : null;
+          var taskIndex = li ? Number(li.getAttribute("data-task")) : -1;
+          if (taskIndex >= 0) { e.preventDefault(); toggleTask(index, taskIndex); }
+          return;
+        }
+        if (edit) commit(edit);
+        startEdit(index);
+      }
+
+      function isMultilineBlock(raw) {
+        var first = String(raw || "").split("\n")[0].trim();
+        if (/^([-*+]\s+|\d+[.)]\s+|>|```|\|)/.test(first)) return true;
+        return String(raw || "").split("\n").some(function (line) { return MD_TABLE_SEPARATOR.test(line); });
+      }
+
+      function onEditorKeyDown(e) {
+        if (!edit) return;
+        var ta = e.target;
+        var raw = edit.raw;
+        var start = ta.selectionStart;
+        var end = ta.selectionEnd;
+
+        if (e.key === "Escape") { e.preventDefault(); finishEdit(); return; }
+
+        if (e.key === "Enter" && !e.shiftKey) {
+          if (isMultilineBlock(raw)) return;
+          e.preventDefault();
+          var left = raw.slice(0, start);
+          var right = raw.slice(end);
+          var next = { index: edit.index + 1, before: edit.before.concat([left]), after: edit.after, raw: right };
+          caretRef.current = 0;
+          setEdit(next);
+          commit(next);
+          return;
+        }
+
+        if (e.key === "Backspace" && start === 0 && end === 0 && edit.index > 0) {
+          e.preventDefault();
+          var prev = edit.before[edit.before.length - 1] || "";
+          var merged = prev + raw;
+          var back = { index: edit.index - 1, before: edit.before.slice(0, -1), after: edit.after, raw: merged };
+          caretRef.current = prev.length;
+          setEdit(back);
+          commit(back);
+          return;
+        }
+
+        if (e.key === "ArrowUp" && start === 0 && end === 0 && edit.index > 0) {
+          e.preventDefault();
+          commit(edit);
+          var upList = edit.before.concat([edit.raw], edit.after);
+          var upIndex = edit.index - 1;
+          setEdit({ index: upIndex, before: upList.slice(0, upIndex), after: upList.slice(upIndex + 1), raw: upList[upIndex] });
+          return;
+        }
+
+        if (e.key === "ArrowDown" && start === raw.length && end === raw.length && edit.index < edit.before.length + edit.after.length) {
+          e.preventDefault();
+          commit(edit);
+          var downList = edit.before.concat([edit.raw], edit.after);
+          var downIndex = edit.index + 1;
+          setEdit({ index: downIndex, before: downList.slice(0, downIndex), after: downList.slice(downIndex + 1), raw: downList[downIndex] });
+        }
+      }
+
+      function format(kind) {
+        var snippet = MD_SNIPPETS[kind];
+        if (!snippet) return;
+        if (!edit) {
+          // Nothing is being edited: append a fresh block with the snippet and edit it.
+          var list = blocks.concat([snippet]);
+          var index = list.length - 1;
+          setEdit({ index: index, before: list.slice(0, index), after: [], raw: snippet });
+          caretRef.current = snippet.length;
+          props.onChange({ body: joinBlocks(list) });
+          return;
+        }
+        var ta = taRef.current;
+        var text = edit.raw;
+        var start = ta ? ta.selectionStart : text.length;
+        var end = ta ? ta.selectionEnd : text.length;
+        var result;
+        if (kind === "bold") result = wrapSelection(text, start, end, "**", "**", "жирный текст");
+        else if (kind === "italic") result = wrapSelection(text, start, end, "*", "*", "курсив");
+        else if (kind === "strike") result = wrapSelection(text, start, end, "~~", "~~", "зачёркнутый");
+        else if (kind === "code") result = wrapSelection(text, start, end, "`", "`", "код");
+        else if (kind === "link") result = wrapSelection(text, start, end, "[", "](https://)", "ссылка");
+        else if (kind === "h2") result = prefixLines(text, start, end, "## ");
+        else if (kind === "ul") result = prefixLines(text, start, end, "- ");
+        else if (kind === "task") result = prefixLines(text, start, end, "- [ ] ");
+        else if (kind === "quote") result = prefixLines(text, start, end, "> ");
+        else result = insertBlock(text, start, end, snippet);
+        var next = { index: edit.index, before: edit.before, after: edit.after, raw: result.text };
+        setEdit(next);
+        commit(next);
+        window.requestAnimationFrame(function () {
+          var node = taRef.current;
+          if (!node) return;
+          node.style.height = "auto";
+          node.style.height = Math.max(node.scrollHeight, 24) + "px";
+          node.focus();
+          try { node.setSelectionRange(result.selStart, result.selEnd); } catch (e) {}
+        });
+      }
+
+      function renderLiveBlock(index, raw) {
+        return h("div", {
+          key: "b" + index,
+          className: "an-live-block",
+          "data-block": index,
+          onClick: function (e) { onBlockClick(index, e); }
+        }, renderMarkdown(raw));
+      }
+
+      var items = [];
+      if (edit) {
+        edit.before.forEach(function (raw, i) { items.push(renderLiveBlock(i, raw)); });
+        items.push(h("div", { key: "edit-" + edit.index, className: "an-live-block an-live-editing" },
+          h("textarea", {
+            ref: taRef,
+            className: "an-live-edit",
+            value: edit.raw,
+            rows: 1,
+            spellCheck: false,
+            placeholder: props.placeholder || "Пишите здесь…",
+            "aria-label": "Текст заметки",
+            onChange: onEditorInput,
+            onKeyDown: onEditorKeyDown,
+            onBlur: finishEdit
+          })
+        ));
+        edit.after.forEach(function (raw, i) { items.push(renderLiveBlock(edit.index + 1 + i, raw)); });
+      } else {
+        blocks.forEach(function (raw, i) { items.push(renderLiveBlock(i, raw)); });
+      }
+
+      var showEmpty = !edit && blocks.length === 0;
+
+      return h("div", { className: "an-live-field an-md-fallback" },
+        h("div", { className: "an-format-bar", onMouseDown: function (e) { e.preventDefault(); } },
+          MD_FORMAT_ITEMS.map(function (item, index) {
+            if (item.sep) return h("span", { key: "sep" + index, className: "an-fmt-sep" });
+            return h(Tip, { key: item.kind, label: item.title },
+              h(Btn, {
+                variant: "ghost",
+                size: "sm",
+                className: "an-fmt",
+                "aria-label": item.title,
+                onClick: function () { format(item.kind); }
+              }, item.label)
+            );
+          })
+        ),
+        h("div", {
+          className: "an-live-surface",
+          onClick: function (e) { if (e.target === e.currentTarget && !edit) startEdit(blocks.length); }
+        },
+          showEmpty
+            ? h("div", { className: "an-live-empty", onClick: function () { startEdit(0); } }, props.placeholder || "Пишите здесь…")
+            : null,
+          items
+        ),
+        h("div", { className: "an-live-hint" }, "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить")
+      );
+    }
+
     function NotesSidebar(props) {
       var notes = props.notes;
       var selectedId = props.selectedId;
@@ -1139,7 +1655,10 @@ window.__ModuleLoader__.load({
                 note.color ? h("span", { className: "an-note-stripe", style: { background: colorOf(note) } }) : null,
                 h("span", { className: "an-note-item-title" },
                   note.pinned ? h("span", { className: "an-pin", title: "Закреплено" }, prim.IconPinFillRegular ? h(Ic, { name: "IconPinFillRegular", size: 12 }) : "★") : null,
-                  h("span", null, note.title || "Без названия")
+                  h("span", null, note.title || "Без названия"),
+                  props.desktopIds && props.desktopIds.indexOf(note.id) >= 0
+                    ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 }))
+                    : null
                 ),
                 h("span", { className: "an-note-item-preview" }, preview || "Пустая заметка"),
                 h("span", { className: "an-note-item-meta" },
@@ -1160,54 +1679,9 @@ window.__ModuleLoader__.load({
       var status = props.status;
       var error = props.error;
       var confirm = props.confirm;
-      var textareaRef = useRef(null);
-
-      function format(kind) {
-        var ta = textareaRef.current;
-        var value = draft.body || "";
-        var start = ta ? ta.selectionStart : value.length;
-        var end = ta ? ta.selectionEnd : value.length;
-        var result;
-        if (kind === "bold") result = wrapSelection(value, start, end, "**", "**", "жирный текст");
-        else if (kind === "italic") result = wrapSelection(value, start, end, "*", "*", "курсив");
-        else if (kind === "strike") result = wrapSelection(value, start, end, "~~", "~~", "зачёркнутый");
-        else if (kind === "code") result = wrapSelection(value, start, end, "`", "`", "код");
-        else if (kind === "link") result = wrapSelection(value, start, end, "[", "](https://)", "ссылка");
-        else if (kind === "h2") result = prefixLines(value, start, end, "## ");
-        else if (kind === "ul") result = prefixLines(value, start, end, "- ");
-        else if (kind === "task") result = prefixLines(value, start, end, "- [ ] ");
-        else if (kind === "quote") result = prefixLines(value, start, end, "> ");
-        else if (kind === "pre") result = insertBlock(value, start, end, "```\n" + (value.slice(start, end) || "код") + "\n```");
-        else if (kind === "table") result = insertBlock(value, start, end, "| Заголовок | Заголовок |\n| --- | --- |\n|  |  |");
-        else if (kind === "hr") result = insertBlock(value, start, end, "---");
-        else return;
-        props.onChange({ body: result.text });
-        window.requestAnimationFrame(function () {
-          var node = textareaRef.current;
-          if (!node) return;
-          node.focus();
-          try { node.setSelectionRange(result.selStart, result.selEnd); } catch (e) {}
-        });
-      }
 
       var saveLabel = status === "saving" ? "Сохранение…" : status === "saved" ? "Сохранено" : status === "error" ? "Ошибка сохранения" : dirty ? "Есть изменения" : "";
-
-      var formatItems = [
-        { kind: "bold", label: h("b", null, "B"), title: "Жирный" },
-        { kind: "italic", label: h("i", null, "I"), title: "Курсив" },
-        { kind: "strike", label: h("s", null, "S"), title: "Зачёркнутый" },
-        { sep: true },
-        { kind: "h2", label: "H2", title: "Заголовок" },
-        { kind: "ul", label: "Список", title: "Список" },
-        { kind: "task", label: "Чек-лист", title: "Чек-лист" },
-        { kind: "quote", label: "Цитата", title: "Цитата" },
-        { sep: true },
-        { kind: "code", label: "<>", title: "Код" },
-        { kind: "pre", label: "```", title: "Блок кода" },
-        { kind: "link", label: "🔗", title: "Ссылка" },
-        { kind: "table", label: "▦", title: "Таблица" },
-        { kind: "hr", label: "―", title: "Разделитель" }
-      ];
+      var saveClass = status === "saving" ? " an-save-saving" : status === "saved" ? " an-save-saved" : status === "error" ? " an-save-error" : "";
 
       return h("div", { className: "an-editor" },
         h("div", { className: "an-editor-head" },
@@ -1242,13 +1716,24 @@ window.__ModuleLoader__.load({
                   onClick: function () { props.onChange({ color: color }); }
                 });
               })
-            ),
+            )
+          ),
+          h("div", { className: "an-editor-actions" },
             h(Btn, {
               variant: "ghost",
               size: "sm",
               icon: h(Ic, { name: draft.pinned ? "IconPinFillRegular" : "IconPinOutlineRegular", size: 14 }),
               onClick: function () { props.onChange({ pinned: !draft.pinned }); }
             }, draft.pinned ? "Закреплена" : "Закрепить"),
+            props.onToggleDesktop
+              ? h(Btn, {
+                  variant: "ghost",
+                  size: "sm",
+                  className: "an-desk-btn" + (props.desktopWidget ? " an-desk-btn-on" : ""),
+                  icon: h(DeskIcon, { size: 14 }),
+                  onClick: props.onToggleDesktop
+                }, props.desktopWidget ? "С рабочего стола" : "На рабочий стол")
+              : null,
             h(Btn, {
               variant: "ghost",
               size: "sm",
@@ -1256,41 +1741,16 @@ window.__ModuleLoader__.load({
               icon: h(Ic, { name: "IconTrashOutlineRegular", size: 14 }),
               onClick: props.onDelete
             }, confirm ? "Точно удалить?" : "Удалить"),
-            h("span", { className: "an-save-state" }, saveLabel)
+            h("span", { className: "an-save-state" + saveClass }, saveLabel)
           ),
-          error ? h("div", { className: "an-error" }, error) : null
+          error ? h("div", { className: "an-error" }, error) : null,
+          props.desktopError ? h("div", { className: "an-error" }, props.desktopError) : null
         ),
-        h("div", { className: "an-format-bar" },
-          formatItems.map(function (item, index) {
-            if (item.sep) return h("span", { key: "sep" + index, className: "an-fmt-sep" });
-            return h(Tip, { key: item.kind, label: item.title },
-              h(Btn, {
-                variant: "ghost",
-                size: "sm",
-                className: "an-fmt",
-                onClick: function () { format(item.kind); }
-              }, item.label)
-            );
-          })
-        ),
-        h("div", { className: "an-note-grid" },
-          h("div", { className: "an-note-col" },
-            h("span", { className: "an-note-col-label" }, "Markdown"),
-            h("textarea", {
-              ref: textareaRef,
-              className: "an-note-text",
-              value: draft.body,
-              placeholder: "Пишите здесь. Поддерживаются заголовки, списки, цитаты, код и таблицы.",
-              onChange: function (e) { props.onChange({ body: e.target.value }); }
-            })
-          ),
-          h("div", { className: "an-note-col" },
-            h("span", { className: "an-note-col-label" }, "Предпросмотр"),
-            draft.body && draft.body.trim()
-              ? h(MdView, { text: draft.body, className: "an-md-note" })
-              : h("div", { className: "an-md an-md-note an-md-empty" }, "Предпросмотр появится здесь.")
-          )
-        )
+        h(MarkdownField, {
+          value: draft.body,
+          placeholder: "Пишите здесь: Markdown, чек-листы, таблицы, код и диаграммы Mermaid.",
+          onChange: function (patch) { props.onChange(patch); }
+        })
       );
     }
 
@@ -1413,10 +1873,17 @@ window.__ModuleLoader__.load({
         setConfirm(false);
       }
 
+      var desktopWidgets = Array.isArray(props.desktop) ? props.desktop : [];
+      var desktopNoteIds = desktopWidgets.filter(function (w) { return w.kind === "note"; }).map(function (w) { return w.refId; });
+      var desktopNoteWidget = draft
+        ? (desktopWidgets.find(function (w) { return w.kind === "note" && w.refId === draft.id; }) || null)
+        : null;
+
       return h("div", { className: "an-notes" },
         h(NotesSidebar, {
           notes: visible,
           selectedId: selectedId,
+          desktopIds: desktopNoteIds,
           query: query,
           onQuery: setQuery,
           onSelect: setSelectedId,
@@ -1428,7 +1895,12 @@ window.__ModuleLoader__.load({
               dirty: dirty,
               status: status,
               error: error,
+              desktopError: props.desktopError || "",
               confirm: confirm,
+              desktopWidget: desktopNoteWidget,
+              onToggleDesktop: props.toggleDesktop
+                ? function () { props.toggleDesktop("note", draft.id); }
+                : null,
               onChange: updateDraft,
               onDelete: removeNote
             })
@@ -1445,7 +1917,7 @@ window.__ModuleLoader__.load({
       });
       var tab = tabState[0];
       var setTab = tabState[1];
-      var dataState = useState({ tasks: [], notes: [] });
+      var dataState = useState({ tasks: [], notes: [], desktop: [] });
       var data = dataState[0];
       var setData = dataState[1];
       var loadState = useState("loading");
@@ -1454,11 +1926,14 @@ window.__ModuleLoader__.load({
       var errorState = useState("");
       var error = errorState[0];
       var setError = errorState[1];
+      var deskErrState = useState("");
+      var deskErr = deskErrState[0];
+      var setDeskErr = deskErrState[1];
 
       function refresh() {
         return fetch(API_STATE).then(function (r) { return r.json(); }).then(function (d) {
           if (!d || d.ok === false) throw new Error((d && d.error) || "Нет ответа от плагина");
-          setData({ tasks: d.tasks || [], notes: d.notes || [] });
+          setData({ tasks: d.tasks || [], notes: d.notes || [], desktop: d.desktop || [] });
           setLoadStatus("ready");
           setError("");
         }).catch(function (e) {
@@ -1467,21 +1942,62 @@ window.__ModuleLoader__.load({
         });
       }
 
+      /** Quiet poll: picks up desktop pins/unpins and agent edits without touching the UI state. */
+      function pollState() {
+        return fetch(API_STATE).then(function (r) { return r.json(); }).then(function (d) {
+          if (!d || d.ok === false) return;
+          setData(function (prev) {
+            return { tasks: d.tasks || prev.tasks, notes: d.notes || prev.notes, desktop: d.desktop || [] };
+          });
+        }).catch(function () {});
+      }
+
       useEffect(function () { refresh(); }, []);
+
+      useEffect(function () {
+        if (typeof window === "undefined" || !window.setInterval) return undefined;
+        var timer = window.setInterval(pollState, 3000);
+        return function () { window.clearInterval(timer); };
+      }, []);
+
+      function setDesktopList(widgets, err) {
+        setData(function (prev) { return { tasks: prev.tasks, notes: prev.notes, desktop: widgets || [] }; });
+        setDeskErr(err || "");
+      }
+
+      function toggleDesktop(kind, refId) {
+        var existing = null;
+        for (var i = 0; i < data.desktop.length; i++) {
+          if (data.desktop[i].kind === kind && data.desktop[i].refId === refId) { existing = data.desktop[i]; break; }
+        }
+        setDeskErr("");
+        var body = existing ? { op: "remove", id: existing.id } : { op: "add", kind: kind, refId: refId };
+        return post(API_DESKTOP, body).then(function (d) {
+          if (!d || d.ok === false) throw new Error((d && d.error) || "Не удалось изменить рабочий стол");
+          setDesktopList(d.widgets, d.desktopError || "");
+        }).catch(function (e) {
+          setDeskErr(String((e && e.message) || e));
+        });
+      }
 
       function upsertTask(task) {
         setData(function (prev) {
           var exists = prev.tasks.some(function (t) { return t.id === task.id; });
           return {
             tasks: exists ? prev.tasks.map(function (t) { return t.id === task.id ? task : t; }) : prev.tasks.concat([task]),
-            notes: prev.notes
+            notes: prev.notes,
+            desktop: prev.desktop
           };
         });
       }
 
       function dropTask(id) {
         setData(function (prev) {
-          return { tasks: prev.tasks.filter(function (t) { return t.id !== id; }), notes: prev.notes };
+          return {
+            tasks: prev.tasks.filter(function (t) { return t.id !== id; }),
+            notes: prev.notes,
+            desktop: prev.desktop.filter(function (w) { return !(w.kind === "task" && w.refId === id); })
+          };
         });
       }
 
@@ -1490,14 +2006,19 @@ window.__ModuleLoader__.load({
           var exists = prev.notes.some(function (n) { return n.id === note.id; });
           return {
             tasks: prev.tasks,
-            notes: exists ? prev.notes.map(function (n) { return n.id === note.id ? note : n; }) : prev.notes.concat([note])
+            notes: exists ? prev.notes.map(function (n) { return n.id === note.id ? note : n; }) : prev.notes.concat([note]),
+            desktop: prev.desktop
           };
         });
       }
 
       function dropNote(id) {
         setData(function (prev) {
-          return { tasks: prev.tasks, notes: prev.notes.filter(function (n) { return n.id !== id; }) };
+          return {
+            tasks: prev.tasks,
+            notes: prev.notes.filter(function (n) { return n.id !== id; }),
+            desktop: prev.desktop.filter(function (w) { return !(w.kind === "note" && w.refId === id); })
+          };
         });
       }
 
@@ -1525,6 +2046,7 @@ window.__ModuleLoader__.load({
               h("div", { className: "an-hero-tabs" },
                 h(PageTabs, { items: tabs, value: tab, onChange: pickTab, label: "Разделы" }))
             ),
+        deskErr ? h("div", { className: "an-error an-desk-error" }, deskErr) : null,
         loadStatus === "loading"
           ? h("div", { className: "an-empty" }, "Загрузка…")
           : loadStatus === "error"
@@ -1533,15 +2055,15 @@ window.__ModuleLoader__.load({
                 h("span", { style: { display: "inline-block", marginLeft: "10px", verticalAlign: "middle" } },
                   h(Btn, { variant: "outline", size: "sm", icon: h(Ic, { name: "IconRefreshOutlineRegular", size: 14 }), onClick: refresh }, "Повторить")))
             : tab === "tasks"
-              ? h(TasksTab, { tasks: data.tasks, upsertTask: upsertTask, dropTask: dropTask })
-              : h(NotesTab, { notes: data.notes, upsertNote: upsertNote, dropNote: dropNote })
+              ? h(TasksTab, { tasks: data.tasks, upsertTask: upsertTask, dropTask: dropTask, desktop: data.desktop, toggleDesktop: toggleDesktop })
+              : h(NotesTab, { notes: data.notes, upsertNote: upsertNote, dropNote: dropNote, desktop: data.desktop, toggleDesktop: toggleDesktop })
       );
     }
 
     /** The Plugins page entry: a one-liner on the card and the workspace on its page. */
     function NotesPage(props) {
       if (props.view === "summary") {
-        return "Канбан-доска задач в стиле Jira (типы, приоритеты, сроки, метки, комментарии, история) и заметки с Markdown-разметкой и предпросмотром.";
+        return "Канбан-доска задач в стиле Jira (типы, приоритеты, сроки, метки, комментарии, история) и заметки в Markdown с диаграммами Mermaid; задачи и заметки можно вынести на рабочий стол Windows.";
       }
       return h(NotesApp, { compact: true });
     }

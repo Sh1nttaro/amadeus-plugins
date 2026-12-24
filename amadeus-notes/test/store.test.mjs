@@ -120,7 +120,7 @@ test('the default folder sits under ~/.dsh/storages/amadeus-notes', () => {
 
 test('the snapshot reads both files and creates them lazily', () => {
   const { dir, store } = tempStore();
-  assert.deepEqual(store.snapshot(), { tasks: [], notes: [] });
+  assert.deepEqual(store.snapshot(), { tasks: [], notes: [], widgets: [] });
   assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), false);
   store.createTask({ title: 'x' });
   store.createNote({ title: 'y' });
@@ -129,4 +129,68 @@ test('the snapshot reads both files and creates them lazily', () => {
   const snap = store.snapshot();
   assert.equal(snap.tasks.length, 1);
   assert.equal(snap.notes.length, 1);
+  assert.equal(fs.existsSync(path.join(dir, 'desktop.json')), false);
+});
+
+test('desktop widgets pin a note or a task once and keep their options', () => {
+  const { dir, store } = tempStore();
+  const note = store.createNote({ title: 'Стикер', body: '# hi' });
+  const task = store.createTask({ title: 'Задача' });
+
+  const w = store.addWidget({ kind: 'note', refId: note.id });
+  assert.match(w.id, /^w-/);
+  assert.equal(w.kind, 'note');
+  assert.equal(w.refId, note.id);
+  assert.equal(w.top, true);
+  assert.equal(w.w, 340);
+  assert.equal(w.h, 220);
+  assert.equal(w.x, null);
+
+  // pinning the same item again returns the same widget instead of a duplicate
+  const again = store.addWidget({ kind: 'note', refId: note.id });
+  assert.equal(again.id, w.id);
+  assert.equal(store.listWidgets().length, 1);
+
+  const tw = store.addWidget({ kind: 'task', refId: task.id, x: 100.4, y: 50.6, top: false });
+  assert.equal(tw.x, 100);
+  assert.equal(tw.y, 51);
+  assert.equal(tw.top, false);
+  assert.equal(tw.w, 320);
+
+  assert.throws(() => store.addWidget({ kind: 'note', refId: 'nope' }), /не найдена/);
+  assert.throws(() => store.addWidget({ kind: 'task', refId: 'NT-99' }), /не найдена/);
+  assert.throws(() => store.addWidget({ kind: 'window', refId: note.id }), /kind/);
+
+  const moved = store.updateWidget(w.id, { x: 10, y: 20, w: 400, h: 300, top: false, id: 'hack' });
+  assert.equal(moved.id, w.id);
+  assert.equal(moved.x, 10);
+  assert.equal(moved.y, 20);
+  assert.equal(moved.w, 400);
+  assert.equal(moved.h, 300);
+  assert.equal(moved.top, false);
+  assert.throws(() => store.updateWidget('w-missing', { x: 1 }), /не найден/);
+
+  const reopened = createStore(dir);
+  assert.deepEqual(reopened.listWidgets().map((x) => x.id), [w.id, tw.id]);
+  assert.equal(fs.existsSync(path.join(dir, 'desktop.json')), true);
+
+  assert.equal(store.removeWidget(w.id).id, w.id);
+  assert.equal(store.removeWidget(w.id), null);
+  assert.deepEqual(store.listWidgets().map((x) => x.id), [tw.id]);
+});
+
+test('deleting a note or a task also unpins its desktop widget', () => {
+  const { store } = tempStore();
+  const note = store.createNote({ title: 'Стикер' });
+  const task = store.createTask({ title: 'Задача' });
+  const other = store.createTask({ title: 'Остаётся' });
+  const noteW = store.addWidget({ kind: 'note', refId: note.id });
+  store.addWidget({ kind: 'task', refId: task.id });
+  const kept = store.addWidget({ kind: 'task', refId: other.id });
+
+  store.deleteTask(task.id);
+  assert.deepEqual(store.listWidgets().map((x) => x.id).sort(), [noteW.id, kept.id].sort());
+
+  store.deleteNote(note.id);
+  assert.deepEqual(store.listWidgets().map((x) => x.id), [kept.id]);
 });

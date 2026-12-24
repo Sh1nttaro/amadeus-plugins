@@ -1,0 +1,7 @@
+{
+  "name": "amadeus-notes-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Electron sidecar that draws pinned notes and tasks as small always-on-top desktop windows (spawned by the amadeus-notes DSH plugin).",
+  "main": "main.js"
+}

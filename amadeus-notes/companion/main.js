@@ -1,0 +1,315 @@
+// amadeus-notes desktop companion — one small frameless window per pinned note or task.
+// The DSH plugin spawns this app and shares state through the plugin's JSON files:
+//   <AMADEUS_NOTES_DIR>/desktop.json  widgets (id, kind, refId, x, y, w, h, top)
+//   <AMADEUS_NOTES_DIR>/notes.json    notes
+//   <AMADEUS_NOTES_DIR>/tasks.json    tasks
+// The companion polls those files (no IPC port needed), drags/saves positions itself and
+// quits when no widgets are left or the DSH process that started it is gone.
+'use strict';
+
+const { app, BrowserWindow, ipcMain, screen } = require('electron');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const DIR = process.env.AMADEUS_NOTES_DIR || '';
+const DESKTOP_FILE = DIR ? path.join(DIR, 'desktop.json') : '';
+const NOTES_FILE = DIR ? path.join(DIR, 'notes.json') : '';
+const TASKS_FILE = DIR ? path.join(DIR, 'tasks.json') : '';
+const RENDERER_DIR = path.join(__dirname, 'renderer');
+const WIDGET_HTML = path.join(RENDERER_DIR, 'widget.html');
+const MIN_H = 72;
+const MAX_H = 560;
+const POLL_MS = 600;
+const DEBUG = !!process.env.AMADEUS_NOTES_DEBUG;
+const dbg = (msg) => { if (DEBUG) process.stderr.write('[notes-desktop] ' + msg + '\n'); };
+
+// Own profile dir so two sidecars (live3D + notes) never fight over the Chromium profile lock.
+app.setPath('userData', path.join(os.tmpdir(), 'amadeus-notes-desktop'));
+
+const windows = new Map();        // widget id -> BrowserWindow
+const sent = new Map();           // widget id -> last JSON sent to the renderer
+let widgets = [];                 // local view of desktop.json
+let lastDesktopRaw = '';
+let wroteAt = 0;
+let quitting = false;
+let readySent = false;
+
+// ---------------------------------------------------------------- files
+function readJson(file, fallback) {
+  try { const parsed = JSON.parse(fs.readFileSync(file, 'utf8')); return parsed && typeof parsed === 'object' ? parsed : fallback; } catch { return fallback; }
+}
+
+function readWidgets() {
+  if (!DESKTOP_FILE) return [];
+  const data = readJson(DESKTOP_FILE, null);
+  const list = Array.isArray(data && data.widgets) ? data.widgets : [];
+  return list.filter((w) => w && typeof w.id === 'string' && (w.kind === 'note' || w.kind === 'task') && typeof w.refId === 'string' && w.refId);
+}
+
+function writeWidgets(list) {
+  if (!DESKTOP_FILE) return;
+  try {
+    fs.mkdirSync(DIR, { recursive: true });
+    const tmp = DESKTOP_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, widgets: list }, null, 2), 'utf8');
+    fs.renameSync(tmp, DESKTOP_FILE);
+    wroteAt = Date.now();
+    lastDesktopRaw = JSON.stringify(list);
+  } catch (e) { process.stderr.write('[notes-desktop] write failed: ' + e.message + '\n'); }
+}
+
+/** Changes a single widget on disk without clobbering concurrent edits from the plugin. */
+function patchOnDisk(id, patch, remove) {
+  const list = readWidgets();
+  const index = list.findIndex((w) => w.id === id);
+  if (index < 0) return;
+  if (remove) list.splice(index, 1);
+  else list[index] = Object.assign({}, list[index], patch);
+  writeWidgets(list);
+  widgets = list;
+}
+
+// ---------------------------------------------------------------- items
+function readItems() {
+  const notes = Array.isArray(readJson(NOTES_FILE, {}).notes) ? readJson(NOTES_FILE, {}).notes : [];
+  const tasks = Array.isArray(readJson(TASKS_FILE, {}).tasks) ? readJson(TASKS_FILE, {}).tasks : [];
+  const byId = new Map();
+  for (const note of notes) byId.set('note:' + note.id, note);
+  for (const task of tasks) byId.set('task:' + task.id, task);
+  return byId;
+}
+
+// ---------------------------------------------------------------- windows
+function defaultPosition(w) {
+  const area = screen.getPrimaryDisplay().workArea;
+  const positioned = widgets.filter((x) => Number.isFinite(x.x) && Number.isFinite(x.y) && x.id !== w.id).length;
+  const step = positioned % 6;
+  const row = Math.floor(positioned / 6) % 6;
+  const width = Number(w.w) || 340;
+  const x = Math.max(area.x + 8, area.x + area.width - width - 16 - step * 28);
+  const y = Math.max(area.y + 8, area.y + 18 + row * 34 + step * 26);
+  return { x: Math.round(x), y: Math.round(y) };
+}
+
+function applyTop(win, top) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    win.setAlwaysOnTop(top !== false, 'floating');
+    if (top !== false && typeof win.setVisibleOnAllWorkspaces === 'function') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  } catch {}
+}
+
+function createWindow(widget) {
+  const area = screen.getPrimaryDisplay().workArea;
+  const pos = Number.isFinite(widget.x) && Number.isFinite(widget.y)
+    ? { x: Math.round(widget.x), y: Math.round(widget.y) }
+    : defaultPosition(widget);
+  const width = Math.max(240, Math.min(720, Number(widget.w) || 340));
+  const height = Math.max(MIN_H, Math.min(MAX_H, Number(widget.h) || 200));
+  if (!Number.isFinite(widget.x) || !Number.isFinite(widget.y)) {
+    patchOnDisk(widget.id, pos);
+    widget = Object.assign({}, widget, pos);
+  }
+
+  const win = new BrowserWindow({
+    x: pos.x,
+    y: pos.y,
+    width,
+    height,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    movable: true,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: widget.top !== false,
+    show: false,
+    title: 'Amadeus Notes',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload', 'index.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+      backgroundThrottling: false,
+    },
+  });
+  windows.set(widget.id, win);
+  applyTop(win, widget.top);
+
+  win.once('ready-to-show', () => {
+    if (win.isDestroyed()) return;
+    win.showInactive();
+    dbg('shown ' + widget.kind + ' ' + widget.id + ' bounds=' + JSON.stringify(win.getBounds()));
+  });
+  win.webContents.on('did-finish-load', () => dbg('loaded ' + widget.kind + ' ' + widget.id));
+  win.on('closed', () => { windows.delete(widget.id); sent.delete(widget.id); });
+
+  let moveTimer = null;
+  win.on('moved', () => {
+    if (moveTimer) clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => {
+      moveTimer = null;
+      if (win.isDestroyed()) return;
+      const b = win.getBounds();
+      const cur = widgets.find((x) => x.id === widget.id);
+      if (cur && cur.x === b.x && cur.y === b.y) return;
+      dbg('moved ' + widget.id + ' ' + b.x + ',' + b.y);
+      patchOnDisk(widget.id, { x: b.x, y: b.y });
+    }, 200);
+  });
+
+  // Electron >= 33 passes a details object; older versions pass positional arguments.
+  win.webContents.on('console-message', function () {
+    var args = Array.prototype.slice.call(arguments);
+    var d = args.length >= 2 && args[1] && typeof args[1] === 'object' ? args[1] : { level: args[1], message: args[2], lineNumber: args[3], sourceId: args[4] };
+    var isError = d.level === 'error' || d.level === 'warning' || d.level >= 2;
+    if (isError) process.stderr.write('[widget:' + widget.kind + '] ' + String(d.message) + ' (' + String(d.sourceId || '') + ':' + String(d.lineNumber || '') + ')\n');
+  });
+  win.webContents.on('did-fail-load', (_e, code, desc) => process.stderr.write('[widget:' + widget.kind + '] load failed: ' + code + ' ' + desc + '\n'));
+  win.webContents.on('render-process-gone', (_e, details) => process.stderr.write('[widget:' + widget.kind + '] renderer gone: ' + JSON.stringify(details) + '\n'));
+  win.webContents.on('unresponsive', () => process.stderr.write('[widget:' + widget.kind + '] unresponsive\n'));
+  win.loadFile(WIDGET_HTML, { query: { kind: widget.kind } });
+  return win;
+}
+
+// ---------------------------------------------------------------- ipc
+function windowOf(sender) {
+  for (const [id, win] of windows) if (!win.isDestroyed() && win.webContents === sender) return { id, win };
+  return null;
+}
+
+function registerIpc() {
+  ipcMain.on('desktop:height', (e, h) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    const win = found.win;
+    if (win.isDestroyed()) return;
+    const next = Math.max(MIN_H, Math.min(MAX_H, Math.ceil(Number(h) || 0)));
+    const b = win.getBounds();
+    dbg('height ' + found.id + ' ' + Math.ceil(Number(h) || 0) + ' -> ' + next + ' bounds=' + JSON.stringify(b));
+    if (!next || Math.abs(b.height - next) < 1) return;
+    const area = screen.getPrimaryDisplay().workArea;
+    // Keep the bottom edge inside the work area when the content grows.
+    const y = Math.min(b.y, Math.max(area.y, area.y + area.height - next));
+    win.setBounds({ x: b.x, y, width: b.width, height: next });
+    const cur = widgets.find((x) => x.id === found.id);
+    if (cur && cur.h !== next) patchOnDisk(found.id, { h: next });
+  });
+
+  ipcMain.on('desktop:remove', (e) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    patchOnDisk(found.id, null, true);
+    if (!found.win.isDestroyed()) found.win.destroy();
+  });
+
+  ipcMain.on('desktop:top', (e, value) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    const top = value !== false;
+    applyTop(found.win, top);
+    patchOnDisk(found.id, { top });
+    const widget = widgets.find((x) => x.id === found.id);
+    if (widget) sendState(found.id, widget, readItems(), true);
+  });
+
+  ipcMain.on('desktop:refresh', (e) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    const widget = widgets.find((x) => x.id === found.id);
+    if (widget) sendState(found.id, widget, readItems(), true);
+  });
+}
+
+function sendState(id, widget, items, force) {
+  const win = windows.get(id);
+  if (!win || win.isDestroyed()) return;
+  const item = items.get(widget.kind + ':' + widget.refId) || null;
+  const payload = {
+    widget: { id: widget.id, kind: widget.kind, refId: widget.refId, top: widget.top !== false },
+    item,
+    kind: widget.kind,
+  };
+  const key = JSON.stringify(payload);
+  if (!force && sent.get(id) === key) return;
+  sent.set(id, key);
+  win.webContents.send('desktop:state', payload);
+}
+
+// ---------------------------------------------------------------- reconcile
+function sync() {
+  const fresh = readWidgets();
+  const items = readItems();
+
+  // Widgets removed from desktop.json (unpinned in DSH or the item was deleted).
+  for (const [id, win] of [...windows]) {
+    if (!fresh.some((w) => w.id === id)) {
+      windows.delete(id);
+      sent.delete(id);
+      if (!win.isDestroyed()) win.destroy();
+    }
+  }
+
+  // Widgets whose note/task no longer exists are dropped from the file too.
+  const alive = fresh.filter((w) => items.has(w.kind + ':' + w.refId));
+  if (alive.length !== fresh.length) writeWidgets(alive);
+
+  widgets = alive;
+
+  for (const widget of widgets) {
+    let win = windows.get(widget.id);
+    if (!win || win.isDestroyed()) win = createWindow(widget);
+    const current = windows.get(widget.id);
+    if (current && !current.isDestroyed()) {
+      const isTop = widget.top !== false;
+      if (current.isAlwaysOnTop() !== isTop) applyTop(current, isTop);
+      sendState(widget.id, widget, items, false);
+    }
+  }
+}
+
+function poll() {
+  if (quitting) return;
+  try {
+    const before = JSON.stringify(readWidgets());
+    if (before !== lastDesktopRaw) lastDesktopRaw = before;
+    sync();
+    if (!widgets.length && windows.size === 0) {
+      // Nothing pinned: the sidecar is not needed until the next pin.
+      app.quit();
+      return;
+    }
+    if (!readySent) {
+      readySent = true;
+      process.stdout.write(JSON.stringify({ type: 'ready' }) + '\n');
+    }
+  } catch (e) {
+    process.stderr.write('[notes-desktop] sync failed: ' + e.message + '\n');
+  }
+  setTimeout(poll, POLL_MS);
+}
+
+function watchParent() {
+  const parent = Number(process.env.AMADEUS_PARENT_PID);
+  if (!Number.isInteger(parent) || parent <= 0) return;
+  setInterval(() => { try { process.kill(parent, 0); } catch { app.quit(); } }, 5000).unref();
+}
+
+app.on('window-all-closed', () => { if (windows.size === 0) app.quit(); });
+app.on('before-quit', () => { quitting = true; });
+
+app.whenReady().then(() => {
+  if (!DIR || !DESKTOP_FILE) {
+    process.stderr.write('[notes-desktop] AMADEUS_NOTES_DIR is not set\n');
+    app.quit();
+    return;
+  }
+  registerIpc();
+  watchParent();
+  poll();
+});
