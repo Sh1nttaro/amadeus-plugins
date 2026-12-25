@@ -328,32 +328,59 @@ function registerRoutes(ctx) {
           tasks: snapshot.tasks,
           notes: snapshot.notes,
           desktop: snapshot.widgets,
+          desktopHidden: snapshot.desktopHidden,
           meta: { statuses: STATUSES, types: TYPES, priorities: PRIORITIES, colors: NOTE_COLORS },
         });
       },
     });
 
-    // Desktop widgets: add/remove a note or task window, update widget options.
+    // Desktop widgets: add/remove a note or task window, update widget options,
+    // and the drawer's master switch (visibility: hidden true/false).
     webServer.register({
       kind: 'exact',
       path: '/amadeus-notes/desktop',
       handler: async (req, res) => {
-        if (req.method === 'GET') { sendJson(res, 200, { ok: true, widgets: store.listWidgets() }); return; }
+        if (req.method === 'GET') {
+          sendJson(res, 200, { ok: true, widgets: store.listWidgets(), desktopHidden: store.getDesktopHidden() });
+          return;
+        }
         if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
         const body = await readJson(req);
+        const reply = (payload) => sendJson(res, 200, {
+          ok: true,
+          ...payload,
+          widgets: store.listWidgets(),
+          desktopHidden: store.getDesktopHidden(),
+        });
         try {
           if (body.op === 'add') {
             const widget = store.addWidget(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'top']));
             let desktopError = '';
-            try { await ensureDesktop(); }
-            catch (e) { desktopError = String((e && e.message) || e); }
-            sendJson(res, 200, { ok: true, widget, widgets: store.listWidgets(), desktopError });
+            if (!store.getDesktopHidden()) {
+              try { await ensureDesktop(); }
+              catch (e) { desktopError = String((e && e.message) || e); }
+            }
+            reply({ widget, desktopError });
           } else if (body.op === 'remove') {
             store.removeWidget(body.id);
-            sendJson(res, 200, { ok: true, widgets: store.listWidgets() });
+            reply({});
           } else if (body.op === 'update') {
-            const widget = store.updateWidget(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top']));
-            sendJson(res, 200, { ok: true, widget, widgets: store.listWidgets() });
+            const widget = store.updateWidget(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top', 'hidden']));
+            let desktopError = '';
+            const wantsVisible = widget.hidden !== true && !store.getDesktopHidden();
+            if (wantsVisible) {
+              try { await ensureDesktop(); }
+              catch (e) { desktopError = String((e && e.message) || e); }
+            }
+            reply({ widget, desktopError });
+          } else if (body.op === 'visibility') {
+            const hidden = store.setDesktopHidden(body.hidden === true);
+            let desktopError = '';
+            if (!hidden && store.listWidgets().length) {
+              try { await ensureDesktop(); }
+              catch (e) { desktopError = String((e && e.message) || e); }
+            }
+            reply({ hidden, desktopError });
           } else {
             sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
           }

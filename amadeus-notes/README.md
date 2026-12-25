@@ -33,10 +33,11 @@ Task manager «как в Jira» и заметки с Markdown-разметкой
 
 ## Заметки и задачи на рабочем столе
 
-- Закреплённые элементы хранятся в `~/.dsh/storages/amadeus-notes/desktop.json`: `{ version, widgets: [{ id, kind: "note"|"task", refId, x, y, w, h, top, created }] }`.
+- Закреплённые элементы хранятся в `~/.dsh/storages/amadeus-notes/desktop.json`: `{ version, hidden, widgets: [{ id, kind: "note"|"task", refId, x, y, w, h, top, hidden, created }] }`.
+- **Шторка «Рабочий стол»** — кнопка с монитором в шапке страницы (и в компактной вкладке Plugins) открывает выезжающую панель: общий переключатель «Показывать на рабочем столе» (`hidden` в `desktop.json`) и список закреплённых заметок и задач с отдельной кнопкой-глазом (скрыть/показать виджет) и «×» (убрать с рабочего стола). Esc или клик по затемнению закрывают шторку. Скрытые виджеты остаются закреплёнными: окна не пересоздаются, companion просто прячет и снова показывает их.
 - Companion (`companion/main.js`) — по одному небольшому окну без рамки на каждый виджет: перетаскивание за заголовок (позиция сохраняется), авто-высота по содержимому, кнопка «поверх окон» (слева) и «×» — убрать с рабочего стола.
 - Окна читают те же `notes.json` / `tasks.json` (опрос ~0,6 с), поэтому правки в DSH и агентом видны сразу. Удаление заметки/задачи убирает и её окно.
-- Companion запускается хостом сам при добавлении виджета и при старте DSH, если виджеты уже есть; выходит, когда виджетов не осталось или DSH закрыт. Нужен общий Electron runtime — как у `amadeus-live2d`/`amadeus-live3d` (`C:\Users\mmilyaev\amadeus-runtime\electron\electron.exe` или `AMADEUS_RUNTIME`). Без runtime виджет всё равно сохраняется, а страница сообщает об ошибке запуска.
+- Companion запускается хостом сам при добавлении виджета и при старте DSH, если виджеты уже есть; выходит, когда виджетов не осталось или DSH закрыт. При выключенной шторке companion остаётся запущенным и держит окна скрытыми, чтобы включение было мгновенным. Нужен общий Electron runtime — как у `amadeus-live2d`/`amadeus-live3d` (`C:\Users\mmilyaev\amadeus-runtime\electron\electron.exe` или `AMADEUS_RUNTIME`). Без runtime виджет всё равно сохраняется, а страница сообщает об ошибке запуска.
 - Свой `userData` (`%TEMP%\amadeus-notes-desktop`), чтобы не конфликтовать с окнами live2d/live3d. Отладка: `AMADEUS_NOTES_DEBUG=1` в окружении хоста.
 
 ## Инструменты агента
@@ -56,10 +57,10 @@ Task manager «как в Jira» и заметки с Markdown-разметкой
 
 ## Маршруты
 
-- `GET /amadeus-notes/state` — всё состояние для страницы: `{ ok, tasks, notes, desktop, meta }`.
+- `GET /amadeus-notes/state` — всё состояние для страницы: `{ ok, tasks, notes, desktop, desktopHidden, meta }`.
 - `GET|POST /amadeus-notes/tasks` — `op`: `create`, `update`, `comment`, `delete`.
 - `GET|POST /amadeus-notes/notes` — `op`: `create`, `update`, `delete`.
-- `GET|POST /amadeus-notes/desktop` — виджеты рабочего стола: `op`: `add` (`kind`, `refId`), `remove` (`id`), `update` (`id`, `patch`); ответ содержит `widgets` и `desktopError`, если окна не удалось запустить.
+- `GET|POST /amadeus-notes/desktop` — виджеты рабочего стола: `op`: `add` (`kind`, `refId`), `remove` (`id`), `update` (`id`, `patch`, в т.ч. `hidden`), `visibility` (`hidden: true|false` — общий переключатель шторки); ответ содержит `widgets`, `desktopHidden` и `desktopError`, если окна не удалось запустить.
 - `GET /amadeus-notes/assets/mermaid.min.js` — вендоренный Mermaid для страницы (отдаётся same-origin, с кэшем на сутки).
 
 POST принимает только `application/json`, cross-site запросы (`sec-fetch-site: cross-site`) отклоняются.

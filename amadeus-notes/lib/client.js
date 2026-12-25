@@ -91,6 +91,33 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /** Small icons for the desktop drawer list (note / task / visibility). */
+    function DrawerNoteIcon(props) {
+      var size = props.size || 15;
+      return h("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M3.2 2.4h9.6v7.4L9.4 13.6H3.2z" }),
+        h("path", { d: "M9.4 13.6v-3.2a.3.3 0 0 1 .3-.3h3.1" }),
+        h("path", { d: "M5.2 5.2h5.4M5.2 7.6h3.4" })
+      );
+    }
+
+    function DrawerTaskIcon(props) {
+      var size = props.size || 15;
+      return h("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("rect", { x: "2.6", y: "2.6", width: "10.8", height: "10.8", rx: "3.1" }),
+        h("path", { d: "M5.4 8.2l1.8 1.8 3.4-3.6" })
+      );
+    }
+
+    function EyeIcon(props) {
+      var size = props.size || 15;
+      return h("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+        h("path", { d: "M1.6 8c1.5-2.7 3.8-4.1 6.4-4.1S12.9 5.3 14.4 8c-1.5 2.7-3.8 4.1-6.4 4.1S3.1 10.7 1.6 8z" }),
+        h("circle", { cx: "8", cy: "8", r: "2" }),
+        props.off ? h("path", { d: "M2.6 13.4L13.4 2.6" }) : null
+      );
+    }
+
     function SearchBox(props) {
       if (prim.Input) {
         return h(prim.Input, {
@@ -285,6 +312,49 @@ window.__ModuleLoader__.load({
       ".an-hero-title{font-size:20px;font-weight:600;line-height:28px;letter-spacing:-.01em}",
       ".an-hero-sub{font-size:13px;line-height:19px;color:var(--dsw-alias-label-caption,#9a98a3);max-width:640px}",
       ".an-hero-tabs{flex:none;display:flex;align-items:center}",
+      ".an-hero-right{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap}",
+      // desktop drawer ("шторка") trigger + panel
+      ".an-desk-toggle{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:11px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);color:var(--dsw-alias-label-secondary,#61666b);font:inherit;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;transition:border-color .14s,background .14s,color .14s}",
+      ".an-desk-toggle:hover{color:var(--dsw-alias-label-primary,#ededf0);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 45%,var(--dsw-alias-border-l3,#ffffff1f))}",
+      ".an-desk-toggle-on,.an-desk-toggle-on:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 12%,var(--dsw-alias-bg-layer-1,#18191d));color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-desk-toggle-ic{display:inline-flex;align-items:center}",
+      ".an-desk-toggle-count{min-width:19px;height:19px;padding:0 5px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 20%,transparent);color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-desk-toggle-muted .an-desk-toggle-count{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-caption,#8a8f9d)}",
+      ".an-drawer-layer{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end}",
+      ".an-drawer-scrim{position:absolute;inset:0;background:var(--dsw-alias-bg-mask-1,#0000003d);animation:an-fade .16s ease-out}",
+      ".an-drawer{position:relative;display:flex;flex-direction:column;width:min(384px,100vw);height:100%;background:var(--dsw-alias-bg-layer-1,#fff);border-left:.5px solid var(--dsw-alias-border-l3,#ffffff1f);box-shadow:-18px 0 48px rgba(0,0,0,.22);animation:an-slide-in .2s cubic-bezier(.2,.8,.2,1)}",
+      "@keyframes an-fade{from{opacity:0}to{opacity:1}}",
+      "@keyframes an-slide-in{from{transform:translateX(30px);opacity:.35}to{transform:translateX(0);opacity:1}}",
+      ".an-drawer-head{display:flex;align-items:center;gap:10px;padding:18px 16px 12px}",
+      ".an-drawer-title{flex:1;display:flex;align-items:center;gap:10px;font-size:16px;font-weight:650;letter-spacing:-.01em;color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-drawer-title-ic{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:10px;color:var(--dsw-alias-state-business-primary,#4d6bfe);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 13%,transparent)}",
+      ".an-drawer-close{flex:none;width:30px;height:30px;border:none;border-radius:9px;background:transparent;color:var(--dsw-alias-label-secondary,#61666b);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px;line-height:1;font-family:inherit;transition:background .12s,color .12s}",
+      ".an-drawer-close:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-drawer-master{display:flex;align-items:center;gap:12px;margin:2px 14px 10px;padding:13px 14px;border-radius:15px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 32%,var(--dsw-alias-border-l3,#ffffff1f));background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 7%,var(--dsw-alias-bg-layer-1,#fff));transition:border-color .15s,background .15s}",
+      ".an-drawer-master-off{border-color:var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-module-platform,#f5f6f7)}",
+      ".an-drawer-master-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}",
+      ".an-drawer-master-title{font-size:13.5px;font-weight:600;line-height:18px;color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-drawer-master-sub{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-secondary,#61666b)}",
+      ".an-switch{position:relative;flex:none;width:42px;height:24px;padding:0;border:none;border-radius:999px;background:var(--dsw-alias-border-l4,#00000029);cursor:pointer;transition:background .16s}",
+      ".an-switch-on{background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-switch-knob{position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .16s}",
+      ".an-switch-on .an-switch-knob{transform:translateX(18px)}",
+      ".an-switch:focus-visible{outline:2px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);outline-offset:2px}",
+      ".an-drawer-error{margin:0 14px 8px}",
+      ".an-drawer-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:4px 10px 14px;display:flex;flex-direction:column;gap:4px}",
+      ".an-drawer-empty{margin:8px 4px;padding:22px 14px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:14px;text-align:center;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-secondary,#61666b)}",
+      ".an-drawer-item{display:flex;align-items:center;gap:10px;padding:9px 6px 9px 10px;border-radius:12px;border:.5px solid transparent;transition:background .12s,border-color .12s,opacity .12s}",
+      ".an-drawer-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);border-color:var(--dsw-alias-border-l3,#ffffff1f)}",
+      ".an-drawer-item-off{opacity:.55}",
+      ".an-drawer-item-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 12%,transparent);color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-drawer-item-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}",
+      ".an-drawer-item-title{font-size:13px;font-weight:550;line-height:18px;color:var(--dsw-alias-label-primary,#ededf0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".an-drawer-item-sub{font-size:11px;line-height:15px;color:var(--dsw-alias-label-secondary,#61666b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".an-drawer-item-btn{flex:none;width:28px;height:28px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-caption,#8a8f9d);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-family:inherit;font-size:12px;transition:background .12s,color .12s}",
+      ".an-drawer-item-btn:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-drawer-item-btn-on{color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-drawer-item-btn-danger:hover{background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 14%,transparent);color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".an-drawer-foot{padding:10px 18px 16px;border-top:.5px solid var(--dsw-alias-border-l3,#ffffff1f);font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-secondary,#61666b)}",
       ".an-tabs{width:300px;max-width:100%}",
       ".an-fallback-tabs{display:inline-flex;gap:2px;padding:4px;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-bg-module-platform,#26272b)}",
       ".an-fallback-tab{height:34px;padding:0 16px;border:none;border-radius:var(--dsw-radius-md,9px);background:transparent;color:var(--dsw-alias-label-secondary,#b9b8c2);font:inherit;font-size:13px;font-weight:500;cursor:pointer}",
@@ -1908,6 +1978,106 @@ window.__ModuleLoader__.load({
       );
     }
 
+    // ------------------------------------------------------------------ desktop drawer
+    /** Slide-out panel ("шторка") that shows/hides pinned notes and tasks on the desktop. */
+    function DesktopDrawer(props) {
+      if (!props.open) return null;
+      var widgets = props.widgets || [];
+      var notes = props.notes || [];
+      var tasks = props.tasks || [];
+      var hidden = !!props.hidden;
+
+      function noteById(id) {
+        for (var i = 0; i < notes.length; i += 1) if (notes[i].id === id) return notes[i];
+        return null;
+      }
+      function taskById(id) {
+        for (var i = 0; i < tasks.length; i += 1) if (tasks[i].id === id) return tasks[i];
+        return null;
+      }
+
+      var shown = 0;
+      for (var i = 0; i < widgets.length; i += 1) if (!widgets[i].hidden) shown += 1;
+      var masterSub = hidden
+        ? "Скрыто — закреплённые виджеты не мешают"
+        : widgets.length
+          ? shown + " из " + widgets.length + " виджетов на экране"
+          : "Пока ничего не закреплено";
+
+      return h("div", { className: "an-drawer-layer" },
+        h("div", { className: "an-drawer-scrim", onClick: props.onClose }),
+        h("aside", { className: "an-drawer", role: "dialog", "aria-label": "Рабочий стол" },
+          h("div", { className: "an-drawer-head" },
+            h("div", { className: "an-drawer-title" },
+              h("span", { className: "an-drawer-title-ic" }, h(DeskIcon, { size: 17 })),
+              "Рабочий стол"
+            ),
+            h("button", { type: "button", className: "an-drawer-close", "aria-label": "Закрыть шторку", title: "Закрыть", onClick: props.onClose },
+              h("span", { "aria-hidden": "true" }, "✕"))
+          ),
+          h("div", { className: "an-drawer-master" + (hidden ? " an-drawer-master-off" : "") },
+            h("div", { className: "an-drawer-master-text" },
+              h("div", { className: "an-drawer-master-title" }, "Показывать на рабочем столе"),
+              h("div", { className: "an-drawer-master-sub" }, masterSub)
+            ),
+            h("button", {
+              type: "button",
+              role: "switch",
+              "aria-checked": hidden ? "false" : "true",
+              "aria-label": "Показывать заметки и задачи на рабочем столе",
+              title: hidden ? "Включить виджеты" : "Выключить виджеты",
+              className: "an-switch" + (!hidden ? " an-switch-on" : ""),
+              onClick: function () { props.onToggleHidden(!hidden); }
+            }, h("span", { className: "an-switch-knob" }))
+          ),
+          props.error ? h("div", { className: "an-error an-desk-error an-drawer-error" }, props.error) : null,
+          h("div", { className: "an-drawer-body" },
+            widgets.length === 0
+              ? h("div", { className: "an-drawer-empty" }, "Ничего не закреплено. Откройте заметку или задачу и нажмите «На рабочий стол».")
+              : widgets.map(function (w) {
+                  var isNote = w.kind === "note";
+                  var item = isNote ? noteById(w.refId) : taskById(w.refId);
+                  var title = item ? (item.title || item.key || "Без названия") : "Элемент удалён";
+                  var sub = isNote
+                    ? (item && item.tags && item.tags.length ? "Заметка · " + item.tags.join(", ") : "Заметка")
+                    : (item && item.key ? "Задача · " + item.key : "Задача");
+                  var color = isNote && item ? NOTE_COLOR_VALUES[item.color] || "" : "";
+                  var off = w.hidden === true || hidden;
+                  var iconStyle = color
+                    ? { background: "color-mix(in srgb," + color + " 16%, transparent)", color: color }
+                    : null;
+                  return h("div", { key: w.id, className: "an-drawer-item" + (off ? " an-drawer-item-off" : "") },
+                    h("span", { className: "an-drawer-item-ic", style: iconStyle },
+                      isNote ? h(DrawerNoteIcon, { size: 15 }) : h(DrawerTaskIcon, { size: 15 })
+                    ),
+                    h("div", { className: "an-drawer-item-text" },
+                      h("div", { className: "an-drawer-item-title", title: title }, title),
+                      h("div", { className: "an-drawer-item-sub" }, sub)
+                    ),
+                    h("button", {
+                      type: "button",
+                      className: "an-drawer-item-btn" + (w.hidden ? "" : " an-drawer-item-btn-on"),
+                      title: w.hidden ? "Показать виджет" : "Скрыть виджет",
+                      "aria-label": w.hidden ? "Показать виджет" : "Скрыть виджет",
+                      "aria-pressed": w.hidden ? "false" : "true",
+                      onClick: function () { props.onToggleWidget(w); }
+                    }, h(EyeIcon, { size: 15, off: w.hidden === true })),
+                    h("button", {
+                      type: "button",
+                      className: "an-drawer-item-btn an-drawer-item-btn-danger",
+                      title: "Убрать с рабочего стола",
+                      "aria-label": "Убрать с рабочего стола",
+                      onClick: function () { props.onRemoveWidget(w); }
+                    }, h("span", { "aria-hidden": "true" }, "✕"))
+                  );
+                })
+          ),
+          h("div", { className: "an-drawer-foot" },
+            "Выключенные виджеты остаются закреплёнными — включите их снова здесь или кнопкой в заметке и задаче.")
+        )
+      );
+    }
+
     // ------------------------------------------------------------------ page root
     function NotesApp(props) {
       var compact = !!(props && props.compact);
@@ -1917,9 +2087,12 @@ window.__ModuleLoader__.load({
       });
       var tab = tabState[0];
       var setTab = tabState[1];
-      var dataState = useState({ tasks: [], notes: [], desktop: [] });
+      var dataState = useState({ tasks: [], notes: [], desktop: [], deskHidden: false });
       var data = dataState[0];
       var setData = dataState[1];
+      var drawerState = useState(false);
+      var drawerOpen = drawerState[0];
+      var setDrawerOpen = drawerState[1];
       var loadState = useState("loading");
       var loadStatus = loadState[0];
       var setLoadStatus = loadState[1];
@@ -1933,7 +2106,7 @@ window.__ModuleLoader__.load({
       function refresh() {
         return fetch(API_STATE).then(function (r) { return r.json(); }).then(function (d) {
           if (!d || d.ok === false) throw new Error((d && d.error) || "Нет ответа от плагина");
-          setData({ tasks: d.tasks || [], notes: d.notes || [], desktop: d.desktop || [] });
+          setData({ tasks: d.tasks || [], notes: d.notes || [], desktop: d.desktop || [], deskHidden: !!d.desktopHidden });
           setLoadStatus("ready");
           setError("");
         }).catch(function (e) {
@@ -1947,7 +2120,12 @@ window.__ModuleLoader__.load({
         return fetch(API_STATE).then(function (r) { return r.json(); }).then(function (d) {
           if (!d || d.ok === false) return;
           setData(function (prev) {
-            return { tasks: d.tasks || prev.tasks, notes: d.notes || prev.notes, desktop: d.desktop || [] };
+            return {
+              tasks: d.tasks || prev.tasks,
+              notes: d.notes || prev.notes,
+              desktop: d.desktop || [],
+              deskHidden: d.desktopHidden === undefined ? prev.deskHidden : !!d.desktopHidden
+            };
           });
         }).catch(function () {});
       }
@@ -1960,8 +2138,15 @@ window.__ModuleLoader__.load({
         return function () { window.clearInterval(timer); };
       }, []);
 
-      function setDesktopList(widgets, err) {
-        setData(function (prev) { return { tasks: prev.tasks, notes: prev.notes, desktop: widgets || [] }; });
+      function setDesktopList(widgets, deskHidden, err) {
+        setData(function (prev) {
+          return {
+            tasks: prev.tasks,
+            notes: prev.notes,
+            desktop: widgets || [],
+            deskHidden: deskHidden === undefined ? prev.deskHidden : !!deskHidden
+          };
+        });
         setDeskErr(err || "");
       }
 
@@ -1974,11 +2159,46 @@ window.__ModuleLoader__.load({
         var body = existing ? { op: "remove", id: existing.id } : { op: "add", kind: kind, refId: refId };
         return post(API_DESKTOP, body).then(function (d) {
           if (!d || d.ok === false) throw new Error((d && d.error) || "Не удалось изменить рабочий стол");
-          setDesktopList(d.widgets, d.desktopError || "");
+          setDesktopList(d.widgets, d.desktopHidden, d.desktopError || "");
         }).catch(function (e) {
           setDeskErr(String((e && e.message) || e));
         });
       }
+
+      /** Master switch from the desktop drawer: hide or show every pinned widget. */
+      function setDeskHidden(nextHidden) {
+        setDeskErr("");
+        return post(API_DESKTOP, { op: "visibility", hidden: !!nextHidden }).then(function (d) {
+          setDesktopList(d.widgets, d.desktopHidden, d.desktopError || "");
+        }).catch(function (e) {
+          setDeskErr(String((e && e.message) || e));
+        });
+      }
+
+      function toggleWidgetHidden(widget) {
+        setDeskErr("");
+        return post(API_DESKTOP, { op: "update", id: widget.id, patch: { hidden: !widget.hidden } }).then(function (d) {
+          setDesktopList(d.widgets, d.desktopHidden, d.desktopError || "");
+        }).catch(function (e) {
+          setDeskErr(String((e && e.message) || e));
+        });
+      }
+
+      function removeWidget(widget) {
+        setDeskErr("");
+        return post(API_DESKTOP, { op: "remove", id: widget.id }).then(function (d) {
+          setDesktopList(d.widgets, d.desktopHidden, "");
+        }).catch(function (e) {
+          setDeskErr(String((e && e.message) || e));
+        });
+      }
+
+      useEffect(function () {
+        if (!drawerOpen || typeof window === "undefined" || !window.addEventListener) return undefined;
+        function onKey(e) { if (e && e.key === "Escape") setDrawerOpen(false); }
+        window.addEventListener("keydown", onKey);
+        return function () { window.removeEventListener("keydown", onKey); };
+      }, [drawerOpen]);
 
       function upsertTask(task) {
         setData(function (prev) {
@@ -2032,10 +2252,24 @@ window.__ModuleLoader__.load({
         { value: "notes", label: "Заметки · " + data.notes.length }
       ];
 
+      var deskButton = h("button", {
+        type: "button",
+        className: "an-desk-toggle" + (drawerOpen ? " an-desk-toggle-on" : "") + (data.deskHidden ? " an-desk-toggle-muted" : ""),
+        "aria-label": "Рабочий стол: виджеты заметок и задач",
+        "aria-expanded": drawerOpen ? "true" : "false",
+        title: data.deskHidden ? "Виджеты на рабочем столе скрыты" : "Виджеты на рабочем столе",
+        onClick: function () { setDrawerOpen(!drawerOpen); }
+      },
+        h("span", { className: "an-desk-toggle-ic" }, h(DeskIcon, { size: 15 })),
+        h("span", { className: "an-desk-toggle-label" }, "Рабочий стол"),
+        data.desktop.length ? h("span", { className: "an-desk-toggle-count" }, String(data.desktop.length)) : null
+      );
+
       return h("div", { className: "an-page" },
         compact
-          ? h("div", { className: "an-hero-tabs" },
-              h(PageTabs, { items: tabs, value: tab, onChange: pickTab, label: "Разделы" }))
+          ? h("div", { className: "an-hero-right" },
+              h(PageTabs, { items: tabs, value: tab, onChange: pickTab, label: "Разделы" }),
+              deskButton)
           : h("div", { className: "an-hero" },
               h("div", { className: "an-hero-icon" },
                 prim.IconChecklistOutlineRegular ? h(Ic, { name: "IconChecklistOutlineRegular", size: 22 }) : "✓"),
@@ -2043,10 +2277,12 @@ window.__ModuleLoader__.load({
                 h("div", { className: "an-hero-title" }, "Задачи и заметки"),
                 h("div", { className: "an-hero-sub" }, "Канбан-доска в духе Jira и заметки с разметкой — доступны и агенту через инструменты.")
               ),
-              h("div", { className: "an-hero-tabs" },
-                h(PageTabs, { items: tabs, value: tab, onChange: pickTab, label: "Разделы" }))
+              h("div", { className: "an-hero-right" },
+                deskButton,
+                h("div", { className: "an-hero-tabs" },
+                  h(PageTabs, { items: tabs, value: tab, onChange: pickTab, label: "Разделы" })))
             ),
-        deskErr ? h("div", { className: "an-error an-desk-error" }, deskErr) : null,
+        deskErr && !drawerOpen ? h("div", { className: "an-error an-desk-error" }, deskErr) : null,
         loadStatus === "loading"
           ? h("div", { className: "an-empty" }, "Загрузка…")
           : loadStatus === "error"
@@ -2056,7 +2292,19 @@ window.__ModuleLoader__.load({
                   h(Btn, { variant: "outline", size: "sm", icon: h(Ic, { name: "IconRefreshOutlineRegular", size: 14 }), onClick: refresh }, "Повторить")))
             : tab === "tasks"
               ? h(TasksTab, { tasks: data.tasks, upsertTask: upsertTask, dropTask: dropTask, desktop: data.desktop, toggleDesktop: toggleDesktop })
-              : h(NotesTab, { notes: data.notes, upsertNote: upsertNote, dropNote: dropNote, desktop: data.desktop, toggleDesktop: toggleDesktop })
+              : h(NotesTab, { notes: data.notes, upsertNote: upsertNote, dropNote: dropNote, desktop: data.desktop, toggleDesktop: toggleDesktop }),
+        h(DesktopDrawer, {
+          open: drawerOpen,
+          onClose: function () { setDrawerOpen(false); },
+          widgets: data.desktop,
+          hidden: data.deskHidden,
+          notes: data.notes,
+          tasks: data.tasks,
+          error: deskErr,
+          onToggleHidden: setDeskHidden,
+          onToggleWidget: toggleWidgetHidden,
+          onRemoveWidget: removeWidget
+        })
       );
     }
 

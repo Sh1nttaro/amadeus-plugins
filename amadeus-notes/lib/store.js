@@ -221,7 +221,9 @@ export function createStore(dir = defaultStoreDir()) {
     const widgets = (Array.isArray(data?.widgets) ? data.widgets : []).filter(
       (w) => w && typeof w.id === 'string' && WIDGET_KINDS.includes(w.kind) && typeof w.refId === 'string' && w.refId,
     );
-    return { version: Number(data?.version) || 1, widgets };
+    // `hidden` is the master switch of the desktop drawer: when true the sidecar
+    // keeps its windows but takes them off screen without dropping the pins.
+    return { version: Number(data?.version) || 1, hidden: data?.hidden === true, widgets };
   };
   const saveTasks = (data) => writeJsonAtomic(tasksFile, data);
   const saveNotes = (data) => writeJsonAtomic(notesFile, data);
@@ -323,6 +325,18 @@ export function createStore(dir = defaultStoreDir()) {
     return loadWidgets().widgets;
   }
 
+  function getDesktopHidden() {
+    return loadWidgets().hidden;
+  }
+
+  /** Master switch: hide/show every desktop widget without removing the pins. */
+  function setDesktopHidden(hidden) {
+    const data = loadWidgets();
+    data.hidden = hidden === true;
+    saveWidgets(data);
+    return data.hidden;
+  }
+
   /** Pins a note or a task to the desktop; pinning the same item twice returns the existing widget. */
   function addWidget(input = {}) {
     const kind = WIDGET_KINDS.includes(input.kind) ? input.kind : null;
@@ -358,6 +372,7 @@ export function createStore(dir = defaultStoreDir()) {
       if (Number.isFinite(patch[field])) widget[field] = Math.round(patch[field]);
     }
     if (typeof patch.top === 'boolean') widget.top = patch.top;
+    if (typeof patch.hidden === 'boolean') widget.hidden = patch.hidden;
     saveWidgets(data);
     return widget;
   }
@@ -396,10 +411,15 @@ export function createStore(dir = defaultStoreDir()) {
     updateNote,
     deleteNote,
     listWidgets,
+    getDesktopHidden,
+    setDesktopHidden,
     addWidget,
     updateWidget,
     removeWidget,
     removeWidgetsByRef,
-    snapshot: () => ({ tasks: listTasks(), notes: listNotes(), widgets: listWidgets() }),
+    snapshot: () => {
+      const desktop = loadWidgets();
+      return { tasks: listTasks(), notes: listNotes(), widgets: desktop.widgets, desktopHidden: desktop.hidden };
+    },
   };
 }

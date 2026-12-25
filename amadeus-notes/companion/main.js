@@ -29,7 +29,9 @@ app.setPath('userData', path.join(os.tmpdir(), 'amadeus-notes-desktop'));
 
 const windows = new Map();        // widget id -> BrowserWindow
 const sent = new Map();           // widget id -> last JSON sent to the renderer
+const ready = new Set();          // widget ids whose renderer fired ready-to-show
 let widgets = [];                 // local view of desktop.json
+let desktopHidden = false;        // master switch: hide every widget without unpinning
 let lastDesktopRaw = '';
 let wroteAt = 0;
 let quitting = false;
@@ -40,34 +42,52 @@ function readJson(file, fallback) {
   try { const parsed = JSON.parse(fs.readFileSync(file, 'utf8')); return parsed && typeof parsed === 'object' ? parsed : fallback; } catch { return fallback; }
 }
 
-function readWidgets() {
-  if (!DESKTOP_FILE) return [];
+function readDesktop() {
+  if (!DESKTOP_FILE) return { hidden: false, widgets: [] };
   const data = readJson(DESKTOP_FILE, null);
   const list = Array.isArray(data && data.widgets) ? data.widgets : [];
-  return list.filter((w) => w && typeof w.id === 'string' && (w.kind === 'note' || w.kind === 'task') && typeof w.refId === 'string' && w.refId);
+  return {
+    hidden: !!(data && data.hidden === true),
+    widgets: list.filter((w) => w && typeof w.id === 'string' && (w.kind === 'note' || w.kind === 'task') && typeof w.refId === 'string' && w.refId),
+  };
 }
 
-function writeWidgets(list) {
+function readWidgets() {
+  return readDesktop().widgets;
+}
+
+function writeDesktop(desktop) {
   if (!DESKTOP_FILE) return;
   try {
     fs.mkdirSync(DIR, { recursive: true });
     const tmp = DESKTOP_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ version: 1, widgets: list }, null, 2), 'utf8');
+    fs.writeFileSync(tmp, JSON.stringify({ version: 1, hidden: !!desktop.hidden, widgets: desktop.widgets }, null, 2), 'utf8');
     fs.renameSync(tmp, DESKTOP_FILE);
     wroteAt = Date.now();
-    lastDesktopRaw = JSON.stringify(list);
+    lastDesktopRaw = JSON.stringify(desktop.widgets);
   } catch (e) { process.stderr.write('[notes-desktop] write failed: ' + e.message + '\n'); }
+}
+
+function writeWidgets(list) {
+  writeDesktop({ hidden: desktopHidden, widgets: list });
 }
 
 /** Changes a single widget on disk without clobbering concurrent edits from the plugin. */
 function patchOnDisk(id, patch, remove) {
-  const list = readWidgets();
+  const desktop = readDesktop();
+  const list = desktop.widgets;
   const index = list.findIndex((w) => w.id === id);
   if (index < 0) return;
   if (remove) list.splice(index, 1);
   else list[index] = Object.assign({}, list[index], patch);
-  writeWidgets(list);
+  desktopHidden = desktop.hidden;
+  writeDesktop({ hidden: desktop.hidden, widgets: list });
   widgets = list;
+}
+
+/** A widget is on screen unless the master switch or its own flag hides it. */
+function shouldShow(widget) {
+  return !desktopHidden && !!widget && widget.hidden !== true;
 }
 
 // ---------------------------------------------------------------- items
@@ -143,11 +163,17 @@ function createWindow(widget) {
 
   win.once('ready-to-show', () => {
     if (win.isDestroyed()) return;
-    win.showInactive();
-    dbg('shown ' + widget.kind + ' ' + widget.id + ' bounds=' + JSON.stringify(win.getBounds()));
+    ready.add(widget.id);
+    const cur = widgets.find((x) => x.id === widget.id) || widget;
+    if (shouldShow(cur)) {
+      win.showInactive();
+      dbg('shown ' + widget.kind + ' ' + widget.id + ' bounds=' + JSON.stringify(win.getBounds()));
+    } else {
+      dbg('hidden ' + widget.kind + ' ' + widget.id + ' (desktop switch is off)');
+    }
   });
   win.webContents.on('did-finish-load', () => dbg('loaded ' + widget.kind + ' ' + widget.id));
-  win.on('closed', () => { windows.delete(widget.id); sent.delete(widget.id); });
+  win.on('closed', () => { windows.delete(widget.id); sent.delete(widget.id); ready.delete(widget.id); });
 
   let moveTimer = null;
   win.on('moved', () => {
@@ -243,7 +269,9 @@ function sendState(id, widget, items, force) {
 
 // ---------------------------------------------------------------- reconcile
 function sync() {
-  const fresh = readWidgets();
+  const desktop = readDesktop();
+  desktopHidden = desktop.hidden;
+  const fresh = desktop.widgets;
   const items = readItems();
 
   // Widgets removed from desktop.json (unpinned in DSH or the item was deleted).
@@ -251,13 +279,14 @@ function sync() {
     if (!fresh.some((w) => w.id === id)) {
       windows.delete(id);
       sent.delete(id);
+      ready.delete(id);
       if (!win.isDestroyed()) win.destroy();
     }
   }
 
   // Widgets whose note/task no longer exists are dropped from the file too.
   const alive = fresh.filter((w) => items.has(w.kind + ':' + w.refId));
-  if (alive.length !== fresh.length) writeWidgets(alive);
+  if (alive.length !== fresh.length) writeDesktop({ hidden: desktop.hidden, widgets: alive });
 
   widgets = alive;
 
@@ -268,6 +297,17 @@ function sync() {
     if (current && !current.isDestroyed()) {
       const isTop = widget.top !== false;
       if (current.isAlwaysOnTop() !== isTop) applyTop(current, isTop);
+      // The drawer's switches hide/show existing windows instead of recreating them.
+      if (ready.has(widget.id)) {
+        const show = shouldShow(widget);
+        if (show && !current.isVisible()) {
+          current.showInactive();
+          dbg('shown ' + widget.kind + ' ' + widget.id + ' (switch on)');
+        } else if (!show && current.isVisible()) {
+          current.hide();
+          dbg('hidden ' + widget.kind + ' ' + widget.id + ' (switch off)');
+        }
+      }
       sendState(widget.id, widget, items, false);
     }
   }

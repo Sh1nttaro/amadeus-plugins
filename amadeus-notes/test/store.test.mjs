@@ -120,7 +120,7 @@ test('the default folder sits under ~/.dsh/storages/amadeus-notes', () => {
 
 test('the snapshot reads both files and creates them lazily', () => {
   const { dir, store } = tempStore();
-  assert.deepEqual(store.snapshot(), { tasks: [], notes: [], widgets: [] });
+  assert.deepEqual(store.snapshot(), { tasks: [], notes: [], widgets: [], desktopHidden: false });
   assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), false);
   store.createTask({ title: 'x' });
   store.createNote({ title: 'y' });
@@ -177,6 +177,34 @@ test('desktop widgets pin a note or a task once and keep their options', () => {
   assert.equal(store.removeWidget(w.id).id, w.id);
   assert.equal(store.removeWidget(w.id), null);
   assert.deepEqual(store.listWidgets().map((x) => x.id), [tw.id]);
+});
+
+test('the desktop drawer switch hides widgets without unpinning them', () => {
+  const { dir, store } = tempStore();
+  const note = store.createNote({ title: 'Стикер' });
+  const w = store.addWidget({ kind: 'note', refId: note.id });
+  assert.equal(store.getDesktopHidden(), false);
+
+  // master switch off: widgets stay in desktop.json, snapshot flags the hidden state
+  assert.equal(store.setDesktopHidden(true), true);
+  assert.equal(store.getDesktopHidden(), true);
+  assert.equal(store.snapshot().desktopHidden, true);
+  assert.equal(store.listWidgets().length, 1);
+
+  // per-widget flag does not touch the master switch
+  assert.equal(store.updateWidget(w.id, { hidden: true }).hidden, true);
+  assert.equal(store.updateWidget(w.id, { hidden: false }).hidden, false);
+
+  // pins and edits made while hidden keep the master switch as it was
+  const task = store.createTask({ title: 'Задача' });
+  store.addWidget({ kind: 'task', refId: task.id });
+  store.updateWidget(w.id, { x: 5 });
+  const reopened = createStore(dir);
+  assert.equal(reopened.getDesktopHidden(), true);
+  assert.equal(reopened.listWidgets().length, 2);
+
+  assert.equal(store.setDesktopHidden(false), false);
+  assert.equal(createStore(dir).getDesktopHidden(), false);
 });
 
 test('deleting a note or a task also unpins its desktop widget', () => {
