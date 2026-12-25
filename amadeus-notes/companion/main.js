@@ -1,8 +1,9 @@
-// amadeus-notes desktop companion — one small frameless window per pinned note or task.
+// amadeus-notes desktop companion — one small frameless window per pinned widget or task.
 // The DSH plugin spawns this app and shares state through the plugin's JSON files:
-//   <AMADEUS_NOTES_DIR>/desktop.json  widgets (id, kind, refId, x, y, w, h, top)
-//   <AMADEUS_NOTES_DIR>/notes.json    notes
+//   <AMADEUS_NOTES_DIR>/desktop.json  pinned windows (id, kind: widget|task, refId, x, y, w, h, top)
+//   <AMADEUS_NOTES_DIR>/widgets.json  widgets (Markdown cards with ```widget blocks)
 //   <AMADEUS_NOTES_DIR>/tasks.json    tasks
+// Older builds kept widgets in notes.json with kind 'note'; both are still readable.
 // The companion polls those files (no IPC port needed), drags/saves positions itself and
 // quits when no widgets are left or the DSH process that started it is gone.
 'use strict';
@@ -14,7 +15,8 @@ const path = require('path');
 
 const DIR = process.env.AMADEUS_NOTES_DIR || '';
 const DESKTOP_FILE = DIR ? path.join(DIR, 'desktop.json') : '';
-const NOTES_FILE = DIR ? path.join(DIR, 'notes.json') : '';
+const WIDGETS_FILE = DIR ? path.join(DIR, 'widgets.json') : '';
+const LEGACY_NOTES_FILE = DIR ? path.join(DIR, 'notes.json') : '';
 const TASKS_FILE = DIR ? path.join(DIR, 'tasks.json') : '';
 const RENDERER_DIR = path.join(__dirname, 'renderer');
 const WIDGET_HTML = path.join(RENDERER_DIR, 'widget.html');
@@ -50,8 +52,19 @@ function readDesktop() {
   const list = Array.isArray(data && data.widgets) ? data.widgets : [];
   return {
     hidden: !!(data && data.hidden === true),
-    widgets: list.filter((w) => w && typeof w.id === 'string' && (w.kind === 'note' || w.kind === 'task') && typeof w.refId === 'string' && w.refId),
+    widgets: list
+      .filter((w) => w && typeof w.id === 'string' && (w.kind === 'widget' || w.kind === 'note' || w.kind === 'task') && typeof w.refId === 'string' && w.refId)
+      .map((w) => (w.kind === 'note' ? Object.assign({}, w, { kind: 'widget' }) : w)),
   };
+}
+
+/** Widgets file ({ widgets: [...] }); falls back to the legacy notes.json ({ notes: [...] }). */
+function readWidgetsData() {
+  const data = readJson(WIDGETS_FILE, null);
+  if (data && Array.isArray(data.widgets)) return { version: Number(data.version) || 1, widgets: data.widgets };
+  const legacy = readJson(LEGACY_NOTES_FILE, null);
+  if (legacy && Array.isArray(legacy.notes)) return { version: Number(legacy.version) || 1, widgets: legacy.notes };
+  return { version: 1, widgets: [] };
 }
 
 function readWidgets() {
@@ -74,38 +87,37 @@ function writeWidgets(list) {
   writeDesktop({ hidden: desktopHidden, widgets: list });
 }
 
-/** Atomic write of a freshly read notes.json (only the touched note is changed in place). */
-function writeNotes(data) {
-  if (!NOTES_FILE) return false;
+/** Atomic write of a freshly read widgets.json (only the touched widget is changed in place). */
+function writeWidgetsData(data) {
+  if (!WIDGETS_FILE) return false;
   try {
     fs.mkdirSync(DIR, { recursive: true });
-    const tmp = NOTES_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
+    const tmp = WIDGETS_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmp, NOTES_FILE);
+    fs.renameSync(tmp, WIDGETS_FILE);
     return true;
   } catch (e) {
-    process.stderr.write('[notes-desktop] notes write failed: ' + e.message + '\n');
+    process.stderr.write('[notes-desktop] widgets write failed: ' + e.message + '\n');
     return false;
   }
 }
 
 /**
- * A click inside a note widget (checkbox or − / +): re-reads notes.json, applies the
- * action to the N-th ```widget block of the note body and writes the file back, so the
- * JSON text in the note always stays the single source of truth.
+ * A click inside a widget card (checkbox, − / +, star): re-reads widgets.json, applies
+ * the action to the N-th ```widget block of the widget body and writes the file back,
+ * so the JSON text in the body always stays the single source of truth.
  */
-function applyNoteAction(widget, payload) {
-  if (!widget || widget.kind !== 'note' || !payload || typeof payload !== 'object') return false;
-  const data = readJson(NOTES_FILE, null);
-  const notes = data && Array.isArray(data.notes) ? data.notes : null;
-  if (!notes) return false;
-  const index = notes.findIndex((n) => n && n.id === widget.refId);
+function applyWidgetAction(pin, payload) {
+  if (!pin || pin.kind !== 'widget' || !payload || typeof payload !== 'object') return false;
+  const data = readWidgetsData();
+  const widgets = data.widgets;
+  const index = widgets.findIndex((w) => w && w.id === pin.refId);
   if (index < 0) return false;
-  const note = notes[index];
-  const result = WidgetBox.applyActionToBody(note.body || '', payload.blockIndex, payload.action);
+  const widget = widgets[index];
+  const result = WidgetBox.applyActionToBody(widget.body || '', payload.blockIndex, payload.action);
   if (!result.changed) return false;
-  notes[index] = Object.assign({}, note, { body: result.body, updated: new Date().toISOString() });
-  return writeNotes(data);
+  widgets[index] = Object.assign({}, widget, { body: result.body, updated: new Date().toISOString() });
+  return writeWidgetsData(data);
 }
 
 /** Changes a single widget on disk without clobbering concurrent edits from the plugin. */
@@ -128,10 +140,10 @@ function shouldShow(widget) {
 
 // ---------------------------------------------------------------- items
 function readItems() {
-  const notes = Array.isArray(readJson(NOTES_FILE, {}).notes) ? readJson(NOTES_FILE, {}).notes : [];
+  const widgets = readWidgetsData().widgets;
   const tasks = Array.isArray(readJson(TASKS_FILE, {}).tasks) ? readJson(TASKS_FILE, {}).tasks : [];
   const byId = new Map();
-  for (const note of notes) byId.set('note:' + note.id, note);
+  for (const widget of widgets) byId.set('widget:' + widget.id, widget);
   for (const task of tasks) byId.set('task:' + task.id, task);
   return byId;
 }
@@ -185,7 +197,7 @@ function createWindow(widget) {
     skipTaskbar: true,
     alwaysOnTop: widget.top !== false,
     show: false,
-    title: 'Amadeus Notes',
+    title: 'Amadeus Widgets',
     webPreferences: {
       preload: path.join(__dirname, 'preload', 'index.js'),
       contextIsolation: true,
@@ -292,7 +304,7 @@ function registerIpc() {
     if (!found) return;
     const widget = widgets.find((x) => x.id === found.id);
     if (!widget) return;
-    if (!applyNoteAction(widget, payload)) { dbg('action ignored ' + found.id); return; }
+    if (!applyWidgetAction(widget, payload)) { dbg('action ignored ' + found.id); return; }
     dbg('action ' + found.id + ' ' + JSON.stringify(payload.action));
     sendState(found.id, widget, readItems(), true);
   });
@@ -330,7 +342,7 @@ function sync() {
     }
   }
 
-  // Widgets whose note/task no longer exists are dropped from the file too.
+  // Pins whose widget/task no longer exists are dropped from the file too.
   const alive = fresh.filter((w) => items.has(w.kind + ':' + w.refId));
   if (alive.length !== fresh.length) writeDesktop({ hidden: desktop.hidden, widgets: alive });
 

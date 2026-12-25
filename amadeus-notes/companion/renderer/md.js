@@ -184,7 +184,7 @@
     return '```widget\n' + body + '\n```';
   }
 
-  /** True when the note body contains at least one ```widget fence. */
+  /** True when the widget body contains at least one ```widget fence. */
   function hasWidgets(source) {
     return /^```\s*widget\b/im.test(String(source || ''));
   }

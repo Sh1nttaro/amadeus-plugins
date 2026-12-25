@@ -1,8 +1,12 @@
-// Widget examples for note visualisations: one source of truth for the agent
-// tool (notes_widget_guide), the "Виджет" picker in the note editor and the
-// README. Each example is a ready-to-paste ```widget JSON block for a note body.
+// Widget examples: one source of truth for the agent tool (widgets_guide), the
+// "Виджет" picker in the editor and the README. Each example is a ready-to-paste
+// ```widget JSON block for a widget body — a widget is a display of something
+// (progress, charts, a clock, a table, a picture, links…).
 
-export const WIDGET_TYPES = ['progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote'];
+export const WIDGET_TYPES = [
+  'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
+  'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'rating', 'steps',
+];
 
 export const WIDGET_EXAMPLES = [
   {
@@ -107,9 +111,171 @@ export const WIDGET_EXAMPLES = [
       accent: 'violet',
     },
   },
+  {
+    type: 'line',
+    name: 'График',
+    hint: 'Линейный тренд по точкам',
+    spec: {
+      type: 'line',
+      title: 'Логины за неделю',
+      items: [
+        { label: 'Пн', value: 12 },
+        { label: 'Вт', value: 18 },
+        { label: 'Ср', value: 15 },
+        { label: 'Чт', value: 24 },
+        { label: 'Пт', value: 21 },
+        { label: 'Сб', value: 9 },
+        { label: 'Вс', value: 14 },
+      ],
+      accent: 'blue',
+    },
+  },
+  {
+    type: 'pie',
+    name: 'Круговая диаграмма',
+    hint: 'Доли из нескольких значений',
+    spec: {
+      type: 'pie',
+      title: 'Бюджет месяца',
+      unit: 'к',
+      donut: true,
+      items: [
+        { label: 'Разработка', value: 45, color: 'blue' },
+        { label: 'Дизайн', value: 20, color: 'violet' },
+        { label: 'Инфраструктура', value: 25, color: 'cyan' },
+        { label: 'Прочее', value: 10, color: 'amber' },
+      ],
+    },
+  },
+  {
+    type: 'gauge',
+    name: 'Шкала',
+    hint: 'Полукруглая шкала 0–100',
+    spec: {
+      type: 'gauge',
+      title: 'Загрузка диска',
+      value: 72,
+      min: 0,
+      max: 100,
+      unit: '%',
+      label: 'Занято',
+      accent: 'amber',
+    },
+  },
+  {
+    type: 'heatmap',
+    name: 'Активность',
+    hint: 'Календарь активности как в GitHub',
+    spec: {
+      type: 'heatmap',
+      title: 'Коммиты',
+      weeks: 12,
+      to: '2026-12-25',
+      items: [
+        { date: '2026-12-01', value: 3 },
+        { date: '2026-12-02', value: 1 },
+        { date: '2026-12-03', value: 5 },
+        { date: '2026-12-08', value: 2 },
+        { date: '2026-12-11', value: 6 },
+        { date: '2026-12-15', value: 4 },
+        { date: '2026-12-16', value: 1 },
+        { date: '2026-12-18', value: 7 },
+        { date: '2026-12-22', value: 2 },
+        { date: '2026-12-24', value: 3 },
+      ],
+      accent: 'green',
+    },
+  },
+  {
+    type: 'clock',
+    name: 'Часы',
+    hint: 'Локальное время и время в других городах',
+    spec: {
+      type: 'clock',
+      title: 'Время',
+      seconds: true,
+      date: true,
+      zones: [
+        { label: 'Москва', tz: 'Europe/Moscow' },
+        { label: 'Лиссабон', tz: 'Europe/Lisbon' },
+        { label: 'Токио', tz: 'Asia/Tokyo' },
+      ],
+    },
+  },
+  {
+    type: 'table',
+    name: 'Таблица',
+    hint: 'Компактная таблица со строками и столбцами',
+    spec: {
+      type: 'table',
+      title: 'Сервисы',
+      columns: ['Сервис', 'Статус', 'Аптайм'],
+      rows: [
+        ['API', 'ok', '99.95%'],
+        ['База', 'ok', '99.99%'],
+        ['Очередь', 'warning', '99.1%'],
+      ],
+      accent: 'cyan',
+    },
+  },
+  {
+    type: 'links',
+    name: 'Ссылки',
+    hint: 'Список закладок и ссылок',
+    spec: {
+      type: 'links',
+      title: 'Полезное',
+      items: [
+        { label: 'DeepSeek Harness', url: 'https://github.com/deepseek-ai/deepseek-harness', note: 'DSH' },
+        { label: 'Mermaid', url: 'https://mermaid.js.org', note: 'диаграммы' },
+        { label: 'Electron', url: 'https://www.electronjs.org' },
+      ],
+    },
+  },
+  {
+    type: 'image',
+    name: 'Картинка',
+    hint: 'Изображение по ссылке с подписью',
+    spec: {
+      type: 'image',
+      title: 'Схема стенда',
+      url: 'https://picsum.photos/seed/amadeus/640/360',
+      caption: 'Замените url на своё изображение',
+      alt: 'Схема стенда',
+    },
+  },
+  {
+    type: 'rating',
+    name: 'Оценка',
+    hint: 'Звёзды: клик ставит оценку',
+    spec: {
+      type: 'rating',
+      title: 'Оценка релиза',
+      value: 4,
+      max: 5,
+      label: 'Кликните по звезде',
+      accent: 'amber',
+    },
+  },
+  {
+    type: 'steps',
+    name: 'Этапы',
+    hint: 'Таймлайн шагов: пройдено, текущий, дальше',
+    spec: {
+      type: 'steps',
+      title: 'Этапы переезда',
+      active: 1,
+      items: [
+        { text: 'Перенести базу', status: 'done' },
+        { text: 'Настроить домены', status: 'active' },
+        { text: 'Проверить бэкапы', status: 'todo' },
+        { text: 'Переключить трафик', status: 'todo' },
+      ],
+    },
+  },
 ];
 
-/** The ```widget block for an example, ready to paste into a note body. */
+/** The ```widget block for an example, ready to paste into a widget body. */
 export function widgetSnippet(example) {
   return '```widget\n' + JSON.stringify(example.spec, null, 2) + '\n```';
 }
@@ -126,14 +292,14 @@ export function widgetExamplesPayload() {
 
 function guideHeader() {
   return [
-    'Виджет — это блок ```widget с JSON внутри текста заметки (body). DSH и окно на рабочем столе рисуют его как интерактивную карточку; клик по пункту или кнопкам − / + сам обновляет JSON в тексте заметки.',
+    'Виджет amadeus-notes — это карточка, которая что-то отображает. Её тело (body) — Markdown, а блок ```widget с JSON рисуется как наглядная карточка (в DSH и в окне на рабочем столе); у интерактивных типов клик сам обновляет JSON в теле.',
     '',
     'Синтаксис: блок ```widget … ``` (как ```mermaid), внутри — JSON-объект.',
     '',
     'Общие поля:',
     '- type (обязательно): ' + WIDGET_TYPES.join(' | '),
     '- title — заголовок виджета (необязательно)',
-    '- accent — violet | blue | cyan | green | amber | rose или "#rrggbb" (по умолчанию цвет заметки)',
+    '- accent — violet | blue | cyan | green | amber | rose или "#rrggbb" (по умолчанию цвет виджета)',
     '',
     'Типы и поля:',
     '- progress — items: [{ "text": "...", "done": true|false }] (или строки "[x] текст"); label, unit (подпись в кольце, по умолчанию "готово")',
@@ -143,13 +309,24 @@ function guideHeader() {
     '- bars — items: [{ "label": "Пн", "value": 4 }] или объект { "Пн": 4 }, max',
     '- stat — items: [{ "label": "...", "value": 12, "unit"?: "%", "delta"?: 12 }]',
     '- quote — text, author',
+    '- line — items: [{ "label": "Пн", "value": 12 }] (или числа / { "Пн": 12 }), unit, min, max',
+    '- pie — items: [{ "label": "...", "value": 45, "color"?: "blue" }], unit, donut (по умолчанию true)',
+    '- gauge — value, min (0), max (100), unit, label',
+    '- heatmap — items: [{ "date": "2026-12-25", "value": 3 }], weeks (12), max, to ("YYYY-MM-DD", по умолчанию сегодня)',
+    '- clock — seconds (true), date (true), label, zones: [{ "label": "Москва", "tz": "Europe/Moscow" }]',
+    '- table — columns: ["A", "B"], rows: [["a", "b"], …] или [{ "A": "a", "B": "b" }]',
+    '- links — items: [{ "label": "Документация", "url": "https://...", "note"?: "..." }] (только http/https/mailto)',
+    '- image — url (или src), caption, alt, href (ссылка по клику)',
+    '- rating — value, max (5), min (0), label (клик по звезде ставит оценку)',
+    '- steps — items: [{ "text": "...", "status": "done"|"active"|"todo" }], active (номер текущего шага с 0)',
     '',
     'Как править:',
     '- Отметить пункт: поменять "done" у нужного элемента items (клик в виджете делает это сам и перезаписывает JSON).',
     '- Счётчик: поменять "value" (кнопки − / + в виджете меняют его сами).',
+    '- Оценка: поменять "value" (клик по звезде в виджете ставит его сам).',
     '- Остальные поля просто меняются по смыслу; JSON должен оставаться валидным, блок — начинаться с ```widget и заканчиваться ```.',
-    '- В одной заметке может быть несколько блоков ```widget и обычный Markdown вокруг.',
-    '- На рабочем столе заметка с виджетами показывает только виджеты; в DSH — весь текст заметки.',
+    '- В одном виджете может быть несколько блоков ```widget и обычный Markdown вокруг.',
+    '- На рабочем столе виджет с блоками ```widget показывает только карточки; в DSH — весь текст.',
   ].join('\n');
 }
 

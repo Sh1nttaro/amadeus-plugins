@@ -29,11 +29,11 @@ window.__ModuleLoader__.load({
     var PRIORITY_LABELS = { lowest: "Самый низкий", low: "Низкий", medium: "Средний", high: "Высокий", highest: "Критический" };
     var PRIORITY_COLORS = { lowest: "#64748b", low: "#0ea5e9", medium: "#f59e0b", high: "#f97316", highest: "#ef4444" };
     var PRIORITY_SIGNS = { lowest: "⤓", low: "↓", medium: "=", high: "↑", highest: "⤒" };
-    var NOTE_COLORS = ["violet", "blue", "cyan", "green", "amber", "rose"];
-    var NOTE_COLOR_VALUES = { violet: "#8b5cf6", blue: "#3b82f6", cyan: "#06b6d4", green: "#22c55e", amber: "#f59e0b", rose: "#f43f5e" };
+    var WIDGET_COLORS = ["violet", "blue", "cyan", "green", "amber", "rose"];
+    var WIDGET_COLOR_VALUES = { violet: "#8b5cf6", blue: "#3b82f6", cyan: "#06b6d4", green: "#22c55e", amber: "#f59e0b", rose: "#f43f5e" };
 
     var API_TASKS = "/amadeus-notes/tasks";
-    var API_NOTES = "/amadeus-notes/notes";
+    var API_WIDGETS = "/amadeus-notes/widgets";
     var API_STATE = "/amadeus-notes/state";
     var API_DESKTOP = "/amadeus-notes/desktop";
     var MERMAID_SRC = "/amadeus-notes/assets/mermaid.min.js";
@@ -93,8 +93,8 @@ window.__ModuleLoader__.load({
       );
     }
 
-    /** Small icons for the desktop drawer list (note / task / visibility). */
-    function DrawerNoteIcon(props) {
+    /** Small icons for the desktop drawer list (widget / task / visibility). */
+    function DrawerWidgetIcon(props) {
       var size = props.size || 15;
       return h("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
         h("path", { d: "M3.2 2.4h9.6v7.4L9.4 13.6H3.2z" }),
@@ -274,7 +274,7 @@ window.__ModuleLoader__.load({
       return h("div", { className: "an-mermaid", dangerouslySetInnerHTML: { __html: svg } });
     }
 
-    // Note widgets (```widget blocks) are drawn by the same script the desktop
+    // Widget cards (```widget blocks) are drawn by the same script the desktop
     // companion uses — companion/renderer/widgetbox.js — served same-origin here.
     // It is tiny and loaded lazily on the first widget in the page.
     var widgetboxLoading = null;
@@ -550,20 +550,20 @@ window.__ModuleLoader__.load({
       ".an-comment-meta{font-size:11.5px;color:var(--dsw-alias-label-caption,#9a98a3);margin-bottom:3px}",
       ".an-comment-bar{display:flex;gap:8px;align-items:center;margin-top:2px}",
       ".an-comment-bar .an-searchbox,.an-comment-bar .an-search{flex:1 1 auto;max-width:none}",
-      // notes
-      ".an-notes{display:grid;grid-template-columns:288px minmax(0,1fr);gap:16px;align-items:start}",
+      // widgets
+      ".an-widgets{display:grid;grid-template-columns:288px minmax(0,1fr);gap:16px;align-items:start}",
       ".an-side{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:18px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.06))}",
       ".an-side-head{display:flex;gap:8px;align-items:center}",
       ".an-side-head .an-searchbox,.an-side-head .an-search{flex:1 1 auto;max-width:none;min-width:0}",
       ".an-side-list{display:flex;flex-direction:column;gap:4px;max-height:620px;overflow-y:auto;padding-right:2px}",
-      ".an-note-item{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 12px 10px 15px;border-radius:12px;border:.5px solid transparent;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden;transition:background .12s,border-color .12s}",
-      ".an-note-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
-      ".an-note-item-active,.an-note-item-active:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 11%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 32%,transparent)}",
-      ".an-note-stripe{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:0 3px 3px 0;background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
-      ".an-note-item-title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550;line-height:18px;min-width:0}",
-      ".an-note-item-title>span:not([class]){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
-      ".an-note-item-preview{font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption,#9a98a3);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}",
-      ".an-note-item-meta{font-size:11px;color:var(--dsw-alias-label-caption,#9a98a3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}",
+      ".an-widget-item{position:relative;display:flex;flex-direction:column;gap:4px;padding:10px 12px 10px 15px;border-radius:12px;border:.5px solid transparent;background:transparent;cursor:pointer;text-align:left;font:inherit;color:inherit;overflow:hidden;transition:background .12s,border-color .12s}",
+      ".an-widget-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+      ".an-widget-item-active,.an-widget-item-active:hover{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 11%,transparent);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 32%,transparent)}",
+      ".an-widget-stripe{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:0 3px 3px 0;background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-widget-item-title{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:550;line-height:18px;min-width:0}",
+      ".an-widget-item-title>span:not([class]){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}",
+      ".an-widget-item-preview{font-size:12px;line-height:16px;color:var(--dsw-alias-label-caption,#9a98a3);overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}",
+      ".an-widget-item-meta{font-size:11px;color:var(--dsw-alias-label-caption,#9a98a3);display:flex;gap:6px;align-items:center;flex-wrap:wrap}",
       ".an-pin{display:inline-flex;align-items:center;color:var(--dsw-alias-state-warn-primary,#f59e0b);flex:none}",
       ".an-editor{display:flex;flex-direction:column;gap:12px;padding:16px 18px;border-radius:18px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#18191d);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.06));min-width:0}",
       ".an-editor-head{display:flex;flex-direction:column;gap:10px}",
@@ -631,7 +631,7 @@ window.__ModuleLoader__.load({
       ".an-mermaid-loading,.an-mermaid-error{display:block;background:transparent;border-style:dashed;text-align:left}",
       ".an-mermaid pre{margin:0;padding:0;border:none;background:transparent}",
       ".an-mermaid-msg{margin-top:6px;font-size:12px;color:var(--dsw-alias-state-danger-primary,#ef4444)}",
-      // note widgets (widgetbox.js reads the --aw-* palette from this container)
+      // widget cards (widgetbox.js reads the --aw-* palette from this container)
       ".an-widget{--aw-panel:var(--dsw-alias-bg-layer-1,#1b1c21);--aw-ink:var(--dsw-alias-label-primary,#ededf0);--aw-ink2:var(--dsw-alias-label-secondary,#b9b8c2);--aw-muted:var(--dsw-alias-label-caption,#8a8f9d);--aw-line:var(--dsw-alias-border-l3,#ffffff1f);--aw-chip:var(--dsw-alias-interactive-bg-hover,#ffffff0d);--aw-chip2:color-mix(in srgb,var(--dsw-alias-label-primary,#fff) 14%,transparent);border-radius:16px}",
       ".an-widget-error{padding:11px 13px;border-radius:12px;border:.5px dashed color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 45%,transparent);font-size:12px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
       ".an-widget-msg{font-weight:600;margin-bottom:6px}",
@@ -659,7 +659,7 @@ window.__ModuleLoader__.load({
       ".an-md-fallback th{background:color-mix(in srgb,#ffffff 5%,transparent);font-weight:600}",
       ".an-placeholder{padding:36px 16px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:16px;text-align:center;color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px}",
       "@media (max-width:1020px){.an-board{display:flex;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px}.an-col{flex:0 0 244px}}",
-      "@media (max-width:900px){.an-notes{grid-template-columns:minmax(0,1fr)}.an-side-list{max-height:240px}}"
+      "@media (max-width:900px){.an-widgets{grid-template-columns:minmax(0,1fr)}.an-side-list{max-height:240px}}"
     ].join("");
 
     // ------------------------------------------------------------------ helpers
@@ -718,30 +718,43 @@ window.__ModuleLoader__.load({
       return value || "—";
     }
 
-    function sortNotes(notes) {
-      return notes.slice().sort(function (a, b) {
+    function sortWidgets(widgets) {
+      return widgets.slice().sort(function (a, b) {
         if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
         return String(b.updated || "").localeCompare(String(a.updated || ""));
       });
     }
 
-    function colorOf(note) {
-      return NOTE_COLOR_VALUES[note.color] || "#8b7cf6";
+    function colorOf(widget) {
+      return WIDGET_COLOR_VALUES[widget.color] || "#8b7cf6";
     }
 
     function hasWidgetBlock(body) {
       return /^```\s*widget\b/im.test(String(body || ""));
     }
 
-    /** One-line preview for the notes list: code/widget blocks are dropped, widgets are flagged. */
-    function notePreview(body) {
-      var hasWidget = hasWidgetBlock(body);
-      var text = String(body || "")
+    function pluralWidgets(count) {
+      var n = Math.abs(count) % 100;
+      var last = n % 10;
+      if (n > 10 && n < 20) return count + " виджетов";
+      if (last === 1) return count + " виджет";
+      if (last >= 2 && last <= 4) return count + " виджета";
+      return count + " виджетов";
+    }
+
+    /** One-line preview for the widgets list: code blocks are dropped, ```widget blocks are counted. */
+    function widgetPreview(body) {
+      var source = String(body || "");
+      var blocks = source.match(/^```\s*widget\b[^\n]*$/gim);
+      var text = source
         .replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, " ")
         .replace(/[#>*`_~|\-]/g, " ")
         .replace(/\s+/g, " ")
         .trim();
-      if (hasWidget) return text ? "Виджет · " + text : "Виджет";
+      if (blocks && blocks.length) {
+        var label = pluralWidgets(blocks.length);
+        return text ? label + " · " + text : label;
+      }
       return text;
     }
 
@@ -1450,15 +1463,15 @@ window.__ModuleLoader__.load({
       );
     }
 
-    // ------------------------------------------------------------------ notes
-    function cloneNoteDraft(note) {
+    // ------------------------------------------------------------------ widgets
+    function cloneWidgetDraft(widget) {
       return {
-        id: note.id,
-        title: note.title || "",
-        body: note.body || "",
-        tags: (note.tags || []).join(", "),
-        pinned: note.pinned === true,
-        color: note.color || ""
+        id: widget.id,
+        title: widget.title || "",
+        body: widget.body || "",
+        tags: (widget.tags || []).join(", "),
+        pinned: widget.pinned === true,
+        color: widget.color || ""
       };
     }
 
@@ -1491,7 +1504,7 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------------------ live markdown field
-    // The note body is one field that renders Markdown (and Mermaid) in place:
+    // The widget body is one field that renders Markdown (and Mermaid) in place:
     // the clicked block turns into its Markdown source, everything else stays rendered.
     var MD_TABLE_SEPARATOR = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
@@ -1673,7 +1686,7 @@ window.__ModuleLoader__.load({
         props.onChange({ body: joinBlocks(list) });
       }
 
-      /** A click inside a note widget: rewrites the widget JSON in this block and saves. */
+      /** A click inside a widget card: rewrites the widget JSON in this block and saves. */
       function onWidgetAction(blockIndex, widgetIndex, action) {
         var W = typeof window !== "undefined" ? window.AmadeusWidgets : null;
         if (!W || typeof W.applyActionToBody !== "function") return;
@@ -1850,7 +1863,7 @@ window.__ModuleLoader__.load({
             rows: 1,
             spellCheck: false,
             placeholder: props.placeholder || "Пишите здесь…",
-            "aria-label": "Текст заметки",
+            "aria-label": "Текст виджета",
             onChange: onEditorInput,
             onKeyDown: onEditorKeyDown,
             onBlur: finishEdit
@@ -1924,53 +1937,53 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function NotesSidebar(props) {
-      var notes = props.notes;
+    function WidgetsSidebar(props) {
+      var widgets = props.widgets;
       var selectedId = props.selectedId;
       return h("div", { className: "an-side" },
         h("div", { className: "an-side-head" },
-          h(SearchBox, { placeholder: "Поиск заметок…", value: props.query, onChange: function (e) { props.onQuery(e.target.value); } }),
-          h(Tip, { label: "Новая заметка" },
+          h(SearchBox, { placeholder: "Поиск виджетов…", value: props.query, onChange: function (e) { props.onQuery(e.target.value); } }),
+          h(Tip, { label: "Новый виджет" },
             h(Btn, {
               variant: "primary",
               size: "sm",
-              "aria-label": "Новая заметка",
+              "aria-label": "Новый виджет",
               icon: h(Ic, { name: "IconPlusOutlineRegular", size: 14 }),
               onClick: props.onCreate
             })
           )
         ),
-        notes.length
-          ? h("div", { className: "an-side-list" }, notes.map(function (note) {
-              var preview = notePreview(note.body);
+        widgets.length
+          ? h("div", { className: "an-side-list" }, widgets.map(function (widget) {
+              var preview = widgetPreview(widget.body);
               return h("button", {
-                key: note.id,
+                key: widget.id,
                 type: "button",
-                className: "an-note-item" + (note.id === selectedId ? " an-note-item-active" : ""),
-                onClick: function () { props.onSelect(note.id); }
+                className: "an-widget-item" + (widget.id === selectedId ? " an-widget-item-active" : ""),
+                onClick: function () { props.onSelect(widget.id); }
               },
-                note.color ? h("span", { className: "an-note-stripe", style: { background: colorOf(note) } }) : null,
-                h("span", { className: "an-note-item-title" },
-                  note.pinned ? h("span", { className: "an-pin", title: "Закреплено" }, prim.IconPinFillRegular ? h(Ic, { name: "IconPinFillRegular", size: 12 }) : "★") : null,
-                  h("span", null, note.title || "Без названия"),
-                  props.desktopIds && props.desktopIds.indexOf(note.id) >= 0
+                widget.color ? h("span", { className: "an-widget-stripe", style: { background: colorOf(widget) } }) : null,
+                h("span", { className: "an-widget-item-title" },
+                  widget.pinned ? h("span", { className: "an-pin", title: "Закреплено" }, prim.IconPinFillRegular ? h(Ic, { name: "IconPinFillRegular", size: 12 }) : "★") : null,
+                  h("span", null, widget.title || "Без названия"),
+                  props.desktopIds && props.desktopIds.indexOf(widget.id) >= 0
                     ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 }))
                     : null
                 ),
-                h("span", { className: "an-note-item-preview" }, preview || "Пустая заметка"),
-                h("span", { className: "an-note-item-meta" },
-                  fmtShortDate(note.updated),
-                  (note.tags || []).slice(0, 2).map(function (tag, index) {
+                h("span", { className: "an-widget-item-preview" }, preview || "Пустой виджет"),
+                h("span", { className: "an-widget-item-meta" },
+                  fmtShortDate(widget.updated),
+                  (widget.tags || []).slice(0, 2).map(function (tag, index) {
                     return h(Tag, { key: index, tone: "neutral" }, tag);
                   })
                 )
               );
             }))
-          : h("div", { className: "an-empty" }, "Заметок пока нет.")
+          : h("div", { className: "an-empty" }, "Виджетов пока нет.")
       );
     }
 
-    function NoteEditor(props) {
+    function WidgetEditor(props) {
       var draft = props.draft;
       var dirty = props.dirty;
       var status = props.status;
@@ -1985,7 +1998,7 @@ window.__ModuleLoader__.load({
           h("input", {
             className: "an-editor-title",
             value: draft.title,
-            placeholder: "Заголовок заметки",
+            placeholder: "Заголовок виджета",
             onChange: function (e) { props.onChange({ title: e.target.value }); }
           }),
           h("div", { className: "an-editor-meta" },
@@ -2003,13 +2016,13 @@ window.__ModuleLoader__.load({
                 style: { background: "transparent", border: "1.5px dashed var(--dsw-alias-border-l3,#ffffff1f)" },
                 onClick: function () { props.onChange({ color: "" }); }
               }),
-              NOTE_COLORS.map(function (color) {
+              WIDGET_COLORS.map(function (color) {
                 return h("button", {
                   key: color,
                   type: "button",
                   className: "an-color-dot" + (draft.color === color ? " an-color-dot-active" : ""),
                   title: color,
-                  style: { background: NOTE_COLOR_VALUES[color] },
+                  style: { background: WIDGET_COLOR_VALUES[color] },
                   onClick: function () { props.onChange({ color: color }); }
                 });
               })
@@ -2045,17 +2058,17 @@ window.__ModuleLoader__.load({
         ),
         h(MarkdownField, {
           value: draft.body,
-          accent: NOTE_COLOR_VALUES[draft.color] || "",
+          accent: WIDGET_COLOR_VALUES[draft.color] || "",
           placeholder: "Пишите здесь: Markdown, чек-листы, таблицы, код и диаграммы Mermaid — или вставьте виджет.",
           onChange: function (patch) { props.onChange(patch); }
         })
       );
     }
 
-    function NotesTab(props) {
-      var notes = props.notes;
-      var upsertNote = props.upsertNote;
-      var dropNote = props.dropNote;
+    function WidgetsTab(props) {
+      var widgets = props.widgets;
+      var upsertWidget = props.upsertWidget;
+      var dropWidget = props.dropWidget;
       var queryState = useState("");
       var query = queryState[0];
       var setQuery = queryState[1];
@@ -2078,8 +2091,8 @@ window.__ModuleLoader__.load({
       var confirm = confirmState[0];
       var setConfirm = confirmState[1];
 
-      var notesRef = useRef(notes);
-      notesRef.current = notes;
+      var widgetsRef = useRef(widgets);
+      widgetsRef.current = widgets;
       var draftRef = useRef(draft);
       draftRef.current = draft;
       var timerRef = useRef(null);
@@ -2087,19 +2100,19 @@ window.__ModuleLoader__.load({
       var visible = useMemo(function () {
         var needle = query.trim().toLowerCase();
         var list = needle
-          ? notes.filter(function (note) {
-              return [note.title, note.body, (note.tags || []).join(" ")].join(" ").toLowerCase().indexOf(needle) >= 0;
+          ? widgets.filter(function (widget) {
+              return [widget.title, widget.body, (widget.tags || []).join(" ")].join(" ").toLowerCase().indexOf(needle) >= 0;
             })
-          : notes;
-        return sortNotes(list);
-      }, [notes, query]);
+          : widgets;
+        return sortWidgets(list);
+      }, [widgets, query]);
 
-      // Load the editor draft when another note is selected.
+      // Load the editor draft when another widget is selected.
       useEffect(function () {
         if (!selectedId) { setDraft(null); return; }
-        var note = notesRef.current.find(function (n) { return n.id === selectedId; });
-        if (!note) return;
-        setDraft(cloneNoteDraft(note));
+        var widget = widgetsRef.current.find(function (n) { return n.id === selectedId; });
+        if (!widget) return;
+        setDraft(cloneWidgetDraft(widget));
         setDirty(false);
         setStatus("");
         setConfirm(false);
@@ -2110,25 +2123,25 @@ window.__ModuleLoader__.load({
       // widget rewriting the body JSON) while there is nothing unsaved in the draft.
       useEffect(function () {
         if (!draft || dirty || !selectedId || draft.id !== selectedId) return;
-        var note = null;
-        for (var i = 0; i < notes.length; i += 1) if (notes[i].id === selectedId) { note = notes[i]; break; }
-        if (!note) return;
-        var next = cloneNoteDraft(note);
+        var widget = null;
+        for (var i = 0; i < widgets.length; i += 1) if (widgets[i].id === selectedId) { widget = widgets[i]; break; }
+        if (!widget) return;
+        var next = cloneWidgetDraft(widget);
         if (next.title === draft.title && next.body === draft.body && next.tags === draft.tags && next.pinned === draft.pinned && next.color === draft.color) return;
         setDraft(next);
-      }, [notes, selectedId, dirty]);
+      }, [widgets, selectedId, dirty]);
 
-      // Keep the selection sane: pick the first note, forget a deleted one.
+      // Keep the selection sane: pick the first widget, forget a deleted one.
       useEffect(function () {
-        if (selectedId && !notes.some(function (n) { return n.id === selectedId; })) {
+        if (selectedId && !widgets.some(function (n) { return n.id === selectedId; })) {
           setSelectedId(null);
           return;
         }
-        if (!selectedId && notes.length) {
-          var sorted = sortNotes(notes);
+        if (!selectedId && widgets.length) {
+          var sorted = sortWidgets(widgets);
           setSelectedId(sorted[0].id);
         }
-      }, [notes, selectedId]);
+      }, [widgets, selectedId]);
 
       // Debounced autosave.
       useEffect(function () {
@@ -2138,12 +2151,12 @@ window.__ModuleLoader__.load({
         timerRef.current = setTimeout(function () {
           var current = draftRef.current;
           if (!current) return;
-          post(API_NOTES, {
+          post(API_WIDGETS, {
             op: "update",
             id: current.id,
             patch: { title: current.title, body: current.body, tags: current.tags, pinned: current.pinned, color: current.color }
           }).then(function (d) {
-            upsertNote(d.note);
+            upsertWidget(d.widget);
             setDirty(false);
             setStatus("saved");
             setError("");
@@ -2155,21 +2168,21 @@ window.__ModuleLoader__.load({
         return function () { if (timerRef.current) clearTimeout(timerRef.current); };
       }, [draft, dirty]);
 
-      function createNote() {
-        var color = NOTE_COLORS[Math.floor(Math.random() * NOTE_COLORS.length)];
+      function createWidget() {
+        var color = WIDGET_COLORS[Math.floor(Math.random() * WIDGET_COLORS.length)];
         setError("");
-        post(API_NOTES, { op: "create", input: { title: "Новая заметка", body: "", color: color } }).then(function (d) {
-          upsertNote(d.note);
-          setSelectedId(d.note.id);
+        post(API_WIDGETS, { op: "create", input: { title: "Новый виджет", body: "", color: color } }).then(function (d) {
+          upsertWidget(d.widget);
+          setSelectedId(d.widget.id);
         }).catch(function (e) { setError(String((e && e.message) || e)); });
       }
 
-      function removeNote() {
+      function removeWidget() {
         if (!draft) return;
         if (!confirm) { setConfirm(true); return; }
-        post(API_NOTES, { op: "delete", id: draft.id }).then(function () {
+        post(API_WIDGETS, { op: "delete", id: draft.id }).then(function () {
           var id = draft.id;
-          dropNote(id);
+          dropWidget(id);
           setSelectedId(null);
           setDraft(null);
           setConfirm(false);
@@ -2184,51 +2197,51 @@ window.__ModuleLoader__.load({
       }
 
       var desktopWidgets = Array.isArray(props.desktop) ? props.desktop : [];
-      var desktopNoteIds = desktopWidgets.filter(function (w) { return w.kind === "note"; }).map(function (w) { return w.refId; });
-      var desktopNoteWidget = draft
-        ? (desktopWidgets.find(function (w) { return w.kind === "note" && w.refId === draft.id; }) || null)
+      var desktopWidgetIds = desktopWidgets.filter(function (w) { return w.kind === "widget"; }).map(function (w) { return w.refId; });
+      var desktopWidgetPin = draft
+        ? (desktopWidgets.find(function (w) { return w.kind === "widget" && w.refId === draft.id; }) || null)
         : null;
 
-      return h("div", { className: "an-notes" },
-        h(NotesSidebar, {
-          notes: visible,
+      return h("div", { className: "an-widgets" },
+        h(WidgetsSidebar, {
+          widgets: visible,
           selectedId: selectedId,
-          desktopIds: desktopNoteIds,
+          desktopIds: desktopWidgetIds,
           query: query,
           onQuery: setQuery,
           onSelect: setSelectedId,
-          onCreate: createNote
+          onCreate: createWidget
         }),
         draft
-          ? h(NoteEditor, {
+          ? h(WidgetEditor, {
               draft: draft,
               dirty: dirty,
               status: status,
               error: error,
               desktopError: props.desktopError || "",
               confirm: confirm,
-              desktopWidget: desktopNoteWidget,
+              desktopWidget: desktopWidgetPin,
               onToggleDesktop: props.toggleDesktop
-                ? function () { props.toggleDesktop("note", draft.id); }
+                ? function () { props.toggleDesktop("widget", draft.id); }
                 : null,
               onChange: updateDraft,
-              onDelete: removeNote
+              onDelete: removeWidget
             })
-          : h("div", { className: "an-placeholder" }, "Выберите заметку слева или создайте новую.")
+          : h("div", { className: "an-placeholder" }, "Выберите виджет слева или создайте новый.")
       );
     }
 
     // ------------------------------------------------------------------ desktop drawer
-    /** Slide-out panel ("шторка") that shows/hides pinned notes and tasks on the desktop. */
+    /** Slide-out panel ("шторка") that shows/hides pinned desktop windows (widgets and tasks). */
     function DesktopDrawer(props) {
       if (!props.open) return null;
+      var pins = props.pins || [];
       var widgets = props.widgets || [];
-      var notes = props.notes || [];
       var tasks = props.tasks || [];
       var hidden = !!props.hidden;
 
-      function noteById(id) {
-        for (var i = 0; i < notes.length; i += 1) if (notes[i].id === id) return notes[i];
+      function widgetById(id) {
+        for (var i = 0; i < widgets.length; i += 1) if (widgets[i].id === id) return widgets[i];
         return null;
       }
       function taskById(id) {
@@ -2237,11 +2250,11 @@ window.__ModuleLoader__.load({
       }
 
       var shown = 0;
-      for (var i = 0; i < widgets.length; i += 1) if (!widgets[i].hidden) shown += 1;
+      for (var i = 0; i < pins.length; i += 1) if (!pins[i].hidden) shown += 1;
       var masterSub = hidden
-        ? "Скрыто — закреплённые виджеты не мешают"
-        : widgets.length
-          ? shown + " из " + widgets.length + " виджетов на экране"
+        ? "Скрыто — закреплённые окна не мешают"
+        : pins.length
+          ? shown + " из " + pins.length + " окон на экране"
           : "Пока ничего не закреплено";
 
       return h("div", { className: "an-drawer-layer" },
@@ -2264,7 +2277,7 @@ window.__ModuleLoader__.load({
               type: "button",
               role: "switch",
               "aria-checked": hidden ? "false" : "true",
-              "aria-label": "Показывать заметки и задачи на рабочем столе",
+              "aria-label": "Показывать виджеты и задачи на рабочем столе",
               title: hidden ? "Включить виджеты" : "Выключить виджеты",
               className: "an-switch" + (!hidden ? " an-switch-on" : ""),
               onClick: function () { props.onToggleHidden(!hidden); }
@@ -2272,23 +2285,23 @@ window.__ModuleLoader__.load({
           ),
           props.error ? h("div", { className: "an-error an-desk-error an-drawer-error" }, props.error) : null,
           h("div", { className: "an-drawer-body" },
-            widgets.length === 0
-              ? h("div", { className: "an-drawer-empty" }, "Ничего не закреплено. Откройте заметку или задачу и нажмите «На рабочий стол».")
-              : widgets.map(function (w) {
-                  var isNote = w.kind === "note";
-                  var item = isNote ? noteById(w.refId) : taskById(w.refId);
+            pins.length === 0
+              ? h("div", { className: "an-drawer-empty" }, "Ничего не закреплено. Откройте виджет или задачу и нажмите «На рабочий стол».")
+              : pins.map(function (w) {
+                  var isWidget = w.kind === "widget";
+                  var item = isWidget ? widgetById(w.refId) : taskById(w.refId);
                   var title = item ? (item.title || item.key || "Без названия") : "Элемент удалён";
-                  var sub = isNote
-                    ? (item && item.tags && item.tags.length ? "Заметка · " + item.tags.join(", ") : "Заметка")
+                  var sub = isWidget
+                    ? (item && item.tags && item.tags.length ? "Виджет · " + item.tags.join(", ") : "Виджет")
                     : (item && item.key ? "Задача · " + item.key : "Задача");
-                  var color = isNote && item ? NOTE_COLOR_VALUES[item.color] || "" : "";
+                  var color = isWidget && item ? WIDGET_COLOR_VALUES[item.color] || "" : "";
                   var off = w.hidden === true || hidden;
                   var iconStyle = color
                     ? { background: "color-mix(in srgb," + color + " 16%, transparent)", color: color }
                     : null;
                   return h("div", { key: w.id, className: "an-drawer-item" + (off ? " an-drawer-item-off" : "") },
                     h("span", { className: "an-drawer-item-ic", style: iconStyle },
-                      isNote ? h(DrawerNoteIcon, { size: 15 }) : h(DrawerTaskIcon, { size: 15 })
+                      isWidget ? h(DrawerWidgetIcon, { size: 15 }) : h(DrawerTaskIcon, { size: 15 })
                     ),
                     h("div", { className: "an-drawer-item-text" },
                       h("div", { className: "an-drawer-item-title", title: title }, title),
@@ -2313,21 +2326,23 @@ window.__ModuleLoader__.load({
                 })
           ),
           h("div", { className: "an-drawer-foot" },
-            "Выключенные виджеты остаются закреплёнными — включите их снова здесь или кнопкой в заметке и задаче.")
+            "Выключенные окна остаются закреплёнными — включите их снова здесь или кнопкой в виджете и задаче.")
         )
       );
     }
 
     // ------------------------------------------------------------------ page root
-    function NotesApp(props) {
+    function WidgetsApp(props) {
       var compact = !!(props && props.compact);
       var tabState = useState(function () {
-        try { return window.localStorage.getItem("amadeus-notes-tab") === "notes" ? "notes" : "tasks"; }
-        catch (e) { return "tasks"; }
+        try {
+          var saved = window.localStorage.getItem("amadeus-notes-tab");
+          return saved === "widgets" || saved === "notes" ? "widgets" : "tasks";
+        } catch (e) { return "tasks"; }
       });
       var tab = tabState[0];
       var setTab = tabState[1];
-      var dataState = useState({ tasks: [], notes: [], desktop: [], deskHidden: false });
+      var dataState = useState({ tasks: [], widgets: [], desktop: [], deskHidden: false });
       var data = dataState[0];
       var setData = dataState[1];
       var drawerState = useState(false);
@@ -2346,7 +2361,7 @@ window.__ModuleLoader__.load({
       function refresh() {
         return fetch(API_STATE).then(function (r) { return r.json(); }).then(function (d) {
           if (!d || d.ok === false) throw new Error((d && d.error) || "Нет ответа от плагина");
-          setData({ tasks: d.tasks || [], notes: d.notes || [], desktop: d.desktop || [], deskHidden: !!d.desktopHidden });
+          setData({ tasks: d.tasks || [], widgets: d.widgets || [], desktop: d.desktop || [], deskHidden: !!d.desktopHidden });
           setLoadStatus("ready");
           setError("");
         }).catch(function (e) {
@@ -2362,7 +2377,7 @@ window.__ModuleLoader__.load({
           setData(function (prev) {
             return {
               tasks: d.tasks || prev.tasks,
-              notes: d.notes || prev.notes,
+              widgets: d.widgets || prev.widgets,
               desktop: d.desktop || [],
               deskHidden: d.desktopHidden === undefined ? prev.deskHidden : !!d.desktopHidden
             };
@@ -2378,12 +2393,12 @@ window.__ModuleLoader__.load({
         return function () { window.clearInterval(timer); };
       }, []);
 
-      function setDesktopList(widgets, deskHidden, err) {
+      function setDesktopList(pins, deskHidden, err) {
         setData(function (prev) {
           return {
             tasks: prev.tasks,
-            notes: prev.notes,
-            desktop: widgets || [],
+            widgets: prev.widgets,
+            desktop: pins || [],
             deskHidden: deskHidden === undefined ? prev.deskHidden : !!deskHidden
           };
         });
@@ -2445,7 +2460,7 @@ window.__ModuleLoader__.load({
           var exists = prev.tasks.some(function (t) { return t.id === task.id; });
           return {
             tasks: exists ? prev.tasks.map(function (t) { return t.id === task.id ? task : t; }) : prev.tasks.concat([task]),
-            notes: prev.notes,
+            widgets: prev.widgets,
             desktop: prev.desktop
           };
         });
@@ -2455,29 +2470,29 @@ window.__ModuleLoader__.load({
         setData(function (prev) {
           return {
             tasks: prev.tasks.filter(function (t) { return t.id !== id; }),
-            notes: prev.notes,
+            widgets: prev.widgets,
             desktop: prev.desktop.filter(function (w) { return !(w.kind === "task" && w.refId === id); })
           };
         });
       }
 
-      function upsertNote(note) {
+      function upsertWidget(widget) {
         setData(function (prev) {
-          var exists = prev.notes.some(function (n) { return n.id === note.id; });
+          var exists = prev.widgets.some(function (n) { return n.id === widget.id; });
           return {
             tasks: prev.tasks,
-            notes: exists ? prev.notes.map(function (n) { return n.id === note.id ? note : n; }) : prev.notes.concat([note]),
+            widgets: exists ? prev.widgets.map(function (n) { return n.id === widget.id ? widget : n; }) : prev.widgets.concat([widget]),
             desktop: prev.desktop
           };
         });
       }
 
-      function dropNote(id) {
+      function dropWidget(id) {
         setData(function (prev) {
           return {
             tasks: prev.tasks,
-            notes: prev.notes.filter(function (n) { return n.id !== id; }),
-            desktop: prev.desktop.filter(function (w) { return !(w.kind === "note" && w.refId === id); })
+            widgets: prev.widgets.filter(function (n) { return n.id !== id; }),
+            desktop: prev.desktop.filter(function (w) { return !(w.kind === "widget" && w.refId === id); })
           };
         });
       }
@@ -2489,13 +2504,13 @@ window.__ModuleLoader__.load({
 
       var tabs = [
         { value: "tasks", label: "Задачи · " + data.tasks.length },
-        { value: "notes", label: "Заметки · " + data.notes.length }
+        { value: "widgets", label: "Виджеты · " + data.widgets.length }
       ];
 
       var deskButton = h("button", {
         type: "button",
         className: "an-desk-toggle" + (drawerOpen ? " an-desk-toggle-on" : "") + (data.deskHidden ? " an-desk-toggle-muted" : ""),
-        "aria-label": "Рабочий стол: виджеты заметок и задач",
+        "aria-label": "Рабочий стол: виджеты и задачи",
         "aria-expanded": drawerOpen ? "true" : "false",
         title: data.deskHidden ? "Виджеты на рабочем столе скрыты" : "Виджеты на рабочем столе",
         onClick: function () { setDrawerOpen(!drawerOpen); }
@@ -2514,8 +2529,8 @@ window.__ModuleLoader__.load({
               h("div", { className: "an-hero-icon" },
                 prim.IconChecklistOutlineRegular ? h(Ic, { name: "IconChecklistOutlineRegular", size: 22 }) : "✓"),
               h("div", { className: "an-hero-text" },
-                h("div", { className: "an-hero-title" }, "Задачи и заметки"),
-                h("div", { className: "an-hero-sub" }, "Канбан-доска в духе Jira и заметки с разметкой — доступны и агенту через инструменты.")
+                h("div", { className: "an-hero-title" }, "Задачи и виджеты"),
+                h("div", { className: "an-hero-sub" }, "Канбан-доска в духе Jira и виджеты с разметкой — доступны и агенту через инструменты.")
               ),
               h("div", { className: "an-hero-right" },
                 deskButton,
@@ -2532,13 +2547,13 @@ window.__ModuleLoader__.load({
                   h(Btn, { variant: "outline", size: "sm", icon: h(Ic, { name: "IconRefreshOutlineRegular", size: 14 }), onClick: refresh }, "Повторить")))
             : tab === "tasks"
               ? h(TasksTab, { tasks: data.tasks, upsertTask: upsertTask, dropTask: dropTask, desktop: data.desktop, toggleDesktop: toggleDesktop })
-              : h(NotesTab, { notes: data.notes, upsertNote: upsertNote, dropNote: dropNote, desktop: data.desktop, toggleDesktop: toggleDesktop }),
+              : h(WidgetsTab, { widgets: data.widgets, upsertWidget: upsertWidget, dropWidget: dropWidget, desktop: data.desktop, toggleDesktop: toggleDesktop }),
         h(DesktopDrawer, {
           open: drawerOpen,
           onClose: function () { setDrawerOpen(false); },
-          widgets: data.desktop,
+          pins: data.desktop,
           hidden: data.deskHidden,
-          notes: data.notes,
+          widgets: data.widgets,
           tasks: data.tasks,
           error: deskErr,
           onToggleHidden: setDeskHidden,
@@ -2549,22 +2564,22 @@ window.__ModuleLoader__.load({
     }
 
     /** The Plugins page entry: a one-liner on the card and the workspace on its page. */
-    function NotesPage(props) {
+    function WidgetsPage(props) {
       if (props.view === "summary") {
-        return "Канбан-доска задач в стиле Jira (типы, приоритеты, сроки, метки, комментарии, история) и заметки в Markdown с диаграммами Mermaid; задачи и заметки можно вынести на рабочий стол Windows.";
+        return "Канбан-доска задач в стиле Jira (типы, приоритеты, сроки, метки, комментарии, история) и виджеты в Markdown с диаграммами Mermaid и интерактивными блоками; виджеты и задачи можно вынести на рабочий стол Windows.";
       }
-      return h(NotesApp, { compact: true });
+      return h(WidgetsApp, { compact: true });
     }
 
     /** Main-panel page: the same workspace rendered inside the application frame. */
-    function NotesWorkspace() {
+    function WidgetsWorkspace() {
       return h("section", { className: "an-main", "data-amadeus-notes-page": "true" },
-        h(NotesApp, null)
+        h(WidgetsApp, null)
       );
     }
 
     /** The sidebar panel-row glyph for the matching `main` panel. */
-    function NotesPanelIcon(props) {
+    function WidgetsPanelIcon(props) {
       if (prim.IconChecklistOutlineRegular) return h(Ic, { name: "IconChecklistOutlineRegular", size: props.size });
       return h("svg", {
         width: props.size || 16,
@@ -2601,22 +2616,22 @@ window.__ModuleLoader__.load({
           name: "plugins.item",
           id: PANEL_ID,
           order: 60,
-          label: function () { return "Задачи и заметки"; }
-        }, NotesPage);
+          label: function () { return "Задачи и виджеты"; }
+        }, WidgetsPage);
       });
       ctx.slots.inject("sidebar.panellist", function () {
         return ctx.slots.register({
           name: "sidebar.panellist",
           id: PANEL_ID,
           order: 5,
-          label: function () { return "Задачи и заметки"; }
-        }, NotesPanelIcon);
+          label: function () { return "Задачи и виджеты"; }
+        }, WidgetsPanelIcon);
       });
       ctx.slots.inject("main", function () {
         return ctx.slots.register({
           name: "main",
           key: PANEL_ID
-        }, NotesWorkspace);
+        }, WidgetsWorkspace);
       });
     }
 

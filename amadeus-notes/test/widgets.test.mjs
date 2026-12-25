@@ -52,8 +52,11 @@ const checklistSpec = {
 };
 
 test('every widget example is a valid block of its declared type', () => {
-  assert.deepEqual(WIDGET_TYPES, ['progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote']);
-  assert.equal(WIDGET_EXAMPLES.length, 7);
+  assert.deepEqual(WIDGET_TYPES, [
+    'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
+    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'rating', 'steps',
+  ]);
+  assert.equal(WIDGET_EXAMPLES.length, WIDGET_TYPES.length);
   assert.deepEqual(WIDGET_EXAMPLES.map((example) => example.type), WIDGET_TYPES);
   for (const example of WIDGET_EXAMPLES) {
     const parsed = parseSpec(widgetSnippet(example));
@@ -76,7 +79,7 @@ test('parseSpec explains broken input instead of throwing', () => {
 
 test('finds widget fences among text, code blocks and other fences', () => {
   const body = [
-    '# Заметка',
+    '# Виджет',
     '',
     '```js',
     'const type = "widget";',
@@ -177,6 +180,65 @@ test('legacy shapes are normalized for rendering', () => {
   assert.deepEqual(normalizeBars(null), []);
 });
 
+test('display types normalize their data (pie, links, heatmap, steps)', () => {
+  assert.deepEqual(WidgetBox.normalizePie({ A: 2, B: { value: '3', color: 'green' }, C: { value: 1, color: '#123456' } }), [
+    { label: 'A', value: 2, color: '' },
+    { label: 'B', value: 3, color: '#22c55e' },
+    { label: 'C', value: 1, color: '#123456' },
+  ]);
+  assert.deepEqual(WidgetBox.normalizePie(null), []);
+
+  assert.deepEqual(WidgetBox.normalizeLinks([
+    { label: 'Док', url: 'https://example.com/docs', note: 'API' },
+    'https://openai.com/',
+    { label: 'Зло', url: 'javascript:alert(1)' },
+    { label: 'Пусто', url: '   ' },
+  ]), [
+    { label: 'Док', url: 'https://example.com/docs', note: 'API' },
+    { label: 'https://openai.com/', url: 'https://openai.com/', note: '' },
+  ]);
+
+  const hm = WidgetBox.normalizeHeatmap({ weeks: 4, to: '2026-12-20', items: [{ date: '2026-12-20', value: 4 }, { date: '2026-12-19', value: 2 }] });
+  assert.equal(hm.weeks, 4);
+  assert.equal(hm.max, 4);
+  assert.equal(hm.cells.length, 28);
+  assert.equal(hm.cells[hm.cells.length - 1].date, '2026-12-20');
+  assert.equal(hm.cells[hm.cells.length - 1].level, 4);
+  assert.equal(hm.cells[hm.cells.length - 2].level, 2);
+  assert.equal(hm.cells[0].level, 0);
+  assert.equal(WidgetBox.normalizeHeatmap({ weeks: 1 }).weeks, 4, 'weeks are clamped to 4..26');
+
+  assert.deepEqual(WidgetBox.normalizeSteps({ items: [
+    { text: 'Собрать', status: 'done' },
+    { text: 'Проверить', status: 'active' },
+    { text: 'Отключить' },
+  ] }), [
+    { text: 'Собрать', status: 'done' },
+    { text: 'Проверить', status: 'active' },
+    { text: 'Отключить', status: 'todo' },
+  ]);
+  assert.deepEqual(WidgetBox.normalizeSteps({ items: ['[x] раз', 'два', 'три'], active: 1 }), [
+    { text: 'раз', status: 'done' },
+    { text: 'два', status: 'active' },
+    { text: 'три', status: 'todo' },
+  ]);
+});
+
+test('rating "set" action writes the value and clamps to min/max', () => {
+  const source = fence({ type: 'rating', value: 2, max: 5 });
+  const set = applyAction(source, { type: 'set', value: 4 });
+  assert.equal(set.changed, true);
+  assert.equal(parseSpec(set.source).spec.value, 4);
+  assert.equal(parseSpec(applyAction(source, { type: 'set', value: 99 }).source).spec.value, 5);
+  assert.equal(parseSpec(applyAction(source, { type: 'set', value: -3 }).source).spec.value, 0);
+  assert.equal(applyAction(source, { type: 'set', value: 2 }).changed, false);
+  const body = ['# Оценка', '', source].join('\n');
+  const result = applyActionToBody(body, 0, { type: 'set', value: 3 });
+  assert.equal(result.changed, true);
+  assert.ok(result.body.startsWith('# Оценка\n\n```widget\n'));
+  assert.equal(parseSpec(widgetSources(result.body)[0]).spec.value, 3);
+});
+
 test('accents fall back from the widget to the note color', () => {
   assert.equal(resolveAccent({ accent: 'green' }, { accent: '#123456' }), '#22c55e');
   assert.equal(resolveAccent({ accent: '#ABCDEF' }, { accent: '#123456' }), '#ABCDEF');
@@ -187,7 +249,7 @@ test('accents fall back from the widget to the note color', () => {
 
 test('the agent guide documents every type with a ready example', () => {
   const full = widgetGuide();
-  assert.match(full, /notes_widget_guide|```widget/);
+  assert.match(full, /widgets_guide|```widget/);
   for (const type of WIDGET_TYPES) {
     assert.ok(full.includes('"type": "' + type + '"'), 'guide has an example for ' + type);
   }
@@ -197,7 +259,7 @@ test('the agent guide documents every type with a ready example', () => {
   assert.match(widgetGuide('nope'), /Неизвестный тип/);
 
   const payload = widgetExamplesPayload();
-  assert.equal(payload.length, 7);
+  assert.equal(payload.length, WIDGET_TYPES.length);
   for (const example of payload) {
     assert.equal(parseSpec(example.snippet).error, '');
     assert.ok(example.name && example.hint);
@@ -210,10 +272,10 @@ test('desktop markdown turns widget fences into placeholders and can show widget
   sandbox.window = sandbox;
   vm.runInNewContext(source, sandbox, { timeout: 3000 });
 
-  const body = ['# Заметка', '', 'Текст абзаца.', '', fence(progressSpec), '', 'Хвост.', '', fence(checklistSpec)].join('\n');
+  const body = ['# Виджет', '', 'Текст абзаца.', '', fence(progressSpec), '', 'Хвост.', '', fence(checklistSpec)].join('\n');
 
   const html = sandbox.AmadeusMd.render(body);
-  assert.match(html, /<h1>Заметка<\/h1>/);
+  assert.match(html, /<h1>Виджет<\/h1>/);
   assert.match(html, /<p>Текст абзаца\.<\/p>/);
   assert.equal((html.match(/class="md-widget"/g) || []).length, 2);
   assert.ok(html.includes('&quot;type&quot;'), 'JSON is HTML-escaped inside data-src');
@@ -221,7 +283,7 @@ test('desktop markdown turns widget fences into placeholders and can show widget
   const placeholders = (text) => text.match(/class="md-widget"/g) || [];
   const widgetsOnly = sandbox.AmadeusMd.renderWidgets(body);
   assert.equal(placeholders(widgetsOnly).length, 2);
-  assert.ok(!widgetsOnly.includes('Заметка'));
+  assert.ok(!widgetsOnly.includes('Виджет'));
   assert.ok(!widgetsOnly.includes('Текст абзаца'));
   assert.ok(!widgetsOnly.includes('md-mermaid'));
 

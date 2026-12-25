@@ -1,7 +1,16 @@
-// Storage for the amadeus-notes plugin: Jira-like tasks and Markdown notes.
-// Everything here is plain Node + JSON files under ~/.dsh/storages/amadeus-notes,
-// so both the host routes and the agent tools share one source of truth.
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+// Storage for the amadeus-notes plugin: Jira-like tasks and widgets (Markdown cards
+// that display things — progress, charts, clocks, tables…). Everything here is plain
+// Node + JSON files under ~/.dsh/storages/amadeus-notes, so both the host routes and
+// the agent tools share one source of truth.
+//
+// Files:
+//   tasks.json    tasks
+//   widgets.json  widgets (a widget is a Markdown body with ```widget JSON blocks)
+//   desktop.json  pinned desktop windows (kind: 'widget' | 'task', refId, x, y, w, h, top)
+//
+// Older builds called widgets «notes» and kept them in notes.json with kind 'note' in
+// desktop.json; those files are migrated on first read (see migrateLegacy).
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -9,11 +18,14 @@ import { randomUUID } from 'node:crypto';
 export const STATUSES = ['todo', 'in_progress', 'review', 'done'];
 export const TYPES = ['task', 'story', 'bug'];
 export const PRIORITIES = ['lowest', 'low', 'medium', 'high', 'highest'];
-export const NOTE_COLORS = ['violet', 'blue', 'cyan', 'green', 'amber', 'rose'];
+export const WIDGET_COLORS = ['violet', 'blue', 'cyan', 'green', 'amber', 'rose'];
 export const TASK_KEY_PREFIX = 'NT';
-/** Desktop widgets: one small always-on-top window per pinned note or task. */
-export const WIDGET_KINDS = ['note', 'task'];
-export const WIDGET_SIZE = { note: { w: 340, h: 220 }, task: { w: 320, h: 180 } };
+/** Desktop windows: one small always-on-top window per pinned widget or task. */
+export const WIDGET_KINDS = ['widget', 'task'];
+export const WIDGET_SIZE = { widget: { w: 340, h: 220 }, task: { w: 320, h: 180 } };
+/** Legacy files from the «notes» era (migrated automatically). */
+const LEGACY_WIDGETS_FILE = 'notes.json';
+const LEGACY_WIDGETS_BACKUP = 'notes.json.migrated';
 
 const TITLE_MAX = 240;
 const TEXT_MAX = 200000;
@@ -55,7 +67,7 @@ function asDue(value) {
 }
 
 function asColor(value) {
-  return NOTE_COLORS.includes(value) ? value : '';
+  return WIDGET_COLORS.includes(value) ? value : '';
 }
 
 function asOrder(value, fallback = 0) {
@@ -134,8 +146,8 @@ export function applyTaskPatch(task, patch = {}, at = nowIso()) {
   return { task: next, changed: events.length > 0 || Boolean(comment) };
 }
 
-/** A fresh note; an empty title falls back to a placeholder. */
-export function normalizeNote(input = {}, { id = randomUUID(), at = nowIso() } = {}) {
+/** A fresh widget (Markdown card); an empty title falls back to a placeholder. */
+export function normalizeWidget(input = {}, { id = randomUUID(), at = nowIso() } = {}) {
   const title = asText(input.title, TITLE_MAX).replace(/\s+/g, ' ').trim() || 'Без названия';
   return {
     id,
@@ -149,13 +161,13 @@ export function normalizeNote(input = {}, { id = randomUUID(), at = nowIso() } =
   };
 }
 
-const NOTE_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+const WIDGET_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
 
-/** An updated copy of a note. */
-export function applyNotePatch(note, patch = {}, at = nowIso()) {
-  const next = { ...note };
+/** An updated copy of a widget. */
+export function applyWidgetPatch(widget, patch = {}, at = nowIso()) {
+  const next = { ...widget };
   let changed = false;
-  for (const field of NOTE_FIELDS) {
+  for (const field of WIDGET_FIELDS) {
     if (!(field in patch)) continue;
     let value = patch[field];
     if (field === 'title') value = asText(value, TITLE_MAX).replace(/\s+/g, ' ').trim() || 'Без названия';
@@ -163,12 +175,12 @@ export function applyNotePatch(note, patch = {}, at = nowIso()) {
     else if (field === 'tags') value = normalizeTags(value);
     else if (field === 'pinned') value = patch.pinned === true;
     else if (field === 'color') value = asColor(value);
-    if (sameValue(note[field], value)) continue;
+    if (sameValue(widget[field], value)) continue;
     next[field] = value;
     changed = true;
   }
   if (changed) next.updated = at;
-  return { note: next, changed };
+  return { widget: next, changed };
 }
 
 function readJson(file, fallback) {
@@ -187,22 +199,49 @@ function writeJsonAtomic(file, value) {
   renameSync(tmp, file);
 }
 
-/** Where the plugin keeps its two JSON files by default. */
+/** Where the plugin keeps its JSON files by default. */
 export function defaultStoreDir(home = homedir()) {
   return join(home, '.dsh', 'storages', 'amadeus-notes');
 }
 
 /**
- * The store over two JSON files. Every call re-reads the file, so the agent
- * tools and the browser page always see each other's writes.
+ * Brings files written by the «notes» era up to date:
+ *   notes.json  ({ notes: [...] })   -> widgets.json ({ widgets: [...] })
+ *   desktop.json (kind: 'note')      -> kind: 'widget'
+ * Runs at most once per file; the old notes.json is kept as notes.json.migrated.
  */
+export function migrateLegacy(dir) {
+  const widgetsFile = join(dir, 'widgets.json');
+  const legacyFile = join(dir, LEGACY_WIDGETS_FILE);
+  if (!existsSync(widgetsFile) && existsSync(legacyFile)) {
+    const data = readJson(legacyFile, null);
+    if (data && Array.isArray(data.notes)) {
+      writeJsonAtomic(widgetsFile, { version: Number(data.version) || 1, widgets: data.notes });
+      try { renameSync(legacyFile, join(dir, LEGACY_WIDGETS_BACKUP)); } catch {}
+    }
+  }
+  const desktopFile = join(dir, 'desktop.json');
+  const desktop = readJson(desktopFile, null);
+  if (desktop && Array.isArray(desktop.widgets) && desktop.widgets.some((w) => w && w.kind === 'note')) {
+    writeJsonAtomic(desktopFile, {
+      ...desktop,
+      widgets: desktop.widgets.map((w) => (w && w.kind === 'note' ? { ...w, kind: 'widget' } : w)),
+    });
+  }
+}
+
+/** The store over three JSON files: tasks, widgets and desktop pins. */
 export function createStore(dir = defaultStoreDir()) {
   const tasksFile = join(dir, 'tasks.json');
-  const notesFile = join(dir, 'notes.json');
-  const widgetsFile = join(dir, 'desktop.json');
-  const emptyTasks = () => ({ version: 1, nextNumber: 1, tasks: [] });
-  const emptyNotes = () => ({ version: 1, notes: [] });
-  const emptyWidgets = () => ({ version: 1, widgets: [] });
+  const widgetsFile = join(dir, 'widgets.json');
+  const desktopFile = join(dir, 'desktop.json');
+
+  let migrated = false;
+  const ensureMigrated = () => {
+    if (migrated) return;
+    migrated = true;
+    try { migrateLegacy(dir); } catch {}
+  };
 
   const loadTasks = () => {
     const data = readJson(tasksFile, null);
@@ -212,22 +251,24 @@ export function createStore(dir = defaultStoreDir()) {
       tasks: Array.isArray(data?.tasks) ? data.tasks : [],
     };
   };
-  const loadNotes = () => {
-    const data = readJson(notesFile, null);
-    return { version: Number(data?.version) || 1, notes: Array.isArray(data?.notes) ? data.notes : [] };
-  };
-  const loadWidgets = () => {
+  const loadCards = () => {
+    ensureMigrated();
     const data = readJson(widgetsFile, null);
-    const widgets = (Array.isArray(data?.widgets) ? data.widgets : []).filter(
+    return { version: Number(data?.version) || 1, widgets: Array.isArray(data?.widgets) ? data.widgets : [] };
+  };
+  const loadDesktop = () => {
+    ensureMigrated();
+    const data = readJson(desktopFile, null);
+    const pins = (Array.isArray(data?.widgets) ? data.widgets : []).filter(
       (w) => w && typeof w.id === 'string' && WIDGET_KINDS.includes(w.kind) && typeof w.refId === 'string' && w.refId,
     );
     // `hidden` is the master switch of the desktop drawer: when true the sidecar
     // keeps its windows but takes them off screen without dropping the pins.
-    return { version: Number(data?.version) || 1, hidden: data?.hidden === true, widgets };
+    return { version: Number(data?.version) || 1, hidden: data?.hidden === true, widgets: pins };
   };
   const saveTasks = (data) => writeJsonAtomic(tasksFile, data);
-  const saveNotes = (data) => writeJsonAtomic(notesFile, data);
-  const saveWidgets = (data) => writeJsonAtomic(widgetsFile, data);
+  const saveCards = (data) => writeJsonAtomic(widgetsFile, data);
+  const saveDesktop = (data) => writeJsonAtomic(desktopFile, data);
 
   function findTaskIndex(tasks, idOrKey) {
     const needle = String(idOrKey ?? '').trim();
@@ -279,76 +320,77 @@ export function createStore(dir = defaultStoreDir()) {
     if (index < 0) throw new Error(`Задача не найдена: ${idOrKey}`);
     const [removed] = data.tasks.splice(index, 1);
     saveTasks(data);
-    removeWidgetsByRef('task', removed.id);
+    removePinsByRef('task', removed.id);
     return removed;
   }
 
-  function listNotes() {
-    return loadNotes().notes;
-  }
-
-  function getNote(id) {
-    return listNotes().find((n) => n.id === id) || null;
-  }
-
-  function createNote(input = {}) {
-    const data = loadNotes();
-    const note = normalizeNote(input);
-    data.notes.push(note);
-    saveNotes(data);
-    return note;
-  }
-
-  function updateNote(id, patch = {}) {
-    const data = loadNotes();
-    const index = data.notes.findIndex((n) => n.id === id);
-    if (index < 0) throw new Error(`Заметка не найдена: ${id}`);
-    const { note, changed } = applyNotePatch(data.notes[index], patch);
-    if (!changed) return note;
-    data.notes[index] = note;
-    saveNotes(data);
-    return note;
-  }
-
-  function deleteNote(id) {
-    const data = loadNotes();
-    const index = data.notes.findIndex((n) => n.id === id);
-    if (index < 0) throw new Error(`Заметка не найдена: ${id}`);
-    const [removed] = data.notes.splice(index, 1);
-    saveNotes(data);
-    removeWidgetsByRef('note', removed.id);
-    return removed;
-  }
-
-  // -------------------------------------------------------------- desktop widgets
+  // ------------------------------------------------------------------ widgets
   function listWidgets() {
-    return loadWidgets().widgets;
+    return loadCards().widgets;
+  }
+
+  function getWidget(id) {
+    return listWidgets().find((w) => w.id === id) || null;
+  }
+
+  function createWidget(input = {}) {
+    const data = loadCards();
+    const widget = normalizeWidget(input);
+    data.widgets.push(widget);
+    saveCards(data);
+    return widget;
+  }
+
+  function updateWidget(id, patch = {}) {
+    const data = loadCards();
+    const index = data.widgets.findIndex((w) => w.id === id);
+    if (index < 0) throw new Error(`Виджет не найден: ${id}`);
+    const { widget, changed } = applyWidgetPatch(data.widgets[index], patch);
+    if (!changed) return widget;
+    data.widgets[index] = widget;
+    saveCards(data);
+    return widget;
+  }
+
+  function deleteWidget(id) {
+    const data = loadCards();
+    const index = data.widgets.findIndex((w) => w.id === id);
+    if (index < 0) throw new Error(`Виджет не найден: ${id}`);
+    const [removed] = data.widgets.splice(index, 1);
+    saveCards(data);
+    removePinsByRef('widget', removed.id);
+    return removed;
+  }
+
+  // -------------------------------------------------------------- desktop pins
+  function listPins() {
+    return loadDesktop().widgets;
   }
 
   function getDesktopHidden() {
-    return loadWidgets().hidden;
+    return loadDesktop().hidden;
   }
 
-  /** Master switch: hide/show every desktop widget without removing the pins. */
+  /** Master switch: hide/show every desktop window without removing the pins. */
   function setDesktopHidden(hidden) {
-    const data = loadWidgets();
+    const data = loadDesktop();
     data.hidden = hidden === true;
-    saveWidgets(data);
+    saveDesktop(data);
     return data.hidden;
   }
 
-  /** Pins a note or a task to the desktop; pinning the same item twice returns the existing widget. */
-  function addWidget(input = {}) {
+  /** Pins a widget or a task to the desktop; pinning the same item twice returns the existing pin. */
+  function addPin(input = {}) {
     const kind = WIDGET_KINDS.includes(input.kind) ? input.kind : null;
-    if (!kind) throw new Error('Виджет: kind должен быть note или task.');
+    if (!kind) throw new Error('Окно рабочего стола: kind должен быть widget или task.');
     const refId = String(input.refId ?? '').trim();
-    if (kind === 'note' && !getNote(refId)) throw new Error(`Заметка не найдена: ${refId}`);
+    if (kind === 'widget' && !getWidget(refId)) throw new Error(`Виджет не найден: ${refId}`);
     if (kind === 'task' && !getTask(refId)) throw new Error(`Задача не найдена: ${refId}`);
-    const data = loadWidgets();
+    const data = loadDesktop();
     const existing = data.widgets.find((w) => w.kind === kind && w.refId === refId);
     if (existing) return existing;
     const size = WIDGET_SIZE[kind];
-    const widget = {
+    const pin = {
       id: `w-${randomUUID().slice(0, 8)}`,
       kind,
       refId,
@@ -359,67 +401,67 @@ export function createStore(dir = defaultStoreDir()) {
       top: input.top !== false,
       created: nowIso(),
     };
-    data.widgets.push(widget);
-    saveWidgets(data);
-    return widget;
+    data.widgets.push(pin);
+    saveDesktop(data);
+    return pin;
   }
 
-  function updateWidget(id, patch = {}) {
-    const data = loadWidgets();
-    const widget = data.widgets.find((w) => w.id === String(id));
-    if (!widget) throw new Error(`Виджет не найден: ${id}`);
+  function updatePin(id, patch = {}) {
+    const data = loadDesktop();
+    const pin = data.widgets.find((w) => w.id === String(id));
+    if (!pin) throw new Error(`Окно не найдено: ${id}`);
     for (const field of ['x', 'y', 'w', 'h']) {
-      if (Number.isFinite(patch[field])) widget[field] = Math.round(patch[field]);
+      if (Number.isFinite(patch[field])) pin[field] = Math.round(patch[field]);
     }
-    if (typeof patch.top === 'boolean') widget.top = patch.top;
-    if (typeof patch.hidden === 'boolean') widget.hidden = patch.hidden;
-    saveWidgets(data);
-    return widget;
+    if (typeof patch.top === 'boolean') pin.top = patch.top;
+    if (typeof patch.hidden === 'boolean') pin.hidden = patch.hidden;
+    saveDesktop(data);
+    return pin;
   }
 
-  function removeWidget(id) {
-    const data = loadWidgets();
+  function removePin(id) {
+    const data = loadDesktop();
     const index = data.widgets.findIndex((w) => w.id === String(id));
     if (index < 0) return null;
     const [removed] = data.widgets.splice(index, 1);
-    saveWidgets(data);
+    saveDesktop(data);
     return removed;
   }
 
-  /** Drops every widget that showed the given note or task (called when the item is deleted). */
-  function removeWidgetsByRef(kind, refId) {
-    const data = loadWidgets();
+  /** Drops every desktop window that showed the given widget or task (called when the item is deleted). */
+  function removePinsByRef(kind, refId) {
+    const data = loadDesktop();
     const kept = data.widgets.filter((w) => !(w.kind === kind && w.refId === refId));
     if (kept.length === data.widgets.length) return 0;
-    saveWidgets({ ...data, widgets: kept });
+    saveDesktop({ ...data, widgets: kept });
     return data.widgets.length - kept.length;
   }
 
   return {
     dir,
     tasksFile,
-    notesFile,
     widgetsFile,
+    desktopFile,
     listTasks,
     getTask,
     createTask,
     updateTask,
     deleteTask,
-    listNotes,
-    getNote,
-    createNote,
-    updateNote,
-    deleteNote,
     listWidgets,
+    getWidget,
+    createWidget,
+    updateWidget,
+    deleteWidget,
+    listPins,
     getDesktopHidden,
     setDesktopHidden,
-    addWidget,
-    updateWidget,
-    removeWidget,
-    removeWidgetsByRef,
+    addPin,
+    updatePin,
+    removePin,
+    removePinsByRef,
     snapshot: () => {
-      const desktop = loadWidgets();
-      return { tasks: listTasks(), notes: listNotes(), widgets: desktop.widgets, desktopHidden: desktop.hidden };
+      const desktop = loadDesktop();
+      return { tasks: listTasks(), widgets: loadCards().widgets, desktop: desktop.widgets, desktopHidden: desktop.hidden };
     },
   };
 }

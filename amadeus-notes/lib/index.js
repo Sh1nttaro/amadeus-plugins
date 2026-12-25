@@ -1,5 +1,5 @@
 // amadeus-notes, node half: the same-origin routes the Plugins page talks to
-// and the agent tools that work with the same tasks and notes.
+// and the agent tools that work with the same tasks and widgets.
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ import {
   STATUSES,
   TYPES,
   PRIORITIES,
-  NOTE_COLORS,
+  WIDGET_COLORS,
 } from './store.js';
 import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
 
@@ -24,9 +24,9 @@ const WIDGETBOX_FILE = path.join(COMPANION_DIR, 'renderer', 'widgetbox.js');
 
 const store = createStore();
 
-// ------------------------------------------------------------------ desktop widgets
-// Each pinned note/task is a small frameless Electron window drawn by companion/.
-// The sidecar is optional: without the shared runtime the widget is still stored,
+// ------------------------------------------------------------------ desktop windows
+// Each pinned widget/task is a small frameless Electron window drawn by companion/.
+// The sidecar is optional: without the shared runtime the pin is still stored,
 // and the page reports that desktop windows are unavailable.
 let desktopProcess = null;
 let desktopStarting = null;
@@ -104,8 +104,7 @@ function pick(source, fields) {
 
 const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order'];
 const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment'];
-const NOTE_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
-const NOTE_PATCH_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
 
 function filterTasks(tasks, { status, type, priority, label, query } = {}) {
   const needle = String(query || '').trim().toLowerCase();
@@ -123,18 +122,18 @@ function filterTasks(tasks, { status, type, priority, label, query } = {}) {
   });
 }
 
-function filterNotes(notes, { query, tag } = {}) {
+function filterWidgets(widgets, { query, tag } = {}) {
   const needle = String(query || '').trim().toLowerCase();
   const wanted = String(tag || '').trim().toLowerCase();
-  return notes.filter((note) => {
-    if (wanted && !(note.tags || []).some((t) => t.toLowerCase() === wanted)) return false;
+  return widgets.filter((widget) => {
+    if (wanted && !(widget.tags || []).some((t) => t.toLowerCase() === wanted)) return false;
     if (!needle) return true;
-    return `${note.title} ${note.body} ${(note.tags || []).join(' ')}`.toLowerCase().includes(needle);
+    return `${widget.title} ${widget.body} ${(widget.tags || []).join(' ')}`.toLowerCase().includes(needle);
   });
 }
 
-function noteSummary(note) {
-  const { body, ...rest } = note;
+function widgetSummary(widget) {
+  const { body, ...rest } = widget;
   const text = String(body || '').replace(/[#>*`_~\-|]/g, ' ').replace(/\s+/g, ' ').trim();
   return { ...rest, preview: text.slice(0, 160), length: String(body || '').length };
 }
@@ -143,9 +142,35 @@ function toolError(error) {
   return { ok: false, error: String((error && error.message) || error) };
 }
 
+const TOOL_ALIASES = {
+  widgets_list_tasks: ['notes_list_tasks'],
+  widgets_get_task: ['notes_get_task'],
+  widgets_create_task: ['notes_create_task'],
+  widgets_update_task: ['notes_update_task'],
+  widgets_delete_task: ['notes_delete_task'],
+  widgets_list: ['notes_list_notes'],
+  widgets_read: ['notes_read_note'],
+  widgets_guide: ['notes_widget_guide'],
+  widgets_create: ['notes_create_note'],
+  widgets_update: ['notes_update_note'],
+  widgets_delete: ['notes_delete_note'],
+};
+
+function registerTool(ctx, spec) {
+  ctx.tools.register(defineTool(spec));
+  // Old `notes_*` names still work so existing prompts keep working.
+  for (const alias of TOOL_ALIASES[spec.name] || []) {
+    ctx.tools.register(defineTool({
+      ...spec,
+      name: alias,
+      description: 'Устаревшее имя инструмента «' + spec.name + '». ' + spec.description,
+    }));
+  }
+}
+
 function registerTools(ctx) {
-  ctx.tools.register(defineTool({
-    name: 'notes_list_tasks',
+  registerTool(ctx, {
+    name: 'widgets_list_tasks',
     description: 'Список задач (как в Jira) из плагина amadeus-notes. Фильтры необязательны: status (todo, in_progress, review, done), type (task, story, bug), priority (lowest, low, medium, high, highest), label, query.',
     parameters: {
       status: { type: 'string', description: 'Статус: todo, in_progress, review, done.' },
@@ -158,10 +183,10 @@ function registerTools(ctx) {
     async execute(args) {
       return { ok: true, tasks: filterTasks(store.listTasks(), args || {}) };
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_get_task',
+  registerTool(ctx, {
+    name: 'widgets_get_task',
     description: 'Одна задача по ключу (например NT-3) или id, целиком — с описанием, комментариями и историей.',
     parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
     output: looseOutput,
@@ -169,10 +194,10 @@ function registerTools(ctx) {
       const task = store.getTask(args.id);
       return task ? { ok: true, task } : { ok: false, error: `Задача не найдена: ${args.id}` };
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_create_task',
+  registerTool(ctx, {
+    name: 'widgets_create_task',
     description: 'Создать задачу. Обязательно title; остальное (description в Markdown, type, status, priority, labels, due YYYY-MM-DD, assignee) — по желанию.',
     parameters: {
       title: { type: 'string', required: true, description: 'Название задачи.' },
@@ -190,10 +215,10 @@ function registerTools(ctx) {
         return { ok: true, task: store.createTask(pick(args, TASK_INPUT_FIELDS)) };
       } catch (error) { return toolError(error); }
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_update_task',
+  registerTool(ctx, {
+    name: 'widgets_update_task',
     description: 'Изменить задачу по ключу или id. Передавай только меняющиеся поля; comment добавит комментарий в ленту.',
     parameters: {
       id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' },
@@ -213,10 +238,10 @@ function registerTools(ctx) {
         return { ok: true, task: store.updateTask(args.id, pick(args, TASK_PATCH_FIELDS)) };
       } catch (error) { return toolError(error); }
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_delete_task',
+  registerTool(ctx, {
+    name: 'widgets_delete_task',
     description: 'Удалить задачу по ключу или id.',
     parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
     output: looseOutput,
@@ -224,37 +249,37 @@ function registerTools(ctx) {
       try { return { ok: true, task: store.deleteTask(args.id) }; }
       catch (error) { return toolError(error); }
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_list_notes',
-    description: 'Список заметок из плагина amadeus-notes (без текста, с коротким превью). Фильтры: query, tag.',
+  registerTool(ctx, {
+    name: 'widgets_list',
+    description: 'Список виджетов amadeus-notes (виджет — карточка, которая что-то отображает: прогресс, графики, часы, таблицы, текст). Без полного текста, с коротким превью. Фильтры: query, tag.',
     parameters: {
       query: { type: 'string', description: 'Поиск по заголовку, тексту и тегам.' },
       tag: { type: 'string', description: 'Тег (точное совпадение).' },
     },
     output: looseOutput,
     async execute(args) {
-      return { ok: true, notes: filterNotes(store.listNotes(), args || {}).map(noteSummary) };
+      return { ok: true, widgets: filterWidgets(store.listWidgets(), args || {}).map(widgetSummary) };
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_read_note',
-    description: 'Прочитать заметку целиком (Markdown) по её id из notes_list_notes.',
-    parameters: { id: { type: 'string', required: true, description: 'id заметки.' } },
+  registerTool(ctx, {
+    name: 'widgets_read',
+    description: 'Прочитать виджет целиком (Markdown + блоки ```widget) по его id из widgets_list.',
+    parameters: { id: { type: 'string', required: true, description: 'id виджета.' } },
     output: looseOutput,
     async execute(args) {
-      const note = store.getNote(args.id);
-      return note ? { ok: true, note } : { ok: false, error: `Заметка не найдена: ${args.id}` };
+      const widget = store.getWidget(args.id);
+      return widget ? { ok: true, widget } : { ok: false, error: `Виджет не найден: ${args.id}` };
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_widget_guide',
-    description: 'Справка по виджетам заметок amadeus-notes: как устроен блок ```widget с JSON, типы (progress, checklist, counter, countdown, bars, stat, quote), поля и готовые примеры для вставки в body заметки. Вызывай перед тем, как добавить или изменить виджет в заметке.',
+  registerTool(ctx, {
+    name: 'widgets_guide',
+    description: 'Справка по виджетам amadeus-notes: как устроен блок ```widget с JSON, все типы (' + WIDGET_TYPES.join(', ') + '), их поля и готовые примеры для вставки в body виджета. Вызывай перед тем, как добавить или изменить блок-виджет.',
     parameters: {
-      type: { type: 'string', description: 'Показать только один тип: progress, checklist, counter, countdown, bars, stat, quote.' },
+      type: { type: 'string', description: 'Показать только один тип: ' + WIDGET_TYPES.join(', ') + '.' },
     },
     output: looseOutput,
     async execute(args) {
@@ -266,33 +291,33 @@ function registerTools(ctx) {
         examples: widgetExamplesPayload().filter((example) => !type || example.type === type),
       };
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_create_note',
-    description: 'Создать заметку. body — Markdown (заголовки, списки, цитаты, код, таблицы, **жирный**) и блоки ```widget { json } ``` для визуализаций (см. notes_widget_guide). tags через запятую; pinned — закрепить.',
+  registerTool(ctx, {
+    name: 'widgets_create',
+    description: 'Создать виджет (карточку). body — Markdown (заголовки, списки, цитаты, код, таблицы, **жирный**, Mermaid) и блоки ```widget { json } ```, которые рисуются как интерактивные визуализации (см. widgets_guide). tags через запятую; pinned — закрепить.',
     parameters: {
-      title: { type: 'string', description: 'Заголовок заметки.' },
-      body: { type: 'string', description: 'Текст заметки в Markdown; блоки ```widget с JSON рисуются как виджеты.' },
+      title: { type: 'string', description: 'Заголовок виджета.' },
+      body: { type: 'string', description: 'Содержимое в Markdown; блоки ```widget с JSON рисуются как виджеты.' },
       tags: { type: 'string', description: 'Теги через запятую.' },
-      pinned: { type: 'boolean', description: 'Закрепить заметку.' },
+      pinned: { type: 'boolean', description: 'Закрепить виджет.' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose.' },
     },
     output: looseOutput,
     async execute(args) {
       try {
-        return { ok: true, note: store.createNote(pick(args, NOTE_INPUT_FIELDS)) };
+        return { ok: true, widget: store.createWidget(pick(args, WIDGET_INPUT_FIELDS)) };
       } catch (error) { return toolError(error); }
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_update_note',
-    description: 'Изменить заметку по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в notes_widget_guide.',
+  registerTool(ctx, {
+    name: 'widgets_update',
+    description: 'Изменить виджет по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в widgets_guide.',
     parameters: {
-      id: { type: 'string', required: true, description: 'id заметки.' },
+      id: { type: 'string', required: true, description: 'id виджета.' },
       title: { type: 'string', description: 'Новый заголовок.' },
-      body: { type: 'string', description: 'Новый текст в Markdown (с блоками ```widget, если нужны виджеты).' },
+      body: { type: 'string', description: 'Новое содержимое в Markdown (с блоками ```widget, если нужны визуализации).' },
       tags: { type: 'string', description: 'Теги через запятую (заменяют старые).' },
       pinned: { type: 'boolean', description: 'Закрепить (true) или открепить (false).' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose, или пусто.' },
@@ -300,21 +325,21 @@ function registerTools(ctx) {
     output: looseOutput,
     async execute(args) {
       try {
-        return { ok: true, note: store.updateNote(args.id, pick(args, NOTE_PATCH_FIELDS)) };
+        return { ok: true, widget: store.updateWidget(args.id, pick(args, WIDGET_INPUT_FIELDS)) };
       } catch (error) { return toolError(error); }
     },
-  }));
+  });
 
-  ctx.tools.register(defineTool({
-    name: 'notes_delete_note',
-    description: 'Удалить заметку по id.',
-    parameters: { id: { type: 'string', required: true, description: 'id заметки.' } },
+  registerTool(ctx, {
+    name: 'widgets_delete',
+    description: 'Удалить виджет по id.',
+    parameters: { id: { type: 'string', required: true, description: 'id виджета.' } },
     output: looseOutput,
     async execute(args) {
-      try { return { ok: true, note: store.deleteNote(args.id) }; }
+      try { return { ok: true, widget: store.deleteWidget(args.id) }; }
       catch (error) { return toolError(error); }
     },
-  }));
+  });
 }
 
 function registerRoutes(ctx) {
@@ -346,22 +371,22 @@ function registerRoutes(ctx) {
         sendJson(res, 200, {
           ok: true,
           tasks: snapshot.tasks,
-          notes: snapshot.notes,
-          desktop: snapshot.widgets,
+          widgets: snapshot.widgets,
+          desktop: snapshot.desktop,
           desktopHidden: snapshot.desktopHidden,
-          meta: { statuses: STATUSES, types: TYPES, priorities: PRIORITIES, colors: NOTE_COLORS },
+          meta: { statuses: STATUSES, types: TYPES, priorities: PRIORITIES, colors: WIDGET_COLORS },
         });
       },
     });
 
-    // Desktop widgets: add/remove a note or task window, update widget options,
+    // Desktop windows: add/remove a widget or task window, update window options,
     // and the drawer's master switch (visibility: hidden true/false).
     webServer.register({
       kind: 'exact',
       path: '/amadeus-notes/desktop',
       handler: async (req, res) => {
         if (req.method === 'GET') {
-          sendJson(res, 200, { ok: true, widgets: store.listWidgets(), desktopHidden: store.getDesktopHidden() });
+          sendJson(res, 200, { ok: true, widgets: store.listPins(), desktopHidden: store.getDesktopHidden() });
           return;
         }
         if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
@@ -369,12 +394,12 @@ function registerRoutes(ctx) {
         const reply = (payload) => sendJson(res, 200, {
           ok: true,
           ...payload,
-          widgets: store.listWidgets(),
+          widgets: store.listPins(),
           desktopHidden: store.getDesktopHidden(),
         });
         try {
           if (body.op === 'add') {
-            const widget = store.addWidget(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'top']));
+            const widget = store.addPin(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'top']));
             let desktopError = '';
             if (!store.getDesktopHidden()) {
               try { await ensureDesktop(); }
@@ -382,10 +407,10 @@ function registerRoutes(ctx) {
             }
             reply({ widget, desktopError });
           } else if (body.op === 'remove') {
-            store.removeWidget(body.id);
+            store.removePin(body.id);
             reply({});
           } else if (body.op === 'update') {
-            const widget = store.updateWidget(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top', 'hidden']));
+            const widget = store.updatePin(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top', 'hidden']));
             let desktopError = '';
             const wantsVisible = widget.hidden !== true && !store.getDesktopHidden();
             if (wantsVisible) {
@@ -396,7 +421,7 @@ function registerRoutes(ctx) {
           } else if (body.op === 'visibility') {
             const hidden = store.setDesktopHidden(body.hidden === true);
             let desktopError = '';
-            if (!hidden && store.listWidgets().length) {
+            if (!hidden && store.listPins().length) {
               try { await ensureDesktop(); }
               catch (e) { desktopError = String((e && e.message) || e); }
             }
@@ -445,7 +470,7 @@ function registerRoutes(ctx) {
       },
     });
 
-    // Ready-made widget examples for the "Виджет" menu in the note editor.
+    // Ready-made widget examples for the "Виджет" menu in the editor.
     webServer.register({
       kind: 'exact',
       path: '/amadeus-notes/widget-examples',
@@ -478,26 +503,26 @@ function registerRoutes(ctx) {
       },
     });
 
-    webServer.register({
-      kind: 'exact',
-      path: '/amadeus-notes/notes',
-      handler: async (req, res) => {
-        if (req.method === 'GET') { sendJson(res, 200, { ok: true, notes: store.listNotes() }); return; }
-        if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
-        const body = await readJson(req);
-        try {
-          if (body.op === 'create') {
-            sendJson(res, 200, { ok: true, note: store.createNote(pick(body.input, NOTE_INPUT_FIELDS)) });
-          } else if (body.op === 'update') {
-            sendJson(res, 200, { ok: true, note: store.updateNote(body.id, pick(body.patch, NOTE_PATCH_FIELDS)) });
-          } else if (body.op === 'delete') {
-            sendJson(res, 200, { ok: true, note: store.deleteNote(body.id) });
-          } else {
-            sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
-          }
-        } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
-      },
-    });
+    const widgetsHandler = async (req, res) => {
+      if (req.method === 'GET') { sendJson(res, 200, { ok: true, widgets: store.listWidgets() }); return; }
+      if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+      const body = await readJson(req);
+      try {
+        if (body.op === 'create') {
+          sendJson(res, 200, { ok: true, widget: store.createWidget(pick(body.input, WIDGET_INPUT_FIELDS)) });
+        } else if (body.op === 'update') {
+          sendJson(res, 200, { ok: true, widget: store.updateWidget(body.id, pick(body.patch, WIDGET_INPUT_FIELDS)) });
+        } else if (body.op === 'delete') {
+          sendJson(res, 200, { ok: true, widget: store.deleteWidget(body.id) });
+        } else {
+          sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
+        }
+      } catch (e) { sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); }
+    };
+    // /widgets is the route; /notes is the old name kept as an alias for old pages.
+    for (const route of ['/amadeus-notes/widgets', '/amadeus-notes/notes']) {
+      webServer.register({ kind: 'exact', path: route, handler: widgetsHandler });
+    }
   });
 }
 
@@ -505,7 +530,7 @@ function apply(ctx) {
   registerTools(ctx);
   registerRoutes(ctx);
   // Bring back the pinned windows after a DSH restart.
-  if (store.listWidgets().length) ensureDesktop().catch(() => {});
+  if (store.listPins().length) ensureDesktop().catch(() => {});
 }
 
 export { apply, inject, name };

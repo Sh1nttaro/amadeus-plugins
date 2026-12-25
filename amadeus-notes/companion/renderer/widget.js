@@ -1,4 +1,4 @@
-// Desktop widget renderer: draws one pinned note or task, reports its height
+// Desktop widget renderer: draws one pinned widget card or task, reports its height
 // to the main process and asks for unpin / always-on-top changes.
 (function () {
   'use strict';
@@ -8,7 +8,7 @@
   var Md = window.AmadeusMd || { render: function (s) { return String(s || ''); }, hydrateMermaid: function () { return Promise.resolve(false); }, esc: function (s) { return String(s == null ? '' : s); } };
   var esc = Md.esc;
 
-  var NOTE_COLORS = { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#06b6d4', green: '#22c55e', amber: '#f59e0b', rose: '#f43f5e' };
+  var WIDGET_COLORS = { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#06b6d4', green: '#22c55e', amber: '#f59e0b', rose: '#f43f5e' };
   var TYPE = { task: ['Задача', 'task'], story: ['История', 'story'], bug: ['Баг', 'bug'] };
   var PRIO = { lowest: ['⤓ Самый низкий', 'low'], low: ['↓ Низкий', 'low'], medium: ['= Средний', 'med'], high: ['↑ Высокий', 'high'], highest: ['⤒ Критический', 'high'] };
   var STATUS = { todo: ['К выполнению', 'todo'], in_progress: ['В работе', 'prog'], review: ['На проверке', 'review'], done: ['Готово', 'done'] };
@@ -20,7 +20,7 @@
   };
   var ICON_TOP = svg('<path d="M6 2h4l-.6 3.4 2.1 2.1H4.5l2.1-2.1L6 2z"/><path d="M8 7.5V14"/>');
   var ICON_CLOSE = svg('<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/>');
-  var ICON_NOTE = svg('<path d="M3 2.5h10v8L9.5 14H3z"/><path d="M9.5 14v-3.2a.3.3 0 0 1 .3-.3h3.2"/><path d="M5.2 5.4h5.6M5.2 8h3.6"/>', 15);
+  var ICON_WIDGET = svg('<path d="M3 2.5h10v8L9.5 14H3z"/><path d="M9.5 14v-3.2a.3.3 0 0 1 .3-.3h3.2"/><path d="M5.2 5.4h5.6M5.2 8h3.6"/>', 15);
   var ICON_TASK = svg('<rect x="2.5" y="2.5" width="11" height="11" rx="3.2"/><path d="M5.3 8.2l1.9 1.9 3.5-3.8"/>', 15);
   var ICON_CLOCK = svg('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>', 12);
 
@@ -49,8 +49,8 @@
     } catch (e) { return ''; }
   }
 
-  function headHtml(icon, title, subHtml, widget) {
-    var top = widget.top !== false;
+  function headHtml(icon, title, subHtml, pin) {
+    var top = pin.top !== false;
     return '<header class="w-head">' +
       '<span class="w-badge" aria-hidden="true">' + icon + '</span>' +
       '<div class="w-drag"><div class="w-title">' + esc(title) + '</div>' +
@@ -62,9 +62,9 @@
       '</div></header>';
   }
 
-  function bind(widget) {
+  function bind(pin) {
     var topBtn = root.querySelector('.w-top');
-    if (topBtn) topBtn.addEventListener('click', function () { if (api.setTop) api.setTop(widget.top === false); });
+    if (topBtn) topBtn.addEventListener('click', function () { if (api.setTop) api.setTop(pin.top === false); });
     var closeBtn = root.querySelector('.w-close');
     if (closeBtn) closeBtn.addEventListener('click', function () { if (api.remove) api.remove(); });
   }
@@ -77,30 +77,30 @@
     });
   }
 
-  function renderNote(note, widget) {
-    var accent = NOTE_COLORS[note.color] || DEFAULT_ACCENT;
+  function renderWidget(card, pin) {
+    var accent = WIDGET_COLORS[card.color] || DEFAULT_ACCENT;
     var sub = [];
-    if (note.pinned) sub.push('<span class="w-star" title="Закреплено">★</span>');
-    (note.tags || []).slice(0, 4).forEach(function (tag) { sub.push('<span class="w-tag">' + esc(tag) + '</span>'); });
-    var date = fmtDate(note.updated);
+    if (card.pinned) sub.push('<span class="w-star" title="Закреплено">★</span>');
+    (card.tags || []).slice(0, 4).forEach(function (tag) { sub.push('<span class="w-tag">' + esc(tag) + '</span>'); });
+    var date = fmtDate(card.updated);
     if (date) sub.push('<span>' + esc(date) + '</span>');
-    var hasBody = !!(note.body && note.body.trim());
-    // A note with ```widget blocks shows only those widgets on the desktop; otherwise
+    var hasBody = !!(card.body && card.body.trim());
+    // A widget body with ```widget blocks shows only those cards on the desktop; otherwise
     // the whole Markdown body is rendered as before.
-    var widgetsOnly = hasBody && !!(Md.hasWidgets && Md.hasWidgets(note.body));
+    var widgetsOnly = hasBody && !!(Md.hasWidgets && Md.hasWidgets(card.body));
     var body;
-    if (!hasBody) body = '<div class="w-empty">Пустая заметка</div>';
-    else if (widgetsOnly) body = '<div class="w-md w-widgets">' + Md.renderWidgets(note.body) + '</div>';
-    else body = '<div class="w-md">' + Md.render(note.body) + '</div>';
-    root.innerHTML = '<div class="w-card" data-kind="note" style="--w-a:' + accent + '">' +
+    if (!hasBody) body = '<div class="w-empty">Пустой виджет</div>';
+    else if (widgetsOnly) body = '<div class="w-md w-widgets">' + Md.renderWidgets(card.body) + '</div>';
+    else body = '<div class="w-md">' + Md.render(card.body) + '</div>';
+    root.innerHTML = '<div class="w-card" data-kind="widget" style="--w-a:' + accent + '">' +
       '<div class="w-stripe"></div>' +
-      headHtml(ICON_NOTE, note.title || 'Без названия', sub.join(''), widget) +
+      headHtml(ICON_WIDGET, card.title || 'Без названия', sub.join(''), pin) +
       '<div class="w-body">' + body + '</div></div>';
-    bind(widget);
+    bind(pin);
     var changed = Promise.resolve(false);
     if (hasBody && Md.hydrateWidgets) {
       Md.hydrateWidgets(root, {
-        keyPrefix: 'note:' + note.id,
+        keyPrefix: 'widget:' + card.id,
         accent: accent,
         onAction: function (action, blockIndex) {
           if (api.action) api.action({ blockIndex: blockIndex, action: action });
@@ -113,7 +113,7 @@
     if (changed && changed.then) changed.then(function (drawn) { if (drawn) reportHeight(); });
   }
 
-  function renderTask(task, widget) {
+  function renderTask(task, pin) {
     var typeInfo = TYPE[task.type] || TYPE.task;
     var prioInfo = PRIO[task.priority] || PRIO.medium;
     var statusInfo = STATUS[task.status] || STATUS.todo;
@@ -139,13 +139,13 @@
 
     root.innerHTML = '<div class="w-card" data-kind="task" style="--w-a:' + accent + '">' +
       '<div class="w-stripe"></div>' +
-      headHtml(ICON_TASK, task.title || task.key || 'Задача', headSub, widget) +
+      headHtml(ICON_TASK, task.title || task.key || 'Задача', headSub, pin) +
       '<div class="w-body">' +
         row +
         (meta.length ? '<div class="t-meta">' + meta.join('') + '</div>' : '') +
         desc +
       '</div></div>';
-    bind(widget);
+    bind(pin);
     if (desc && Md.hasWidgets && Md.hasWidgets(task.description) && Md.hydrateWidgets) {
       Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false });
     }
@@ -159,7 +159,7 @@
     if (!state || !state.item) { root.innerHTML = ''; reportHeight(); return; }
     var widget = state.widget || {};
     if (state.kind === 'task' || widget.kind === 'task') renderTask(state.item, widget);
-    else renderNote(state.item, widget);
+    else renderWidget(state.item, widget);
   }
 
   if (api.onState) api.onState(render);

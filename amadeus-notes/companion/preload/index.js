@@ -13,6 +13,6 @@ contextBridge.exposeInMainWorld('amadeusNotes', {
   remove: () => ipcRenderer.send('desktop:remove'),
   setTop: (v) => ipcRenderer.send('desktop:top', Boolean(v)),
   refresh: () => ipcRenderer.send('desktop:refresh'),
-  // Interactive note widgets: { blockIndex, action } is applied to notes.json by main.
+  // Interactive widget cards: { blockIndex, action } is applied to widgets.json by main.
   action: (payload) => ipcRenderer.send('desktop:action', payload || {}),
 });

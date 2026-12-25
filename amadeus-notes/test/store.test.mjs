@@ -1,4 +1,4 @@
-// node --test amadeus-notes/test/
+// node --test amadeus-notes/test/store.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,11 +8,12 @@ import {
   createStore,
   normalizeTask,
   applyTaskPatch,
-  normalizeNote,
-  applyNotePatch,
+  normalizeWidget,
+  applyWidgetPatch,
   normalizeLabels,
   normalizeTags,
   defaultStoreDir,
+  WIDGET_KINDS,
 } from '../lib/store.js';
 
 function tempStore() {
@@ -77,9 +78,9 @@ test('invalid enum values fall back instead of corrupting a task', () => {
   const { task: patched, changed } = applyTaskPatch({ ...normalizeTask({ title: 'x' }), status: 'todo' }, { status: 'nonsense' });
   assert.equal(patched.status, 'todo');
   assert.equal(changed, false);
-  const note = applyNotePatch(normalizeNote({ title: 'n' }), { color: 'rainbow', pinned: 'yes' });
-  assert.equal(note.note.color, '');
-  assert.equal(note.note.pinned, false);
+  const widget = applyWidgetPatch(normalizeWidget({ title: 'w' }), { color: 'rainbow', pinned: 'yes' });
+  assert.equal(widget.widget.color, '');
+  assert.equal(widget.widget.pinned, false);
 });
 
 test('deleting a task removes it and keeps the key counter', () => {
@@ -93,132 +94,170 @@ test('deleting a task removes it and keeps the key counter', () => {
   assert.throws(() => store.deleteTask('NT-1'), /не найдена/);
 });
 
-test('notes: create, update, persist and delete', () => {
+test('widgets: create, update, persist and delete', () => {
   const { dir, store } = tempStore();
-  const note = store.createNote({ title: '', body: '# Привет', tags: 'дом, дела', pinned: true, color: 'amber' });
-  assert.equal(note.title, 'Без названия');
-  assert.deepEqual(note.tags, ['дом', 'дела']);
-  assert.equal(note.pinned, true);
-  assert.equal(note.color, 'amber');
+  const widget = store.createWidget({ title: '', body: '# Привет', tags: 'дом, дела', pinned: true, color: 'amber' });
+  assert.equal(widget.title, 'Без названия');
+  assert.deepEqual(widget.tags, ['дом', 'дела']);
+  assert.equal(widget.pinned, true);
+  assert.equal(widget.color, 'amber');
 
-  const updated = store.updateNote(note.id, { title: 'Список покупок', body: '- хлеб\n- молоко', pinned: false });
+  const updated = store.updateWidget(widget.id, { title: 'Список покупок', body: '- хлеб\n- молоко', pinned: false });
   assert.equal(updated.title, 'Список покупок');
   assert.equal(updated.pinned, false);
-  assert.ok(updated.updated >= note.updated);
+  assert.ok(updated.updated >= widget.updated);
 
   const reopened = createStore(dir);
-  assert.equal(reopened.getNote(note.id).body, '- хлеб\n- молоко');
+  assert.equal(reopened.getWidget(widget.id).body, '- хлеб\n- молоко');
 
-  reopened.deleteNote(note.id);
-  assert.equal(reopened.listNotes().length, 0);
-  assert.throws(() => reopened.updateNote(note.id, { title: 'x' }), /не найдена/);
+  reopened.deleteWidget(widget.id);
+  assert.equal(reopened.listWidgets().length, 0);
+  assert.throws(() => reopened.updateWidget(widget.id, { title: 'x' }), /не найден/);
 });
 
 test('the default folder sits under ~/.dsh/storages/amadeus-notes', () => {
   assert.equal(defaultStoreDir('C:/home/u'), path.join('C:/home/u', '.dsh', 'storages', 'amadeus-notes'));
 });
 
-test('the snapshot reads both files and creates them lazily', () => {
+test('the snapshot reads the files and creates them lazily', () => {
   const { dir, store } = tempStore();
-  assert.deepEqual(store.snapshot(), { tasks: [], notes: [], widgets: [], desktopHidden: false });
+  assert.deepEqual(store.snapshot(), { tasks: [], widgets: [], desktop: [], desktopHidden: false });
   assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), false);
   store.createTask({ title: 'x' });
-  store.createNote({ title: 'y' });
+  store.createWidget({ title: 'y' });
   assert.equal(fs.existsSync(path.join(dir, 'tasks.json')), true);
-  assert.equal(fs.existsSync(path.join(dir, 'notes.json')), true);
+  assert.equal(fs.existsSync(path.join(dir, 'widgets.json')), true);
+  assert.equal(fs.existsSync(path.join(dir, 'notes.json')), false);
   const snap = store.snapshot();
   assert.equal(snap.tasks.length, 1);
-  assert.equal(snap.notes.length, 1);
+  assert.equal(snap.widgets.length, 1);
   assert.equal(fs.existsSync(path.join(dir, 'desktop.json')), false);
 });
 
-test('desktop widgets pin a note or a task once and keep their options', () => {
+test('desktop pins: a widget or a task once, with their options', () => {
   const { dir, store } = tempStore();
-  const note = store.createNote({ title: 'Стикер', body: '# hi' });
+  const widget = store.createWidget({ title: 'Стикер', body: '# hi' });
   const task = store.createTask({ title: 'Задача' });
 
-  const w = store.addWidget({ kind: 'note', refId: note.id });
+  const w = store.addPin({ kind: 'widget', refId: widget.id });
   assert.match(w.id, /^w-/);
-  assert.equal(w.kind, 'note');
-  assert.equal(w.refId, note.id);
+  assert.equal(w.kind, 'widget');
+  assert.equal(w.refId, widget.id);
   assert.equal(w.top, true);
   assert.equal(w.w, 340);
   assert.equal(w.h, 220);
   assert.equal(w.x, null);
 
-  // pinning the same item again returns the same widget instead of a duplicate
-  const again = store.addWidget({ kind: 'note', refId: note.id });
+  // pinning the same item again returns the same pin instead of a duplicate
+  const again = store.addPin({ kind: 'widget', refId: widget.id });
   assert.equal(again.id, w.id);
-  assert.equal(store.listWidgets().length, 1);
+  assert.equal(store.listPins().length, 1);
 
-  const tw = store.addWidget({ kind: 'task', refId: task.id, x: 100.4, y: 50.6, top: false });
+  const tw = store.addPin({ kind: 'task', refId: task.id, x: 100.4, y: 50.6, top: false });
   assert.equal(tw.x, 100);
   assert.equal(tw.y, 51);
   assert.equal(tw.top, false);
   assert.equal(tw.w, 320);
 
-  assert.throws(() => store.addWidget({ kind: 'note', refId: 'nope' }), /не найдена/);
-  assert.throws(() => store.addWidget({ kind: 'task', refId: 'NT-99' }), /не найдена/);
-  assert.throws(() => store.addWidget({ kind: 'window', refId: note.id }), /kind/);
+  assert.throws(() => store.addPin({ kind: 'widget', refId: 'nope' }), /не найден/);
+  assert.throws(() => store.addPin({ kind: 'task', refId: 'NT-99' }), /не найдена/);
+  assert.throws(() => store.addPin({ kind: 'window', refId: widget.id }), /kind/);
+  // the old kind name is no longer accepted
+  assert.throws(() => store.addPin({ kind: 'note', refId: widget.id }), /kind/);
 
-  const moved = store.updateWidget(w.id, { x: 10, y: 20, w: 400, h: 300, top: false, id: 'hack' });
+  const moved = store.updatePin(w.id, { x: 10, y: 20, w: 400, h: 300, top: false, id: 'hack' });
   assert.equal(moved.id, w.id);
   assert.equal(moved.x, 10);
   assert.equal(moved.y, 20);
   assert.equal(moved.w, 400);
   assert.equal(moved.h, 300);
   assert.equal(moved.top, false);
-  assert.throws(() => store.updateWidget('w-missing', { x: 1 }), /не найден/);
+  assert.throws(() => store.updatePin('w-missing', { x: 1 }), /не найден/);
 
   const reopened = createStore(dir);
-  assert.deepEqual(reopened.listWidgets().map((x) => x.id), [w.id, tw.id]);
+  assert.deepEqual(reopened.listPins().map((x) => x.id), [w.id, tw.id]);
   assert.equal(fs.existsSync(path.join(dir, 'desktop.json')), true);
 
-  assert.equal(store.removeWidget(w.id).id, w.id);
-  assert.equal(store.removeWidget(w.id), null);
-  assert.deepEqual(store.listWidgets().map((x) => x.id), [tw.id]);
+  assert.equal(store.removePin(w.id).id, w.id);
+  assert.equal(store.removePin(w.id), null);
+  assert.deepEqual(store.listPins().map((x) => x.id), [tw.id]);
 });
 
-test('the desktop drawer switch hides widgets without unpinning them', () => {
+test('the desktop drawer switch hides windows without unpinning them', () => {
   const { dir, store } = tempStore();
-  const note = store.createNote({ title: 'Стикер' });
-  const w = store.addWidget({ kind: 'note', refId: note.id });
+  const widget = store.createWidget({ title: 'Стикер' });
+  const w = store.addPin({ kind: 'widget', refId: widget.id });
   assert.equal(store.getDesktopHidden(), false);
 
-  // master switch off: widgets stay in desktop.json, snapshot flags the hidden state
+  // master switch off: pins stay in desktop.json, snapshot flags the hidden state
   assert.equal(store.setDesktopHidden(true), true);
   assert.equal(store.getDesktopHidden(), true);
   assert.equal(store.snapshot().desktopHidden, true);
-  assert.equal(store.listWidgets().length, 1);
+  assert.equal(store.listPins().length, 1);
 
-  // per-widget flag does not touch the master switch
-  assert.equal(store.updateWidget(w.id, { hidden: true }).hidden, true);
-  assert.equal(store.updateWidget(w.id, { hidden: false }).hidden, false);
+  // per-pin flag does not touch the master switch
+  assert.equal(store.updatePin(w.id, { hidden: true }).hidden, true);
+  assert.equal(store.updatePin(w.id, { hidden: false }).hidden, false);
 
   // pins and edits made while hidden keep the master switch as it was
   const task = store.createTask({ title: 'Задача' });
-  store.addWidget({ kind: 'task', refId: task.id });
-  store.updateWidget(w.id, { x: 5 });
+  store.addPin({ kind: 'task', refId: task.id });
+  store.updatePin(w.id, { x: 5 });
   const reopened = createStore(dir);
   assert.equal(reopened.getDesktopHidden(), true);
-  assert.equal(reopened.listWidgets().length, 2);
+  assert.equal(reopened.listPins().length, 2);
 
   assert.equal(store.setDesktopHidden(false), false);
   assert.equal(createStore(dir).getDesktopHidden(), false);
 });
 
-test('deleting a note or a task also unpins its desktop widget', () => {
+test('deleting a widget or a task also unpins its desktop window', () => {
   const { store } = tempStore();
-  const note = store.createNote({ title: 'Стикер' });
+  const widget = store.createWidget({ title: 'Стикер' });
   const task = store.createTask({ title: 'Задача' });
   const other = store.createTask({ title: 'Остаётся' });
-  const noteW = store.addWidget({ kind: 'note', refId: note.id });
-  store.addWidget({ kind: 'task', refId: task.id });
-  const kept = store.addWidget({ kind: 'task', refId: other.id });
+  const widgetPin = store.addPin({ kind: 'widget', refId: widget.id });
+  store.addPin({ kind: 'task', refId: task.id });
+  const kept = store.addPin({ kind: 'task', refId: other.id });
 
   store.deleteTask(task.id);
-  assert.deepEqual(store.listWidgets().map((x) => x.id).sort(), [noteW.id, kept.id].sort());
+  assert.deepEqual(store.listPins().map((x) => x.id).sort(), [widgetPin.id, kept.id].sort());
 
-  store.deleteNote(note.id);
-  assert.deepEqual(store.listWidgets().map((x) => x.id), [kept.id]);
+  store.deleteWidget(widget.id);
+  assert.deepEqual(store.listPins().map((x) => x.id), [kept.id]);
+});
+
+test('legacy notes.json and kind "note" pins are migrated on first read', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amadeus-notes-legacy-'));
+  const legacyWidget = {
+    id: '6dc5aeb9-0000-4000-8000-000000000001',
+    title: 'Старый виджет',
+    body: '# Привет\n\n```widget\n{ "type": "quote", "text": "…" }\n```',
+    tags: ['a'],
+    pinned: false,
+    color: 'blue',
+    created: '2026-01-01T00:00:00.000Z',
+    updated: '2026-01-01T00:00:00.000Z',
+  };
+  fs.writeFileSync(path.join(dir, 'notes.json'), JSON.stringify({ version: 1, notes: [legacyWidget] }, null, 2));
+  fs.writeFileSync(path.join(dir, 'desktop.json'), JSON.stringify({
+    version: 1,
+    hidden: false,
+    widgets: [{ id: 'w-11111111', kind: 'note', refId: legacyWidget.id, x: 10, y: 20, w: 340, h: 220, top: true, created: '2026-01-01T00:00:00.000Z' }],
+  }, null, 2));
+
+  const store = createStore(dir);
+  assert.deepEqual(store.listWidgets().map((w) => w.id), [legacyWidget.id]);
+  assert.equal(store.getWidget(legacyWidget.id).title, 'Старый виджет');
+  assert.deepEqual(store.listPins().map((p) => ({ id: p.id, kind: p.kind })), [{ id: 'w-11111111', kind: 'widget' }]);
+  assert.equal(WIDGET_KINDS.includes('note'), false);
+
+  // files on disk were rewritten under the new names
+  assert.equal(fs.existsSync(path.join(dir, 'widgets.json')), true);
+  assert.equal(fs.existsSync(path.join(dir, 'notes.json')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'notes.json.migrated')), true);
+  const desktop = JSON.parse(fs.readFileSync(path.join(dir, 'desktop.json'), 'utf8'));
+  assert.equal(desktop.widgets[0].kind, 'widget');
+  const cards = JSON.parse(fs.readFileSync(path.join(dir, 'widgets.json'), 'utf8'));
+  assert.deepEqual(cards.widgets.map((w) => w.id), [legacyWidget.id]);
 });

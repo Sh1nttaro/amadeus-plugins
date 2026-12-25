@@ -141,7 +141,7 @@ body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-syst
 /* rendered markdown */
 .w-md {
   font-size: 13px; line-height: 1.62; color: var(--w-text-2); overflow-wrap: anywhere;
-  /* Palette handed to the note widgets (widgetbox.js reads --aw-*). */
+  /* Palette handed to the widget cards (widgetbox.js reads --aw-*). */
   --aw-panel: var(--w-bg);
   --aw-ink: var(--w-text);
   --aw-ink2: var(--w-text-2);

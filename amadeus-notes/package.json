@@ -1,7 +1,7 @@
 {
   "name": "amadeus-notes",
   "version": "1.0.0",
-  "description": "Jira-like task manager and styled notes as one DSH plugin: a page under Plugins with Tasks and Notes tabs, plus agent tools.",
+  "description": "Jira-like task manager and widgets (Markdown cards that display things, with ```widget blocks) as one DSH plugin: a page under Plugins with Tasks and Widgets tabs, plus agent tools.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
