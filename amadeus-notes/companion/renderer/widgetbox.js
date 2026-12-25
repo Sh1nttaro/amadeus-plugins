@@ -24,6 +24,23 @@
   ];
   var ACCENTS = { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#06b6d4', green: '#22c55e', amber: '#f59e0b', rose: '#f43f5e' };
   var DEFAULT_ACCENT = '#4d6bfe';
+  // Block style (spec.style) and widget themes: a small whitelist of safe knobs.
+  var FONTS = ['sans', 'mono', 'serif'];
+  var SURFACES = ['default', 'plain', 'soft', 'glass', 'neon'];
+  var ALIGNS = ['left', 'center'];
+  var SCALE_MIN = 0.85;
+  var SCALE_MAX = 1.5;
+  var RADIUS_MIN = 0;
+  var RADIUS_MAX = 28;
+  // Widget theme presets: defaults for every card of a widget; a block's own `style` overrides them.
+  var THEMES = {
+    default: { surface: 'default', font: 'sans', radius: 16 },
+    minimal: { surface: 'plain', font: 'sans', radius: 12 },
+    glass: { surface: 'glass', font: 'sans', radius: 18 },
+    terminal: { surface: 'plain', font: 'mono', radius: 10 },
+    neon: { surface: 'neon', font: 'sans', radius: 16 }
+  };
+  var STYLE_CLASSES = ['aw-font-mono', 'aw-font-serif', 'aw-surface-plain', 'aw-surface-soft', 'aw-surface-glass', 'aw-surface-neon', 'aw-align-center'];
 
   // ---------------------------------------------------------------- pure helpers
   function parseSpec(source) {
@@ -681,13 +698,89 @@
     return { total: total, done: done, ratio: total ? done / total : 0 };
   }
 
+  /** '#rrggbb' or an accent palette name -> resolved colour, '' when unknown. */
+  function accentValue(raw) {
+    if (typeof raw !== 'string') return '';
+    var s = raw.trim();
+    if (ACCENTS[s]) return ACCENTS[s];
+    if (/^#[0-9a-fA-F]{3,8}$/.test(s)) return s;
+    return '';
+  }
+
   function resolveAccent(spec, opts) {
+    // `style.accent` wins over the legacy top-level `accent`.
+    var style = spec && spec.style && typeof spec.style === 'object' && !Array.isArray(spec.style) ? spec.style : null;
+    var styled = style ? accentValue(style.accent) : '';
+    if (styled) return styled;
     var raw = spec && spec.accent;
     if (typeof raw === 'string') {
       if (ACCENTS[raw]) return ACCENTS[raw];
       if (/^#[0-9a-fA-F]{3,8}$/.test(raw)) return raw;
     }
     return (opts && opts.accent) || DEFAULT_ACCENT;
+  }
+
+  /** Theme preset by name (unknown names fall back to `default`). */
+  function themeOf(name) {
+    var n = String(name == null ? '' : name).trim().toLowerCase();
+    var t = THEMES[n] || THEMES.default;
+    return { name: THEMES[n] ? n : 'default', surface: t.surface, font: t.font, radius: t.radius };
+  }
+
+  /** Normalizes `spec.style` ({ accent, font, scale, surface, radius, align }); bad values are dropped. */
+  function normalizeBlockStyle(spec) {
+    var raw = spec && spec.style;
+    var out = { accent: '', font: '', scale: null, surface: '', radius: null, align: '' };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    if (typeof raw.accent === 'string') {
+      var a = raw.accent.trim();
+      if (ACCENTS[a] || /^#[0-9a-fA-F]{3,8}$/.test(a)) out.accent = a;
+    }
+    if (typeof raw.font === 'string') {
+      var f = raw.font.trim().toLowerCase();
+      if (FONTS.indexOf(f) >= 0) out.font = f;
+    }
+    if (raw.scale !== undefined && raw.scale !== null && raw.scale !== '') {
+      var s = Number(raw.scale);
+      if (Number.isFinite(s)) out.scale = Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, s)) * 100) / 100;
+    }
+    if (typeof raw.surface === 'string') {
+      var sf = raw.surface.trim().toLowerCase();
+      if (SURFACES.indexOf(sf) >= 0) out.surface = sf;
+    }
+    if (raw.radius !== undefined && raw.radius !== null && raw.radius !== '') {
+      var r = Number(raw.radius);
+      if (Number.isFinite(r)) out.radius = Math.max(RADIUS_MIN, Math.min(RADIUS_MAX, Math.round(r)));
+    }
+    if (typeof raw.align === 'string') {
+      var al = raw.align.trim().toLowerCase();
+      if (ALIGNS.indexOf(al) >= 0) out.align = al;
+    }
+    return out;
+  }
+
+  /** Applies block `style` (with the widget theme as defaults) to a rendered `.aw` card root. */
+  function applyBlockStyle(root, spec, opts) {
+    if (!root || !root.style) return;
+    var st = normalizeBlockStyle(spec);
+    var theme = themeOf(opts && opts.theme);
+    var widgetFont = opts && typeof opts.font === 'string' ? opts.font.trim().toLowerCase() : '';
+    var font = st.font || widgetFont || theme.font;
+    if (FONTS.indexOf(font) < 0) font = 'sans';
+    var surface = st.surface || theme.surface || 'default';
+    if (SURFACES.indexOf(surface) < 0) surface = 'default';
+    var radius = st.radius !== null ? st.radius : theme.radius;
+    if (root.classList) {
+      for (var i = 0; i < STYLE_CLASSES.length; i += 1) root.classList.remove(STYLE_CLASSES[i]);
+      if (font === 'mono') root.classList.add('aw-font-mono');
+      else if (font === 'serif') root.classList.add('aw-font-serif');
+      if (surface !== 'default') root.classList.add('aw-surface-' + surface);
+      if (st.align === 'center') root.classList.add('aw-align-center');
+    }
+    if (radius !== null && radius !== undefined) root.style.borderRadius = radius + 'px';
+    // The card scale is block-only: the widget scale zooms the whole Markdown container.
+    if (st.scale !== null && Math.abs(st.scale - 1) > 0.001) root.style.zoom = String(st.scale);
+    else if (root.style.removeProperty) root.style.removeProperty('zoom');
   }
 
   function summarize(body) {
@@ -1101,6 +1194,14 @@
     '.aw{position:relative;margin:0;padding:14px 16px;border-radius:16px;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 26%,var(--aw-line,rgba(15,17,21,.10)));background:linear-gradient(160deg,color-mix(in srgb,var(--aw-a,#4d6bfe) 9%,var(--aw-panel,#fff)) 0%,var(--aw-panel,#fff) 72%);color:var(--aw-ink,#15171c);font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;box-sizing:border-box;opacity:0;transform:translateY(4px);transition:opacity .26s ease,transform .26s ease}',
     '.aw.aw-in{opacity:1;transform:none}',
     '.aw *{box-sizing:border-box}',
+    // block style (`style`): surface, font, alignment (radius/scale are set inline by applyBlockStyle)
+    '.aw-surface-plain{background:transparent;border-color:var(--aw-line,rgba(15,17,21,.10));box-shadow:none}',
+    '.aw-surface-soft{background:color-mix(in srgb,var(--aw-a,#4d6bfe) 5%,var(--aw-panel,#fff));border-color:transparent}',
+    '.aw-surface-glass{background:color-mix(in srgb,var(--aw-panel,#fff) 60%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.2);backdrop-filter:blur(14px) saturate(1.2);border-color:color-mix(in srgb,var(--aw-a,#4d6bfe) 24%,transparent)}',
+    '.aw-surface-neon{background:linear-gradient(160deg,color-mix(in srgb,var(--aw-a,#4d6bfe) 22%,var(--aw-panel,#fff)),var(--aw-panel,#fff) 78%);border-color:color-mix(in srgb,var(--aw-a,#4d6bfe) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--aw-a,#4d6bfe) 22%,transparent),0 10px 32px color-mix(in srgb,var(--aw-a,#4d6bfe) 26%,transparent)}',
+    '.aw-font-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}',
+    '.aw-font-serif{font-family:Georgia,"Times New Roman",serif}',
+    '.aw-align-center{text-align:center}',
     '.aw-title{font-size:14px;font-weight:650;letter-spacing:-.01em;line-height:1.3;margin-bottom:10px}',
     '.aw-title:empty{display:none}',
     '.aw-empty{font-size:12px;line-height:1.45;color:var(--aw-muted,#8b909e);padding:2px 0}',
@@ -3761,6 +3862,7 @@
     else if (TYPES.indexOf(parsed.spec.type) < 0) view = createUnknownView(parsed.spec.type);
     else view = FACTORIES[parsed.spec.type](parsed.spec, state, prev);
 
+    if (parsed.spec && view.el) applyBlockStyle(view.el, parsed.spec, state.opts);
     host.appendChild(view.el);
     host.__aw = {
       view: view,
@@ -3795,6 +3897,7 @@
           if (next.key && !st.key) st.key = next.key;
         }
         st.view.update(parsed.spec);
+        applyBlockStyle(st.view.el, parsed.spec, st.opts);
         if (st.key) memory[st.key] = parsed.spec;
         return;
       }
@@ -3883,6 +3986,10 @@
     toFileUrl: toFileUrl,
     resolveMedia: resolveMedia,
     resolveAccent: resolveAccent,
+    THEMES: THEMES,
+    themeOf: themeOf,
+    normalizeBlockStyle: normalizeBlockStyle,
+    applyBlockStyle: applyBlockStyle,
     summarize: summarize,
     applyAction: applyAction,
     applyActionToBody: applyActionToBody,

@@ -27,8 +27,13 @@ const RENDERER_DIR = path.join(__dirname, 'renderer');
 const WIDGET_HTML = path.join(RENDERER_DIR, 'widget.html');
 // Pure helpers from the shared widget renderer (parsing, applying a click to the JSON).
 const WidgetBox = require(path.join(RENDERER_DIR, 'widgetbox.js'));
+// Window size limits (same range the page clamps to in lib/store.js): width and the
+// height the user drags to; an auto-height window can shrink to MIN_H to fit its content.
+const MIN_W = 240;
+const MAX_W = 900;
 const MIN_H = 72;
-const MAX_H = 560;
+const MANUAL_MIN_H = 120;
+const MAX_H = 900;
 const POLL_MS = 600;
 // Text documents (Markdown notes, Mermaid, logs…) a "document" widget shows / edits.
 const DOC_TEXT_MAX = 2 * 1024 * 1024;
@@ -42,6 +47,7 @@ app.setPath('userData', path.join(os.tmpdir(), 'amadeus-notes-desktop'));
 const windows = new Map();        // widget id -> BrowserWindow
 const sent = new Map();           // widget id -> last JSON sent to the renderer
 const ready = new Set();          // widget ids whose renderer fired ready-to-show
+const resizingAt = new Map();     // widget id -> last drag-resize timestamp (sync must not fight it)
 let widgets = [];                 // local view of desktop.json
 let desktopHidden = false;        // master switch: hide every widget without unpinning
 let lastDesktopRaw = '';
@@ -197,6 +203,36 @@ function shouldShow(widget) {
   return !desktopHidden && !!widget && widget.hidden !== true;
 }
 
+/** autoH (default): the window height follows its content; false = the saved `h` is a manual size. */
+function pinAutoH(pin) {
+  return !pin || pin.autoH !== false;
+}
+
+function clampNumber(value, min, max) {
+  return Math.min(max, Math.max(min, Math.round(Number(value))));
+}
+
+/** Size limits inside the work area of the display the window sits on (keeps resize on screen). */
+function pinLimits(bounds) {
+  const area = bounds ? screen.getDisplayMatching(bounds).workArea : screen.getPrimaryDisplay().workArea;
+  return {
+    area,
+    maxW: Math.min(MAX_W, Math.max(MIN_W, area.width)),
+    maxH: Math.min(MAX_H, Math.max(MIN_H, area.height)),
+  };
+}
+
+/** Width/height of a pin, clamped to the allowed range and to the work area. */
+function pinSize(pin, bounds) {
+  const limits = pinLimits(bounds);
+  return {
+    w: clampNumber(Number(pin && pin.w) || 340, MIN_W, limits.maxW),
+    h: pinAutoH(pin)
+      ? clampNumber(Number(pin && pin.h) || 200, MIN_H, limits.maxH)
+      : clampNumber(Number(pin && pin.h) || 220, MANUAL_MIN_H, limits.maxH),
+  };
+}
+
 // ---------------------------------------------------------------- items
 function readItems() {
   const widgets = readWidgetsData().widgets;
@@ -232,8 +268,9 @@ function createWindow(widget) {
   const pos = Number.isFinite(widget.x) && Number.isFinite(widget.y)
     ? { x: Math.round(widget.x), y: Math.round(widget.y) }
     : defaultPosition(widget);
-  const width = Math.max(240, Math.min(720, Number(widget.w) || 340));
-  const height = Math.max(MIN_H, Math.min(MAX_H, Number(widget.h) || 200));
+  const size = pinSize(widget, { x: pos.x, y: pos.y, width: 1, height: 1 });
+  const width = size.w;
+  const height = size.h;
   if (!Number.isFinite(widget.x) || !Number.isFinite(widget.y)) {
     patchOnDisk(widget.id, pos);
     widget = Object.assign({}, widget, pos);
@@ -322,6 +359,9 @@ function registerIpc() {
     if (!found) return;
     const win = found.win;
     if (win.isDestroyed()) return;
+    const cur = widgets.find((x) => x.id === found.id);
+    // The user picked a height (drag or the desktop drawer): content must not resize it.
+    if (cur && !pinAutoH(cur)) return;
     const next = Math.max(MIN_H, Math.min(MAX_H, Math.ceil(Number(h) || 0)));
     const b = win.getBounds();
     dbg('height ' + found.id + ' ' + Math.ceil(Number(h) || 0) + ' -> ' + next + ' bounds=' + JSON.stringify(b));
@@ -330,8 +370,37 @@ function registerIpc() {
     // Keep the bottom edge inside the work area when the content grows.
     const y = Math.min(b.y, Math.max(area.y, area.y + area.height - next));
     win.setBounds({ x: b.x, y, width: b.width, height: next });
-    const cur = widgets.find((x) => x.id === found.id);
     if (cur && cur.h !== next) patchOnDisk(found.id, { h: next });
+  });
+
+  // Drag-resize from the window's own grips: width only, or width+height (manual height).
+  // `{ autoH: true }` (double-click on the corner / the drawer's «Авто») hands the height back to the content.
+  ipcMain.on('desktop:resize', (e, size) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    const win = found.win;
+    if (win.isDestroyed()) return;
+    const p = size && typeof size === 'object' ? size : {};
+    const b = win.getBounds();
+    const limits = pinLimits(b);
+    const cur = widgets.find((x) => x.id === found.id);
+    const next = { w: b.width, h: b.height, autoH: pinAutoH(cur) };
+    if (typeof p.w === 'number' && Number.isFinite(p.w)) next.w = clampNumber(p.w, MIN_W, limits.maxW);
+    if (typeof p.h === 'number' && Number.isFinite(p.h)) {
+      next.h = clampNumber(p.h, MANUAL_MIN_H, limits.maxH);
+      next.autoH = false;
+    }
+    if (typeof p.autoH === 'boolean') next.autoH = p.autoH;
+    if (next.w !== b.width || next.h !== b.height) {
+      const x = Math.max(limits.area.x, Math.min(b.x, limits.area.x + limits.area.width - next.w));
+      const y = Math.max(limits.area.y, Math.min(b.y, limits.area.y + limits.area.height - next.h));
+      win.setBounds({ x, y, width: next.w, height: next.h });
+    }
+    resizingAt.set(found.id, Date.now());
+    if (cur && (cur.w !== next.w || cur.h !== next.h || pinAutoH(cur) !== next.autoH)) {
+      dbg('resize ' + found.id + ' ' + next.w + 'x' + next.h + ' autoH=' + next.autoH);
+      patchOnDisk(found.id, { w: next.w, h: next.h, autoH: next.autoH });
+    }
   });
 
   ipcMain.on('desktop:remove', (e) => {
@@ -378,7 +447,7 @@ function sendState(id, widget, items, force) {
   if (!win || win.isDestroyed()) return;
   const item = items.get(widget.kind + ':' + widget.refId) || null;
   const payload = {
-    widget: { id: widget.id, kind: widget.kind, refId: widget.refId, top: widget.top !== false },
+    widget: { id: widget.id, kind: widget.kind, refId: widget.refId, top: widget.top !== false, autoH: pinAutoH(widget) },
     item,
     kind: widget.kind,
     // Where this window resolves "local:<name>" and that local paths are allowed here.
@@ -391,6 +460,23 @@ function sendState(id, widget, items, force) {
 }
 
 // ---------------------------------------------------------------- reconcile
+/** Applies a size set elsewhere (the desktop drawer in DSH or on the phone) to a live window. */
+function applySizeFromPin(win, widget) {
+  if (!win || win.isDestroyed()) return;
+  if (Date.now() - (resizingAt.get(widget.id) || 0) < 400) return; // the user is dragging the grip right now
+  const b = win.getBounds();
+  const want = pinSize(widget, b);
+  // With autoH the height belongs to the content; only the width can come from the pin.
+  const wantH = pinAutoH(widget) ? b.height : want.h;
+  // 1px slack: Windows rounds window bounds to physical pixels on scaled displays.
+  if (Math.abs(b.width - want.w) <= 1 && Math.abs(b.height - wantH) <= 1) return;
+  const area = pinLimits(b).area;
+  const x = Math.max(area.x, Math.min(b.x, area.x + area.width - want.w));
+  const y = Math.max(area.y, Math.min(b.y, area.y + area.height - wantH));
+  win.setBounds({ x, y, width: want.w, height: wantH });
+  dbg('size from disk ' + widget.id + ' ' + want.w + 'x' + wantH);
+}
+
 function sync() {
   const desktop = readDesktop();
   desktopHidden = desktop.hidden;
@@ -431,6 +517,7 @@ function sync() {
           dbg('hidden ' + widget.kind + ' ' + widget.id + ' (switch off)');
         }
       }
+      applySizeFromPin(current, widget);
       sendState(widget.id, widget, items, false);
     }
   }

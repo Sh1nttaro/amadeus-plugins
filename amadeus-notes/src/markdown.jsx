@@ -114,7 +114,7 @@ export function loadWidgetExamples() {
 }
 
 /** One ```widget block: draws the card, sends clicks back through onAction. */
-export function WidgetCard({ source, onAction, onDocumentAction, accent, interactive }) {
+export function WidgetCard({ source, onAction, onDocumentAction, accent, interactive, theme, font }) {
   const hostRef = useRef(null);
   const sourceRef = useRef(source || "");
   sourceRef.current = source || "";
@@ -126,10 +126,17 @@ export function WidgetCard({ source, onAction, onDocumentAction, accent, interac
   interactiveRef.current = interactive !== false;
   const accentRef = useRef(accent);
   accentRef.current = accent;
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const fontRef = useRef(font);
+  fontRef.current = font;
   const [err, setErr] = useState("");
 
   const options = () => ({
     accent: accentRef.current || undefined,
+    // Widget theme/font: widgetbox uses them as defaults for every card (block `style` wins).
+    theme: themeRef.current || undefined,
+    font: fontRef.current || undefined,
     interactive: interactiveRef.current,
     // local:<name> media is served by the plugin route; raw file paths stay desktop-only.
     media: { base: API_MEDIA + "/", files: false },
@@ -160,7 +167,7 @@ export function WidgetCard({ source, onAction, onDocumentAction, accent, interac
     if (!W || !host || typeof W.update !== "function") return;
     try { W.update(host, source || "", options()); }
     catch (e) { setErr(String((e && e.message) || e)); }
-  }, [source, accent]);
+  }, [source, accent, theme, font]);
 
   useEffect(() => () => {
     const host = hostRef.current;
@@ -249,6 +256,8 @@ export function renderMarkdown(source, opts) {
             key={"b" + k}
             source={"```widget\n" + codeLines.join("\n") + "\n```"}
             accent={opts && opts.accent ? opts.accent : undefined}
+            theme={opts && opts.theme ? opts.theme : undefined}
+            font={opts && opts.font ? opts.font : undefined}
             interactive={!!(opts && opts.onWidgetAction)}
             onAction={opts && opts.onWidgetAction ? (action) => opts.onWidgetAction(wIndex, action) : null}
             onDocumentAction={opts && opts.onDocumentAction ? opts.onDocumentAction : null}

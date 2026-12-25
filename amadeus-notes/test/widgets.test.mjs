@@ -429,10 +429,59 @@ test('accents fall back from the widget to the note color', () => {
   assert.equal(resolveAccent(null, null), '#4d6bfe');
 });
 
+test('block style: whitelisted knobs are normalized, clamped and bad values dropped', () => {
+  const empty = { accent: '', font: '', scale: null, surface: '', radius: null, align: '' };
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({}), empty);
+  assert.deepEqual(WidgetBox.normalizeBlockStyle(null), empty);
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({ style: 'neon' }), empty);
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({ style: ['neon'] }), empty);
+
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({
+    style: { accent: 'green', font: 'MONO', scale: 1.2, surface: 'Glass', radius: 18, align: 'center' },
+  }), { accent: 'green', font: 'mono', scale: 1.2, surface: 'glass', radius: 18, align: 'center' });
+
+  // unknown / hostile values are ignored instead of reaching CSS
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({
+    style: { accent: 'rainbow', font: 'comic", background:url(x)', scale: 'big', surface: 'metal', radius: 'huge', align: 'justify' },
+  }), empty);
+  assert.deepEqual(WidgetBox.normalizeBlockStyle({
+    style: { accent: 'url(javascript:alert(1))', font: 'sans;display:none' },
+  }), empty);
+
+  // clamping
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { scale: 9 } }).scale, 1.5);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { scale: 0.1 } }).scale, 0.85);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { scale: '1.234' } }).scale, 1.23);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { radius: -10 } }).radius, 0);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { radius: 99 } }).radius, 28);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { radius: 12.6 } }).radius, 13);
+  assert.equal(WidgetBox.normalizeBlockStyle({ style: { accent: '#ABCDEF' } }).accent, '#ABCDEF');
+
+  // style.accent overrides the legacy top-level accent and the widget colour
+  assert.equal(resolveAccent({ accent: 'green', style: { accent: 'rose' } }, { accent: '#123456' }), '#f43f5e');
+  assert.equal(resolveAccent({ accent: 'green', style: { accent: '#ABCDEF' } }, { accent: '#123456' }), '#ABCDEF');
+  assert.equal(resolveAccent({ accent: 'green', style: { accent: 'rainbow' } }, { accent: '#123456' }), '#22c55e');
+  assert.equal(resolveAccent({ style: { accent: 'cyan' } }, {}), '#06b6d4');
+});
+
+test('widget themes are presets of surface, font and radius', () => {
+  assert.deepEqual(Object.keys(WidgetBox.THEMES).sort(), ['default', 'glass', 'minimal', 'neon', 'terminal']);
+  assert.deepEqual(WidgetBox.themeOf('terminal'), { name: 'terminal', surface: 'plain', font: 'mono', radius: 10 });
+  assert.deepEqual(WidgetBox.themeOf('Glass'), { name: 'glass', surface: 'glass', font: 'sans', radius: 18 });
+  assert.deepEqual(WidgetBox.themeOf('neon'), { name: 'neon', surface: 'neon', font: 'sans', radius: 16 });
+  assert.deepEqual(WidgetBox.themeOf('minimal'), { name: 'minimal', surface: 'plain', font: 'sans', radius: 12 });
+  assert.deepEqual(WidgetBox.themeOf('nonsense'), { name: 'default', surface: 'default', font: 'sans', radius: 16 });
+  assert.deepEqual(WidgetBox.themeOf(''), { name: 'default', surface: 'default', font: 'sans', radius: 16 });
+  assert.deepEqual(WidgetBox.themeOf(null), { name: 'default', surface: 'default', font: 'sans', radius: 16 });
+});
+
 test('the agent guide documents every type with a ready example', () => {
   const full = widgetGuide();
   assert.match(full, /widgets_guide|```widget/);
   assert.match(full, /widgets_action/);
+  assert.match(full, /"style"/, 'guide documents the per-block style');
+  assert.match(full, /"surface": "neon"/);
+  assert.match(full, /Оформление виджета целиком/);
   for (const type of WIDGET_TYPES) {
     assert.ok(full.includes('"type": "' + type + '"'), 'guide has an example for ' + type);
   }

@@ -344,6 +344,35 @@ test('widgets: create, update, persist and delete', () => {
   assert.throws(() => reopened.updateWidget(widget.id, { title: 'x' }), /не найден/);
 });
 
+test('widgets: theme, font and text scale are normalized and clamped', () => {
+  const { dir, store } = tempStore();
+  const plain = store.createWidget({ title: 'Обычный' });
+  assert.equal(plain.theme, '');
+  assert.equal(plain.font, '');
+  assert.equal(plain.scale, 1);
+
+  const styled = store.createWidget({ title: 'Неон', theme: 'neon', font: 'mono', scale: 9 });
+  assert.equal(styled.theme, 'neon');
+  assert.equal(styled.font, 'mono');
+  assert.equal(styled.scale, 1.5, 'scale clamps to 0.85..1.5');
+
+  const patched = store.updateWidget(styled.id, { theme: 'glass', font: 'nonsense', scale: 0.2 });
+  assert.equal(patched.theme, 'glass');
+  assert.equal(patched.font, '', 'an unknown font clears instead of failing');
+  assert.equal(patched.scale, 0.85);
+
+  const direct = applyWidgetPatch(normalizeWidget({ theme: 'nonsense', font: 'serif', scale: '1.25' }), { scale: 1.33 });
+  assert.equal(direct.widget.theme, '');
+  assert.equal(direct.widget.font, 'serif');
+  assert.equal(direct.widget.scale, 1.33);
+  assert.equal(direct.changed, true);
+  assert.equal(applyWidgetPatch(direct.widget, { scale: 1.33 }).changed, false, 'an unchanged patch is a no-op');
+
+  const reopened = createStore(dir);
+  assert.equal(reopened.getWidget(styled.id).theme, 'glass');
+  assert.equal(reopened.getWidget(styled.id).scale, 0.85);
+});
+
 test('the default folder sits under ~/.dsh/storages/amadeus-notes', () => {
   assert.equal(defaultStoreDir('C:/home/u'), path.join('C:/home/u', '.dsh', 'storages', 'amadeus-notes'));
 });
@@ -410,6 +439,33 @@ test('desktop pins: a widget or a task once, with their options', () => {
   assert.equal(store.removePin(w.id).id, w.id);
   assert.equal(store.removePin(w.id), null);
   assert.deepEqual(store.listPins().map((x) => x.id), [tw.id]);
+});
+
+test('desktop pins: window size is clamped and autoH remembers a manual height', () => {
+  const { dir, store } = tempStore();
+  const widget = store.createWidget({ title: 'Стикер' });
+  const w = store.addPin({ kind: 'widget', refId: widget.id });
+  assert.equal(w.autoH, true);
+
+  // addPin clamps to the allowed range (the companion and the drawer share it)
+  const task = store.createTask({ title: 'Задача' });
+  const tw = store.addPin({ kind: 'task', refId: task.id, w: 50, h: 9999, autoH: false });
+  assert.equal(tw.w, 240);
+  assert.equal(tw.h, 900);
+  assert.equal(tw.autoH, false);
+
+  // width keeps the auto height; height alone switches it off; autoH hands it back to content
+  assert.equal(store.updatePin(w.id, { w: 420 }).autoH, true);
+  const manual = store.updatePin(w.id, { h: 90, autoH: false });
+  assert.equal(manual.w, 420);
+  assert.equal(manual.h, 120);
+  assert.equal(manual.autoH, false);
+  assert.equal(store.updatePin(w.id, { w: 5000 }).w, 900);
+  assert.equal(store.updatePin(w.id, { autoH: true }).autoH, true);
+
+  const reopened = createStore(dir);
+  assert.equal(reopened.listPins().find((p) => p.id === w.id).autoH, true);
+  assert.equal(reopened.listPins().find((p) => p.id === tw.id).autoH, false);
 });
 
 test('the desktop drawer switch hides windows without unpinning them', () => {

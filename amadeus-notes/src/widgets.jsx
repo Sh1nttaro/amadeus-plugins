@@ -11,7 +11,11 @@ import PushPinOutlined from "@mui/icons-material/PushPinOutlined";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import WidgetsRounded from "@mui/icons-material/WidgetsRounded";
 import DesktopWindowsRounded from "@mui/icons-material/DesktopWindowsRounded";
-import { API_WIDGETS, WIDGET_COLORS, WIDGET_COLOR_VALUES } from "./constants.js";
+import RemoveRounded from "@mui/icons-material/RemoveRounded";
+import {
+  API_WIDGETS, WIDGET_COLORS, WIDGET_COLOR_VALUES, WIDGET_FONTS, WIDGET_THEMES,
+  WIDGET_SCALE_MAX, WIDGET_SCALE_MIN, WIDGET_SCALE_STEP, widgetScaleOf,
+} from "./constants.js";
 import { post, errorText } from "./api.js";
 import { colorOf, fmtShortDate, sortWidgets, widgetPreview } from "./utils.js";
 import { DesktopMark, EmptyState, SearchField, panelSx } from "./components.jsx";
@@ -26,6 +30,9 @@ export function cloneWidgetDraft(widget) {
     tags: (widget.tags || []).join(", "),
     pinned: widget.pinned === true,
     color: widget.color || "",
+    theme: widget.theme || "",
+    font: widget.font || "",
+    scale: widgetScaleOf(widget.scale),
   };
 }
 
@@ -305,6 +312,107 @@ export function WidgetEditor(props) {
               );
             })}
           </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: "2px", flexWrap: "wrap" }} role="group" aria-label="Тема виджета">
+            {WIDGET_THEMES.map((item) => {
+              const active = draft.theme === item.value;
+              return (
+                <Tooltip key={item.value || "default"} title={item.hint}>
+                  <Button
+                    size="small"
+                    aria-label={"Тема: " + item.label}
+                    aria-pressed={active ? "true" : "false"}
+                    onClick={() => props.onChange({ theme: item.value })}
+                    sx={{
+                      height: 24,
+                      minWidth: 0,
+                      px: "7px",
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      borderRadius: "6px",
+                      color: active ? "primary.main" : "text.secondary",
+                      bgcolor: active ? alpha(primary, 0.12) : "transparent",
+                      "&:hover": { bgcolor: active ? alpha(primary, 0.16) : "custom.hover" },
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                </Tooltip>
+              );
+            })}
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: "2px" }} role="group" aria-label="Шрифт виджета">
+            {WIDGET_FONTS.map((item) => {
+              const active = draft.font === item.value;
+              const short = item.value === "" ? "Авто" : item.value === "sans" ? "Sans" : item.value === "mono" ? "Моно" : "Serif";
+              return (
+                <Tooltip key={item.value || "default"} title={"Шрифт: " + item.label}>
+                  <Button
+                    size="small"
+                    aria-label={"Шрифт: " + item.label}
+                    aria-pressed={active ? "true" : "false"}
+                    onClick={() => props.onChange({ font: item.value })}
+                    sx={{
+                      height: 24,
+                      minWidth: 0,
+                      px: "6px",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      borderRadius: "6px",
+                      color: active ? "primary.main" : "text.secondary",
+                      bgcolor: active ? alpha(primary, 0.12) : "transparent",
+                      "&:hover": { bgcolor: active ? alpha(primary, 0.16) : "custom.hover" },
+                    }}
+                  >
+                    {short}
+                  </Button>
+                </Tooltip>
+              );
+            })}
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: "1px" }} role="group" aria-label="Размер текста виджета">
+            <Tooltip title="Уменьшить размер текста">
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="Уменьшить размер текста"
+                  disabled={draft.scale <= WIDGET_SCALE_MIN + 0.001}
+                  onClick={() => props.onChange({ scale: widgetScaleOf(draft.scale - WIDGET_SCALE_STEP) })}
+                  sx={{ width: 24, height: 24, p: 0, borderRadius: "6px", color: "text.secondary", "& svg": { fontSize: 15 } }}
+                >
+                  <RemoveRounded />
+                </IconButton>
+              </span>
+            </Tooltip>
+            <Tooltip title="Сбросить размер к 100%">
+              <Button
+                size="small"
+                aria-label={"Размер текста " + Math.round(draft.scale * 100) + "%"}
+                onClick={() => props.onChange({ scale: 1 })}
+                sx={{
+                  height: 24, minWidth: 40, px: "4px", fontSize: 11.5, fontWeight: 700, lineHeight: 1,
+                  fontVariantNumeric: "tabular-nums",
+                  color: draft.scale !== 1 ? "primary.main" : "text.secondary",
+                }}
+              >
+                {Math.round(draft.scale * 100)}%
+              </Button>
+            </Tooltip>
+            <Tooltip title="Увеличить размер текста">
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label="Увеличить размер текста"
+                  disabled={draft.scale >= WIDGET_SCALE_MAX - 0.001}
+                  onClick={() => props.onChange({ scale: widgetScaleOf(draft.scale + WIDGET_SCALE_STEP) })}
+                  sx={{ width: 24, height: 24, p: 0, borderRadius: "6px", color: "text.secondary", "& svg": { fontSize: 15 } }}
+                >
+                  <AddRounded />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>
           <Box sx={{ flex: 1 }} />
           {saveLabel ? (
             <Box
@@ -336,6 +444,9 @@ export function WidgetEditor(props) {
       <MarkdownField
         value={draft.body}
         accent={WIDGET_COLOR_VALUES[draft.color] || ""}
+        theme={draft.theme}
+        font={draft.font}
+        scale={draft.scale}
         placeholder="Пишите здесь: Markdown, чек-листы, таблицы, код и диаграммы Mermaid — или вставьте виджет."
         onChange={(patch) => props.onChange(patch)}
       />
@@ -390,7 +501,7 @@ export function WidgetsTab(props) {
     for (let i = 0; i < widgets.length; i += 1) if (widgets[i].id === selectedId) { widget = widgets[i]; break; }
     if (!widget) return;
     const next = cloneWidgetDraft(widget);
-    if (next.title === draft.title && next.body === draft.body && next.tags === draft.tags && next.pinned === draft.pinned && next.color === draft.color) return;
+    if (next.title === draft.title && next.body === draft.body && next.tags === draft.tags && next.pinned === draft.pinned && next.color === draft.color && next.theme === draft.theme && next.font === draft.font && next.scale === draft.scale) return;
     setDraft(next);
   }, [widgets, selectedId, dirty]);
 
@@ -417,7 +528,10 @@ export function WidgetsTab(props) {
       post(API_WIDGETS, {
         op: "update",
         id: current.id,
-        patch: { title: current.title, body: current.body, tags: current.tags, pinned: current.pinned, color: current.color },
+        patch: {
+          title: current.title, body: current.body, tags: current.tags, pinned: current.pinned, color: current.color,
+          theme: current.theme, font: current.font, scale: current.scale,
+        },
       }).then((d) => {
         upsertWidget(d.widget);
         setDirty(false);

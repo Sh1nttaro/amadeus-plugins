@@ -118,7 +118,7 @@ function pick(source, fields) {
 
 const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order', 'checklist', 'parent', 'dependsOn'];
 const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment', 'archived'];
-const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color', 'theme', 'font', 'scale'];
 
 // ------------------------------------------------------------------ local media library
 // Widgets say "local:<name>" and the file lives in <store>/media. This route lists,
@@ -576,6 +576,9 @@ function registerTools(ctx) {
       tags: { type: 'string', description: 'Теги через запятую.' },
       pinned: { type: 'boolean', description: 'Закрепить виджет.' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose.' },
+      theme: { type: 'string', description: 'Тема оформления карточек: minimal, glass, terminal, neon, или пусто.' },
+      font: { type: 'string', description: 'Шрифт виджета: sans, mono, serif, или пусто (по теме).' },
+      scale: { type: 'number', description: 'Размер текста виджета: 0.85…1.5 (1 — обычный).' },
     },
     output: looseOutput,
     async execute(args) {
@@ -587,7 +590,7 @@ function registerTools(ctx) {
 
   registerTool(ctx, {
     name: 'widgets_update',
-    description: 'Изменить виджет по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в widgets_guide. Чтобы нажать пункт, изменить счётчик или поставить оценку, не переписывая весь body, используй widgets_action.',
+    description: 'Изменить виджет по id: передавай только меняющиеся поля (title, body, tags, pinned, color, theme, font, scale). В body можно вставлять и править блоки ```widget { json } ``` — формат, `style` и примеры см. в widgets_guide. Чтобы нажать пункт, изменить счётчик или поставить оценку, не переписывая весь body, используй widgets_action.',
     parameters: {
       id: { type: 'string', required: true, description: 'id виджета.' },
       title: { type: 'string', description: 'Новый заголовок.' },
@@ -595,6 +598,9 @@ function registerTools(ctx) {
       tags: { type: 'string', description: 'Теги через запятую (заменяют старые).' },
       pinned: { type: 'boolean', description: 'Закрепить (true) или открепить (false).' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose, или пусто.' },
+      theme: { type: 'string', description: 'Тема оформления карточек: minimal, glass, terminal, neon, или пусто.' },
+      font: { type: 'string', description: 'Шрифт виджета: sans, mono, serif, или пусто (по теме).' },
+      scale: { type: 'number', description: 'Размер текста виджета: 0.85…1.5 (1 — обычный).' },
     },
     output: looseOutput,
     async execute(args) {
@@ -685,7 +691,7 @@ function buildRoutes() {
         });
         try {
           if (body.op === 'add') {
-            const widget = store.addPin(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'top']));
+            const widget = store.addPin(pick(body, ['kind', 'refId', 'x', 'y', 'w', 'h', 'autoH', 'top']));
             let desktopError = '';
             if (!store.getDesktopHidden()) {
               try { await ensureDesktop(); }
@@ -696,7 +702,7 @@ function buildRoutes() {
             store.removePin(body.id);
             reply({});
           } else if (body.op === 'update') {
-            const widget = store.updatePin(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'top', 'hidden']));
+            const widget = store.updatePin(body.id, pick(body.patch, ['x', 'y', 'w', 'h', 'autoH', 'top', 'hidden']));
             let desktopError = '';
             const wantsVisible = widget.hidden !== true && !store.getDesktopHidden();
             if (wantsVisible) {

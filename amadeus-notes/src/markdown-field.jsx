@@ -19,7 +19,7 @@ import AttachFileRounded from "@mui/icons-material/AttachFileRounded";
 import LinkRounded from "@mui/icons-material/LinkRounded";
 import TableChartRounded from "@mui/icons-material/TableChartRounded";
 import HorizontalRuleRounded from "@mui/icons-material/HorizontalRuleRounded";
-import { API_MEDIA } from "./constants.js";
+import { API_MEDIA, WIDGET_FONT_STACKS, widgetFontOf, widgetScaleOf } from "./constants.js";
 import { loadWidgetExamples, renderMarkdown } from "./markdown.jsx";
 
 // ------------------------------------------------------------------ pure helpers
@@ -199,6 +199,10 @@ export function MarkdownField(props) {
   const fileRef = useRef(null);
   const theme = useTheme();
   const accent = props.accent || undefined;
+  // Widget styling: theme/font/scale of the whole widget (cards get the theme, the container zooms).
+  const widgetTheme = props.theme || undefined;
+  const widgetFont = widgetFontOf(props.theme, props.font);
+  const widgetScale = widgetScaleOf(props.scale);
 
   function rawList() {
     return edit ? edit.before.concat([edit.raw], edit.after) : blocks.slice();
@@ -457,6 +461,8 @@ export function MarkdownField(props) {
       >
         {renderMarkdown(raw, {
           accent,
+          theme: widgetTheme,
+          font: widgetFont || undefined,
           onWidgetAction: (widgetIndex, action) => onWidgetAction(index, widgetIndex, action),
           onDocumentAction,
         })}
@@ -632,7 +638,12 @@ export function MarkdownField(props) {
       </Box>
 
       <div
-        className="an-live-surface"
+        className={"an-live-surface" + (widgetTheme ? " an-theme-" + widgetTheme : "")}
+        data-theme={widgetTheme || undefined}
+        style={{
+          zoom: widgetScale !== 1 ? widgetScale : undefined,
+          fontFamily: WIDGET_FONT_STACKS[widgetFont] || undefined,
+        }}
         onClick={(e) => { if (e.target === e.currentTarget && !edit) startEdit(blocks.length); }}
       >
         {showEmpty ? (

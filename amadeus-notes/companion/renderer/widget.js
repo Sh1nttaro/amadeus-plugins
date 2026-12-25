@@ -14,6 +14,15 @@
   var STATUS = { todo: ['К выполнению', 'todo'], in_progress: ['В работе', 'prog'], review: ['На проверке', 'review'], done: ['Готово', 'done'] };
   var STATUS_COLOR = { todo: '#8f93a0', in_progress: '#4d6bfe', review: '#f59e0b', done: '#22c55e' };
   var DEFAULT_ACCENT = '#4d6bfe';
+  // Widget styling (same lists as src/constants.js and widgetbox.js THEMES).
+  var THEME_FONT = { minimal: '', glass: '', terminal: 'mono', neon: '' };
+  var FONT_STACKS = { mono: 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace', serif: "Georgia,'Times New Roman',serif" };
+
+  function widgetScale(value) {
+    var n = Number(value);
+    if (!Number.isFinite(n) || n <= 0) return 1;
+    return Math.round(Math.min(1.5, Math.max(0.85, n)) * 100) / 100;
+  }
 
   var svg = function (body, size, stroke) {
     return '<svg viewBox="0 0 16 16" width="' + (size || 14) + '" height="' + (size || 14) + '" fill="none" stroke="currentColor" stroke-width="' + (stroke || 1.4) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + body + '</svg>';
@@ -24,14 +33,115 @@
   var ICON_TASK = svg('<rect x="2.5" y="2.5" width="11" height="11" rx="3.2"/><path d="M5.3 8.2l1.9 1.9 3.5-3.8"/>', 15);
   var ICON_CLOCK = svg('<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2l2 1.3"/>', 12);
 
+  var MIN_W = 240;
+  var MAX_W = 900;
+  var MANUAL_MIN_H = 120;
+  var MAX_H = 900;
+  var fixedH = false; // height picked by the user (autoH:false): content no longer resizes the window
+
   var heightTimer = null;
   function reportHeight() {
+    if (fixedH) return;
     if (heightTimer) clearTimeout(heightTimer);
     heightTimer = setTimeout(function () {
       heightTimer = null;
+      if (fixedH) return;
       var h = Math.ceil(document.body.scrollHeight);
       if (h > 0 && api.height) api.height(h);
     }, 30);
+  }
+
+  /** Manual-height mode: the card fills the window and the body scrolls (see .is-fixed in widget.css). */
+  function setFixed(on) {
+    fixedH = !!on;
+    var rootEl = document.documentElement;
+    if (!rootEl || !rootEl.classList) return;
+    if (fixedH) rootEl.classList.add('is-fixed');
+    else rootEl.classList.remove('is-fixed');
+  }
+
+  function clampSize(n, min, max) {
+    return Math.min(max, Math.max(min, Math.round(n)));
+  }
+
+  /** Drag-resize grips: right edge (width), bottom edge (height), corner (both). */
+  function startResize(e, grip, modes) {
+    if (!api.resize) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var east = modes.indexOf('e') >= 0;
+    var south = modes.indexOf('s') >= 0;
+    var startX = e.screenX;
+    var startY = e.screenY;
+    var startW = window.innerWidth;
+    var startH = window.innerHeight;
+    var lastW = startW;
+    var lastH = startH;
+    var pointerId = e.pointerId;
+    var pending = null;
+    var frame = null;
+
+    function flush() {
+      frame = null;
+      if (!pending) return;
+      var size = pending;
+      pending = null;
+      api.resize(size);
+    }
+    function schedule(size) {
+      pending = size;
+      if (frame == null) frame = window.requestAnimationFrame ? window.requestAnimationFrame(flush) : setTimeout(flush, 16);
+    }
+    function onMove(ev) {
+      if (pointerId != null && ev.pointerId != null && ev.pointerId !== pointerId) return;
+      var w = east ? clampSize(startW + (ev.screenX - startX), MIN_W, MAX_W) : startW;
+      var h = south ? clampSize(startH + (ev.screenY - startY), MANUAL_MIN_H, MAX_H) : startH;
+      if (w === lastW && h === lastH) return;
+      lastW = w;
+      lastH = h;
+      // A height drag makes the height manual right away (so content auto-fit stops fighting it).
+      if (south && !fixedH) setFixed(true);
+      schedule(south ? { w: w, h: h } : { w: w });
+    }
+    function onEnd(ev) {
+      if (pointerId != null && ev && ev.pointerId != null && ev.pointerId !== pointerId) return;
+      window.removeEventListener('pointermove', onMove, true);
+      window.removeEventListener('pointerup', onEnd, true);
+      window.removeEventListener('pointercancel', onEnd, true);
+      try { if (grip.releasePointerCapture && pointerId != null) grip.releasePointerCapture(pointerId); } catch (err) { /* ignore */ }
+      if (frame != null && window.cancelAnimationFrame) { try { window.cancelAnimationFrame(frame); } catch (err2) { /* ignore */ } }
+      frame = null;
+      pending = null;
+      if (south) api.resize({ w: lastW, h: lastH });
+      else if (lastW !== startW) api.resize({ w: lastW });
+    }
+    try { if (grip.setPointerCapture && pointerId != null) grip.setPointerCapture(pointerId); } catch (err) { /* ignore */ }
+    window.addEventListener('pointermove', onMove, true);
+    window.addEventListener('pointerup', onEnd, true);
+    window.addEventListener('pointercancel', onEnd, true);
+  }
+
+  function makeGrip(className, label, modes) {
+    var g = document.createElement('div');
+    g.className = 'w-grip ' + className;
+    g.setAttribute('role', 'separator');
+    g.setAttribute('aria-label', label);
+    g.title = modes === 'se'
+      ? 'Потяните, чтобы изменить размер окна (двойной клик — высота по содержимому)'
+      : 'Потяните, чтобы изменить размер окна';
+    g.addEventListener('pointerdown', function (e) { startResize(e, g, modes); });
+    if (modes === 'se') {
+      g.addEventListener('dblclick', function () { if (api.resize) api.resize({ autoH: true }); });
+    }
+    return g;
+  }
+
+  function createGrips() {
+    if (!api.resize || !document.body) return;
+    document.body.appendChild(makeGrip('w-grip-e', 'Изменить ширину окна', 'e'));
+    document.body.appendChild(makeGrip('w-grip-s', 'Изменить высоту окна', 's'));
+    document.body.appendChild(makeGrip('w-grip-se', 'Изменить размер окна', 'se'));
   }
 
   function todayStr() {
@@ -96,14 +206,22 @@
     var date = fmtDate(card.updated);
     if (date) sub.push('<span>' + esc(date) + '</span>');
     var hasBody = !!(card.body && card.body.trim());
+    // Widget styling: theme preset -> card defaults, font + text scale -> the whole Markdown body.
+    var wTheme = card.theme || '';
+    var wFont = card.font || THEME_FONT[wTheme] || '';
+    var wScale = widgetScale(card.scale);
+    var mdStyle = '';
+    if (wScale !== 1) mdStyle += 'zoom:' + wScale + ';';
+    if (FONT_STACKS[wFont]) mdStyle += 'font-family:' + FONT_STACKS[wFont] + ';';
+    var mdAttr = (wTheme ? ' data-theme="' + esc(wTheme) + '"' : '') + (mdStyle ? ' style="' + mdStyle + '"' : '');
     // A widget body with ```widget blocks shows only those cards on the desktop; otherwise
     // the whole Markdown body is rendered as before.
     var widgetsOnly = hasBody && !!(Md.hasWidgets && Md.hasWidgets(card.body));
     var body;
     if (!hasBody) body = '<div class="w-empty">Пустой виджет</div>';
-    else if (widgetsOnly) body = '<div class="w-md w-widgets">' + Md.renderWidgets(card.body) + '</div>';
-    else body = '<div class="w-md">' + Md.render(card.body) + '</div>';
-    root.innerHTML = '<div class="w-card" data-kind="widget" style="--w-a:' + accent + '">' +
+    else if (widgetsOnly) body = '<div class="w-md w-widgets"' + mdAttr + '>' + Md.renderWidgets(card.body) + '</div>';
+    else body = '<div class="w-md"' + mdAttr + '>' + Md.render(card.body) + '</div>';
+    root.innerHTML = '<div class="w-card" data-kind="widget"' + (wTheme ? ' data-theme="' + esc(wTheme) + '"' : '') + ' style="--w-a:' + accent + '">' +
       '<div class="w-stripe"></div>' +
       headHtml(ICON_WIDGET, card.title || 'Без названия', sub.join(''), pin) +
       '<div class="w-body">' + body + '</div></div>';
@@ -113,6 +231,8 @@
       Md.hydrateWidgets(root, {
         keyPrefix: 'widget:' + card.id,
         accent: accent,
+        theme: wTheme || undefined,
+        font: wFont || undefined,
         media: media,
         readDocument: docRead,
         onDocumentAction: docAction,
@@ -189,14 +309,19 @@
   function render(state) {
     if (!state || !state.item) { root.innerHTML = ''; reportHeight(); return; }
     var widget = state.widget || {};
+    // autoH:false (drag-resize or the desktop drawer) switches the card to the fixed-height layout.
+    setFixed(widget.autoH === false);
     if (state.kind === 'task' || widget.kind === 'task') renderTask(state.item, widget, state.media);
     else renderWidget(state.item, widget, state.media);
   }
 
+  // A width change (grip drag or the drawer) reflows the card: refit an auto-height window.
+  window.addEventListener('resize', reportHeight);
   // Document widgets load their text (and Mermaid drawings) asynchronously: grow the window then.
   if (typeof MutationObserver === 'function') {
     try { new MutationObserver(reportHeight).observe(root, { childList: true, subtree: true }); } catch (e) { /* ignore */ }
   }
+  createGrips();
   if (api.onState) api.onState(render);
   if (api.refresh) api.refresh();
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(reportHeight);

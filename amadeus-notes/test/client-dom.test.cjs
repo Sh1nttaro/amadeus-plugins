@@ -741,6 +741,25 @@ test("tasks tab: board, filters, menu, bulk actions, dialog, table and desktop d
     await flush(30);
     assert.ok(app.backend.calls.some((c) => c.route === "desktop" && c.op === "update" && c.body.patch && c.body.patch.hidden === true));
     assert.ok(q('button[aria-label="Показать виджет"]'), "pin visibility icon must flip");
+
+    // window size controls: width / manual height steppers and «Авто» (height by content)
+    const sizeRow = q('[data-pin-size]');
+    assert.ok(sizeRow, "pin size row missing");
+    assert.match(sizeRow.textContent, /340 × 220 · высота по содержимому/);
+    await clickButtonLabel("Увеличить ширину окна");
+    await flush(30);
+    assert.ok(app.backend.calls.some((c) => c.route === "desktop" && c.op === "update" && c.body.patch && c.body.patch.w === 360));
+    assert.match(q('[data-pin-size]').textContent, /360 × 220 · высота по содержимому/);
+    await clickButtonLabel("Увеличить высоту окна");
+    await flush(30);
+    assert.ok(app.backend.calls.some((c) => c.route === "desktop" && c.op === "update" && c.body.patch && c.body.patch.h === 240 && c.body.patch.autoH === false));
+    assert.match(q('[data-pin-size]').textContent, /360 × 240/);
+    assert.doesNotMatch(q('[data-pin-size]').textContent, /высота по содержимому/);
+    await clickButtonLabel("Высота по содержимому");
+    await flush(30);
+    assert.ok(app.backend.calls.some((c) => c.route === "desktop" && c.op === "update" && c.body.patch && c.body.patch.autoH === true));
+    assert.match(q('[data-pin-size]').textContent, /высота по содержимому/);
+
     await clickButtonLabel("Убрать с рабочего стола");
     await flush(30);
     assert.ok(app.backend.calls.some((c) => c.route === "desktop" && c.op === "remove"));
@@ -880,6 +899,61 @@ test("widgets tab: editor renders markdown, widget blocks, formatting and autosa
     await setFieldValue(search, "");
     await flush(20);
     assert.match(app.text(), /Мой виджет/);
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("widgets tab: theme, font and text scale restyle the widget and autosave", async () => {
+  const app = await mountApp("widgets");
+  try {
+    assert.ok(q('[role="group"][aria-label="Тема виджета"]'), "theme chips missing");
+    assert.ok(q('[role="group"][aria-label="Шрифт виджета"]'), "font chips missing");
+    assert.ok(q('[role="group"][aria-label="Размер текста виджета"]'), "text scale group missing");
+    assert.ok(q('button[aria-label="Размер текста 100%"]'), "scale readout missing");
+    assert.equal(q(".an-live-surface").getAttribute("data-theme"), null, "a plain widget must not carry a theme");
+
+    // theme preset: applied to the surface, autosaved and handed to widgetbox for the cards
+    await clickButtonLabel("Тема: Неон");
+    await flush(40);
+    assert.equal(q(".an-live-surface").getAttribute("data-theme"), "neon");
+    await flush(750);
+    assert.ok(
+      app.backend.calls.some((c) => c.route === "widgets" && c.op === "update" && c.body.patch && c.body.patch.theme === "neon"),
+      "theme change was not saved",
+    );
+    assert.ok(app.widgetCalls.some((c) => c.opts && c.opts.theme === "neon"), "widgetbox did not receive the theme");
+
+    // explicit font wins over the theme default (terminal -> mono) and styles the field text
+    await clickButtonLabel("Шрифт: Моно");
+    await flush(40);
+    assert.match(String(q(".an-live-surface").style.fontFamily), /monospace/i);
+    await flush(750);
+    assert.ok(app.backend.calls.some((c) => c.route === "widgets" && c.op === "update" && c.body.patch && c.body.patch.font === "mono"));
+    assert.ok(app.widgetCalls.some((c) => c.opts && c.opts.font === "mono"));
+
+    // text scale: 100% -> 110% in 5% steps, the whole widget zooms
+    await clickButtonLabel("Увеличить размер текста");
+    await clickButtonLabel("Увеличить размер текста");
+    await flush(40);
+    assert.ok(q('button[aria-label="Размер текста 110%"]'), "scale readout did not follow");
+    assert.equal(q(".an-live-surface").style.zoom, "1.1");
+    await flush(750);
+    assert.ok(app.backend.calls.some((c) => c.route === "widgets" && c.op === "update" && c.body.patch && c.body.patch.scale === 1.1));
+
+    // reset everything back to the default look
+    await clickButtonLabel("Размер текста 110%");
+    await clickButtonLabel("Тема: Обычный");
+    await clickButtonLabel("Шрифт: По умолчанию");
+    await flush(40);
+    assert.equal(q(".an-live-surface").getAttribute("data-theme"), null);
+    assert.equal(q(".an-live-surface").style.zoom, "");
+    assert.equal(q(".an-live-surface").style.fontFamily, "");
+    await flush(750);
+    const reset = app.backend.calls.filter((c) => c.route === "widgets" && c.op === "update").pop();
+    assert.equal(reset.body.patch.theme, "");
+    assert.equal(reset.body.patch.font, "");
+    assert.equal(reset.body.patch.scale, 1);
   } finally {
     await app.unmount();
   }

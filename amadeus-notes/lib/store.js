@@ -20,10 +20,18 @@ export const STATUSES = ['todo', 'in_progress', 'review', 'done'];
 export const TYPES = ['task', 'story', 'bug'];
 export const PRIORITIES = ['lowest', 'low', 'medium', 'high', 'highest'];
 export const WIDGET_COLORS = ['violet', 'blue', 'cyan', 'green', 'amber', 'rose'];
+/** Widget styling: theme preset, font family and text scale (theme/font/scale on the widget record). */
+export const WIDGET_THEMES = ['minimal', 'glass', 'terminal', 'neon'];
+export const WIDGET_FONTS = ['sans', 'mono', 'serif'];
+export const WIDGET_SCALE_MIN = 0.85;
+export const WIDGET_SCALE_MAX = 1.5;
 export const TASK_KEY_PREFIX = 'NT';
 /** Desktop windows: one small always-on-top window per pinned widget or task. */
 export const WIDGET_KINDS = ['widget', 'task'];
 export const WIDGET_SIZE = { widget: { w: 340, h: 220 }, task: { w: 320, h: 180 } };
+/** Desktop window size limits (px) — the companion clamps drag-resize to the same range. */
+export const WIDGET_SIZE_MIN = { w: 240, h: 120 };
+export const WIDGET_SIZE_MAX = { w: 900, h: 900 };
 /** Legacy files from the «notes» era (migrated automatically). */
 const LEGACY_WIDGETS_FILE = 'notes.json';
 const LEGACY_WIDGETS_BACKUP = 'notes.json.migrated';
@@ -168,6 +176,20 @@ function asDue(value) {
 
 function asColor(value) {
   return WIDGET_COLORS.includes(value) ? value : '';
+}
+
+function asWidgetTheme(value) {
+  return WIDGET_THEMES.includes(value) ? value : '';
+}
+
+function asWidgetFont(value) {
+  return WIDGET_FONTS.includes(value) ? value : '';
+}
+
+function asWidgetScale(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return 1;
+  return Math.round(Math.min(WIDGET_SCALE_MAX, Math.max(WIDGET_SCALE_MIN, num)) * 100) / 100;
 }
 
 function asOrder(value, fallback = 0) {
@@ -399,12 +421,15 @@ export function normalizeWidget(input = {}, { id = randomUUID(), at = nowIso() }
     tags: normalizeTags(input.tags),
     pinned: input.pinned === true,
     color: asColor(input.color),
+    theme: asWidgetTheme(input.theme),
+    font: asWidgetFont(input.font),
+    scale: asWidgetScale(input.scale),
     created: at,
     updated: at,
   };
 }
 
-const WIDGET_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+const WIDGET_FIELDS = ['title', 'body', 'tags', 'pinned', 'color', 'theme', 'font', 'scale'];
 
 /** An updated copy of a widget. */
 export function applyWidgetPatch(widget, patch = {}, at = nowIso()) {
@@ -418,6 +443,9 @@ export function applyWidgetPatch(widget, patch = {}, at = nowIso()) {
     else if (field === 'tags') value = normalizeTags(value);
     else if (field === 'pinned') value = patch.pinned === true;
     else if (field === 'color') value = asColor(value);
+    else if (field === 'theme') value = asWidgetTheme(value);
+    else if (field === 'font') value = asWidgetFont(value);
+    else if (field === 'scale') value = asWidgetScale(value);
     if (sameValue(widget[field], value)) continue;
     next[field] = value;
     changed = true;
@@ -748,6 +776,11 @@ export function createStore(dir = defaultStoreDir()) {
     return data.hidden;
   }
 
+  function clampPinDimension(field, value) {
+    const n = Math.round(Number(value));
+    return Math.min(WIDGET_SIZE_MAX[field], Math.max(WIDGET_SIZE_MIN[field], n));
+  }
+
   /** Pins a widget or a task to the desktop; pinning the same item twice returns the existing pin. */
   function addPin(input = {}) {
     const kind = WIDGET_KINDS.includes(input.kind) ? input.kind : null;
@@ -765,8 +798,10 @@ export function createStore(dir = defaultStoreDir()) {
       refId,
       x: Number.isFinite(input.x) ? Math.round(input.x) : null,
       y: Number.isFinite(input.y) ? Math.round(input.y) : null,
-      w: Number.isFinite(input.w) ? Math.round(input.w) : size.w,
-      h: Number.isFinite(input.h) ? Math.round(input.h) : size.h,
+      w: Number.isFinite(input.w) ? clampPinDimension('w', input.w) : size.w,
+      h: Number.isFinite(input.h) ? clampPinDimension('h', input.h) : size.h,
+      // autoH: the companion fits the window height to its content; false = the user's height wins.
+      autoH: input.autoH !== false,
       top: input.top !== false,
       created: nowIso(),
     };
@@ -779,9 +814,13 @@ export function createStore(dir = defaultStoreDir()) {
     const data = loadDesktop();
     const pin = data.widgets.find((w) => w.id === String(id));
     if (!pin) throw new Error(`Окно не найдено: ${id}`);
-    for (const field of ['x', 'y', 'w', 'h']) {
+    for (const field of ['x', 'y']) {
       if (Number.isFinite(patch[field])) pin[field] = Math.round(patch[field]);
     }
+    for (const field of ['w', 'h']) {
+      if (Number.isFinite(patch[field])) pin[field] = clampPinDimension(field, patch[field]);
+    }
+    if (typeof patch.autoH === 'boolean') pin.autoH = patch.autoH;
     if (typeof patch.top === 'boolean') pin.top = patch.top;
     if (typeof patch.hidden === 'boolean') pin.hidden = patch.hidden;
     saveDesktop(data);

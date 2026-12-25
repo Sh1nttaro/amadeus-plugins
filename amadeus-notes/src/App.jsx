@@ -199,6 +199,16 @@ function Workspace({ compact }) {
     });
   }
 
+  /** Desktop drawer size controls: width / manual height / back to auto height. */
+  function patchPin(pin, patch) {
+    setDeskErr("");
+    return post(API_DESKTOP, { op: "update", id: pin.id, patch: patch || {} }).then((d) => {
+      setDesktopList(d.widgets, d.desktopHidden, d.desktopError || "");
+    }).catch((e) => {
+      setDeskErr(errorText(e));
+    });
+  }
+
   function removeWidget(widget) {
     setDeskErr("");
     return post(API_DESKTOP, { op: "remove", id: widget.id }).then((d) => {
@@ -456,6 +466,7 @@ function Workspace({ compact }) {
         onToggleHidden={setDeskHidden}
         onToggleWidget={toggleWidgetHidden}
         onRemoveWidget={removeWidget}
+        onPatchPin={patchPin}
       />
 
       <MobileDialog open={mobileOpen} onClose={() => setMobileOpen(false)} />

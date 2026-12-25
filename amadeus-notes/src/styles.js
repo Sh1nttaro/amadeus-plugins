@@ -53,6 +53,12 @@ export const GLOBAL_CSS = [
   // live markdown field
   ".an-live-field{display:flex;flex-direction:column;gap:8px;min-width:0;font-size:14px;line-height:1.65}",
   ".an-live-surface{min-height:420px;max-height:640px;overflow-y:auto;padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l3,#ffffff29);background:var(--dsw-alias-bg-base,#151517);overflow-wrap:anywhere}",
+  // widget themes (widget.theme): the live surface follows the preset; cards inside get the
+  // same theme from widgetbox.js (opts.theme), while a block's own `style` still wins.
+  ".an-live-surface.an-theme-minimal{border-color:transparent;background:transparent}",
+  ".an-live-surface.an-theme-glass{border-color:color-mix(in srgb,var(--dsw-alias-border-l4,#ffffff33) 70%,transparent);background:color-mix(in srgb,var(--dsw-alias-bg-base,#151517) 68%,transparent);-webkit-backdrop-filter:blur(14px) saturate(1.15);backdrop-filter:blur(14px) saturate(1.15)}",
+  ".an-live-surface.an-theme-terminal{border-radius:6px;background:color-mix(in srgb,#0c100e 82%,var(--dsw-alias-bg-base,#151517))}",
+  ".an-live-surface.an-theme-neon{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 24%,transparent),0 10px 30px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 22%,transparent)}",
   ".an-live-block{position:relative;padding:6px 12px;margin:2px 0;border-radius:8px;cursor:text;transition:background .12s,box-shadow .12s}",
   ".an-live-block:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l3,#ffffff29)}",
   ".an-live-block::after{content:\"✎\";position:absolute;right:9px;top:5px;font-size:12px;line-height:1;color:var(--dsw-alias-label-caption,#8a8f9d);opacity:0;transition:opacity .12s;pointer-events:none}",

@@ -10,6 +10,9 @@ function subscribe(channel, fn) {
 contextBridge.exposeInMainWorld('amadeusNotes', {
   onState: (fn) => subscribe('desktop:state', fn),
   height: (h) => ipcRenderer.send('desktop:height', h),
+  // Drag-resize: { w } changes the width, { w, h } changes width+height and makes the
+  // height manual, { autoH: true } hands the height back to the content again.
+  resize: (size) => ipcRenderer.send('desktop:resize', size || {}),
   remove: () => ipcRenderer.send('desktop:remove'),
   setTop: (v) => ipcRenderer.send('desktop:top', Boolean(v)),
   refresh: () => ipcRenderer.send('desktop:refresh'),
