@@ -39,6 +39,7 @@ export const API_TASKS = "/amadeus-notes/tasks";
 export const API_WIDGETS = "/amadeus-notes/widgets";
 export const API_STATE = "/amadeus-notes/state";
 export const API_DESKTOP = "/amadeus-notes/desktop";
+export const API_MOBILE = "/amadeus-notes/mobile";
 export const API_WIDGET_EXAMPLES = "/amadeus-notes/widget-examples";
 export const API_MEDIA = "/amadeus-notes/media";
 export const MERMAID_SRC = "/amadeus-notes/assets/mermaid.min.js";

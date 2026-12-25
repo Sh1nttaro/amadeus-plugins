@@ -321,12 +321,46 @@ function createBackend() {
     return { ok: false, error: "Неизвестная операция " + body.op };
   }
 
+  const mobileState = {
+    enabled: false,
+    port: 19390,
+    token: "tok-abcdefghijklmnop",
+  };
+  function mobilePayload() {
+    return {
+      ok: true,
+      enabled: mobileState.enabled,
+      running: mobileState.enabled,
+      port: mobileState.port,
+      token: mobileState.token,
+      urls: [{
+        label: "Локальная сеть",
+        ip: "192.168.0.7",
+        url: "http://192.168.0.7:" + mobileState.port + "/m/" + mobileState.token,
+      }],
+      error: "",
+    };
+  }
+
   function fetchMock(url, opts) {
     const method = (opts && opts.method) || "GET";
     const headers = (opts && opts.headers) || {};
     const raw = opts && opts.body;
     const target = String(url);
     requests.push({ url: target, method, headers, body: raw });
+    if (target === "/amadeus-notes/mobile") {
+      if (method === "GET") return json(mobilePayload());
+      const body = JSON.parse(raw || "{}");
+      calls.push({ route: "mobile", op: body.op, body });
+      if (body.op === "enable") {
+        mobileState.enabled = true;
+        if (body.port) mobileState.port = Number(body.port);
+      }
+      if (body.op === "disable") mobileState.enabled = false;
+      if (body.op === "rotate") mobileState.token = "tok-rotated-000000000";
+      if (body.op === "port") mobileState.port = Number(body.port);
+      return json(mobilePayload());
+    }
     if (target === "/amadeus-notes/media" && method === "POST") {
       const name = decodeURIComponent(headers["x-media-name"] || "file");
       return json({ ok: true, name, url: "local:" + name, size: 123 });
@@ -894,6 +928,60 @@ test("widgets tab: media library upload via attach button and drag-and-drop", as
     await flush(40);
     await flush(100);
     assert.ok(app.widgetCalls.some((c) => String(c.source).includes('"url": "local:song.mp3"')), "dropped media widget is not rendered");
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("mobile access: header button opens the phone dialog, enables the bridge, rotates the token", async () => {
+  const app = await mountApp("tasks");
+  try {
+    await clickButtonLabel("Доступ с телефона");
+    await flush(40);
+    let dialog = q('[role="dialog"]');
+    assert.ok(dialog, "mobile dialog missing");
+    assert.match(norm(dialog.textContent), /С телефоном/);
+    assert.match(norm(dialog.textContent), /Порт по умолчанию 19390/);
+    const toggle = q('input[aria-label="Доступ с телефона"]');
+    assert.ok(toggle, "mobile switch missing");
+    assert.equal(toggle.checked, false);
+
+    // enabling starts the bridge and reveals the QR code with the LAN link
+    await clickElement(toggle);
+    await flush(40);
+    assert.ok(app.backend.calls.some((c) => c.route === "mobile" && c.op === "enable"));
+    const qr = q('svg[aria-label="QR-код для подключения телефона"]');
+    assert.ok(qr, "QR code missing");
+    assert.ok(qa("rect", qr).length > 100, "QR code must contain the module rects");
+    dialog = q('[role="dialog"]');
+    assert.match(norm(dialog.textContent), /http:\/\/192\.168\.0\.7:19390\/m\/tok-abcdefghijklmnop/);
+    assert.match(norm(dialog.textContent), /Локальная сеть/);
+    assert.match(norm(dialog.textContent), /Tailscale/);
+    assert.ok(q('input[aria-label="Порт мобильного доступа"]'), "port input missing");
+
+    // changing the port applies it and the links follow
+    await setFieldValue(q('input[aria-label="Порт мобильного доступа"]'), "19391");
+    await flush(10);
+    await clickButton("Применить", dialog);
+    await flush(40);
+    assert.ok(app.backend.calls.some((c) => c.route === "mobile" && c.op === "port" && c.body.port === 19391));
+    assert.match(norm(q('[role="dialog"]').textContent), /http:\/\/192\.168\.0\.7:19391\/m\//);
+
+    // rotating invalidates the old link shown in the dialog
+    await clickButton("Пересоздать токен", q('[role="dialog"]'));
+    await flush(40);
+    assert.ok(app.backend.calls.some((c) => c.route === "mobile" && c.op === "rotate"));
+    assert.match(norm(q('[role="dialog"]').textContent), /tok-rotated-000000000/);
+    assert.doesNotMatch(norm(q('[role="dialog"]').textContent), /tok-abcdefghijklmnop/);
+
+    // disabling hides the QR code and closes cleanly
+    await clickElement(q('input[aria-label="Доступ с телефона"]'));
+    await flush(40);
+    assert.ok(app.backend.calls.some((c) => c.route === "mobile" && c.op === "disable"));
+    assert.equal(q('svg[aria-label="QR-код для подключения телефона"]'), null, "QR must hide when disabled");
+    await clickButton("Готово", q('[role="dialog"]'));
+    await flush(400);
+    assert.equal(q('[role="dialog"]'), null, "mobile dialog must close");
   } finally {
     await app.unmount();
   }

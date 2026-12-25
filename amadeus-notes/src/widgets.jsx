@@ -42,6 +42,7 @@ export function WidgetsSidebar(props) {
         ...panelSx,
         width: { xs: "100%", md: 300 },
         flex: { xs: "1 1 auto", md: "0 0 300px" },
+        boxSizing: "border-box",
         p: "10px",
         display: "flex",
         flexDirection: "column",
@@ -69,7 +70,7 @@ export function WidgetsSidebar(props) {
       </Box>
 
       {widgets.length ? (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "calc(100vh - 240px)", minHeight: 180, overflowY: "auto", pr: "2px" }}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: { xs: 232, md: "calc(100vh - 240px)" }, minHeight: 120, overflowY: "auto", pr: "2px" }}>
           {widgets.map((widget) => {
             const preview = widgetPreview(widget.body);
             const active = widget.id === selectedId;
@@ -190,7 +191,9 @@ export function WidgetEditor(props) {
         ...panelSx,
         flex: "1 1 0",
         minWidth: 0,
-        p: "14px",
+        width: { xs: "100%", md: "auto" },
+        boxSizing: "border-box",
+        p: { xs: "12px", sm: "14px" },
         display: "flex",
         flexDirection: "column",
         gap: "12px",
@@ -463,7 +466,7 @@ export function WidgetsTab(props) {
     : null;
 
   return (
-    <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 1.5, alignItems: "flex-start" }}>
+    <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 1.5, alignItems: { xs: "stretch", md: "flex-start" } }}>
       <WidgetsSidebar
         widgets={visible}
         selectedId={selectedId}

@@ -69,6 +69,9 @@ export const GLOBAL_CSS = [
   ".an-live-empty{margin:6px;padding:28px 14px;border:1px dashed var(--dsw-alias-border-l4,#ffffff33);border-radius:12px;color:var(--dsw-alias-label-secondary,#b9b8c2);font-size:13.5px;cursor:text;text-align:center;transition:border-color .12s,background .12s}",
   ".an-live-empty:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 5%,transparent)}",
 
+  // phones (and narrow DSH windows): tighter page padding, shorter live editor
+  "@media (max-width: 599.95px){.an-main{padding:12px 12px calc(36px + env(safe-area-inset-bottom,0px))}.an-live-surface{min-height:220px;max-height:420px}.an-md{min-height:120px;padding:12px 14px}}",
+
   // thin scrollbars inside the plugin
   ".an-main ::-webkit-scrollbar,.MuiDialog-root ::-webkit-scrollbar,.MuiDrawer-root ::-webkit-scrollbar{width:9px;height:9px}",
   ".an-main ::-webkit-scrollbar-thumb,.MuiDialog-root ::-webkit-scrollbar-thumb,.MuiDrawer-root ::-webkit-scrollbar-thumb{border-radius:999px;background:var(--dsw-alias-scrollbar-bg-l2,#00000029);border:2px solid transparent;background-clip:content-box}",

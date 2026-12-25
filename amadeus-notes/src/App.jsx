@@ -6,6 +6,7 @@ import ChecklistRtlRounded from "@mui/icons-material/ChecklistRtlRounded";
 import TaskAltRounded from "@mui/icons-material/TaskAltRounded";
 import WidgetsRounded from "@mui/icons-material/WidgetsRounded";
 import DesktopWindowsRounded from "@mui/icons-material/DesktopWindowsRounded";
+import PhoneAndroidRounded from "@mui/icons-material/PhoneAndroidRounded";
 import ErrorOutlineRounded from "@mui/icons-material/ErrorOutlineRounded";
 import RefreshRounded from "@mui/icons-material/RefreshRounded";
 import { API_DESKTOP, API_STATE } from "./constants.js";
@@ -15,6 +16,7 @@ import { EmptyState } from "./components.jsx";
 import { TasksTab } from "./tasks.jsx";
 import { WidgetsTab } from "./widgets.jsx";
 import { DesktopDrawer } from "./desktop-drawer.jsx";
+import { MobileDialog } from "./mobile-dialog.jsx";
 
 function PageTabs({ items, value, onChange, label }) {
   const theme = useTheme();
@@ -106,6 +108,7 @@ function Workspace({ compact }) {
   });
   const [data, setData] = useState({ tasks: [], widgets: [], desktop: [], deskHidden: false });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [loadStatus, setLoadStatus] = useState("loading");
   const [error, setError] = useState("");
   const [deskErr, setDeskErr] = useState("");
@@ -275,21 +278,24 @@ function Workspace({ compact }) {
       startIcon={<DesktopWindowsRounded sx={{ fontSize: 16 }} />}
       sx={{
         height: 32,
-        px: "10px",
+        minWidth: { xs: 32, sm: "auto" },
+        px: { xs: "7px", sm: "10px" },
         fontSize: 12.5,
         borderColor: drawerOpen ? alpha(primary, 0.55) : "custom.borderStrong",
         bgcolor: drawerOpen ? alpha(primary, 0.1) : "background.paper",
         color: drawerOpen ? "primary.main" : "text.primary",
         opacity: data.deskHidden ? 0.62 : 1,
+        "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: 0 },
         "&:hover": { borderColor: alpha(primary, 0.55), bgcolor: alpha(primary, 0.07) },
       }}
     >
-      Рабочий стол
+      <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Рабочий стол</Box>
       {data.desktop.length ? (
         <Box
           component="span"
           aria-hidden="true"
           sx={{
+            display: { xs: "none", sm: "inline-block" },
             ml: "6px",
             minWidth: 19,
             px: "5px",
@@ -309,12 +315,36 @@ function Workspace({ compact }) {
     </Button>
   );
 
+  const phoneButton = (
+    <Button
+      variant="outlined"
+      size="small"
+      aria-label="Доступ с телефона"
+      title="Задачи и виджеты на телефоне"
+      onClick={() => setMobileOpen(true)}
+      startIcon={<PhoneAndroidRounded sx={{ fontSize: 16 }} />}
+      sx={{
+        height: 32,
+        minWidth: { xs: 32, sm: "auto" },
+        px: { xs: "7px", sm: "10px" },
+        fontSize: 12.5,
+        borderColor: "custom.borderStrong",
+        color: "text.primary",
+        bgcolor: "background.paper",
+        "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: 0 },
+        "&:hover": { borderColor: alpha(primary, 0.55), bgcolor: alpha(primary, 0.07) },
+      }}
+    >
+      <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>С телефоном</Box>
+    </Button>
+  );
+
   return (
     <Box
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: 1.5,
+        gap: { xs: 1, sm: 1.5 },
         width: "100%",
         maxWidth: 1240,
         mx: "auto",
@@ -327,12 +357,13 @@ function Workspace({ compact }) {
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <PageTabs items={tabs} value={tab} onChange={pickTab} label="Разделы" />
           <Box sx={{ flex: 1 }} />
+          {phoneButton}
           {deskButton}
         </Box>
       ) : (
         <Paper
           sx={{
-            p: "10px 14px",
+            p: { xs: "8px 10px", sm: "10px 14px" },
             borderRadius: "14px",
             border: "1px solid",
             borderColor: "custom.panelBorder",
@@ -340,7 +371,7 @@ function Workspace({ compact }) {
             boxShadow: "custom.cardShadow",
             display: "flex",
             alignItems: "center",
-            gap: "12px",
+            gap: { xs: "8px", sm: "12px" },
             flexWrap: "wrap",
           }}
         >
@@ -360,15 +391,16 @@ function Workspace({ compact }) {
           >
             <ChecklistRtlRounded />
           </Box>
-          <Box sx={{ minWidth: 0, flex: "1 1 220px" }}>
-            <Typography variant="h2" sx={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.015em", lineHeight: 1.2, color: "text.primary" }}>
+          <Box sx={{ minWidth: 0, flex: { xs: "1 1 0px", sm: "1 1 180px" } }}>
+            <Typography variant="h2" sx={{ fontSize: { xs: 17, sm: 18 }, fontWeight: 800, letterSpacing: "-0.015em", lineHeight: 1.2, color: "text.primary" }}>
               Задачи и виджеты
             </Typography>
-            <Typography variant="body2" sx={{ color: "text.secondary", mt: "2px", fontSize: 12, lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <Typography variant="body2" sx={{ display: { xs: "none", sm: "block" }, color: "text.secondary", mt: "2px", fontSize: 12, lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               Канбан-доска в духе Jira и виджеты с разметкой — для вас и агента.
             </Typography>
           </Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", ml: "auto" }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: { xs: "6px", sm: "8px" }, flexWrap: "wrap", ml: { xs: 0, sm: "auto" } }}>
+            {phoneButton}
             {deskButton}
             <PageTabs items={tabs} value={tab} onChange={pickTab} label="Разделы" />
           </Box>
@@ -425,6 +457,8 @@ function Workspace({ compact }) {
         onToggleWidget={toggleWidgetHidden}
         onRemoveWidget={removeWidget}
       />
+
+      <MobileDialog open={mobileOpen} onClose={() => setMobileOpen(false)} />
     </Box>
   );
 }

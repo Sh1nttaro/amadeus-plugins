@@ -724,7 +724,17 @@ export function TaskModal(props) {
       maxWidth="md"
       onClose={() => { if (!busy) props.onClose(); }}
       aria-labelledby="an-task-dialog-title"
-      slotProps={{ paper: { sx: { maxHeight: "92vh", bgcolor: "background.paper" } } }}
+      slotProps={{
+        paper: {
+          sx: {
+            maxHeight: { xs: "100dvh", sm: "92vh" },
+            height: { xs: "100dvh", sm: "auto" },
+            m: { xs: 0, sm: 32 },
+            borderRadius: { xs: 0, sm: "14px" },
+            bgcolor: "background.paper",
+          },
+        },
+      }}
     >
       <DialogTitle id="an-task-dialog-title" sx={{ display: "flex", alignItems: "center", gap: "10px", pb: "10px" }}>
         {editing ? (
@@ -1602,6 +1612,16 @@ export function TasksTab(props) {
               },
               gap: 1.5,
               alignItems: "start",
+              // Phones: the board scrolls sideways column by column instead of stacking 4 tall lists.
+              "@media (max-width: 599.95px)": {
+                display: "flex",
+                overflowX: "auto",
+                scrollSnapType: "x proximity",
+                mx: -1,
+                px: 1,
+                pb: 1,
+                "& > *": { flex: "0 0 min(84vw, 320px)", scrollSnapAlign: "start" },
+              },
             }}
           >
             {STATUSES.map((status) => {

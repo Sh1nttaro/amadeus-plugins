@@ -1,6 +1,6 @@
 # amadeus-notes
 
-Task manager «как в Jira» и виджеты — карточки, которые что-то отображают (Markdown, диаграммы Mermaid, интерактивные блоки ```` ```widget ````) — одним плагином для DeepSeek Harness. Виджеты и задачи можно вынести на рабочий стол Windows отдельными окнами.
+Task manager «как в Jira» и виджеты — карточки, которые что-то отображают (Markdown, диаграммы Mermaid, интерактивные блоки ```` ```widget ````) — одним плагином для DeepSeek Harness. Виджеты и задачи можно вынести на рабочий стол Windows отдельными окнами, а на телефон открыть ту же страницу как PWA по QR-коду.
 
 ## Что это
 
@@ -10,8 +10,9 @@ Task manager «как в Jira» и виджеты — карточки, кото
 - **Client (`lib/client.js`)** — интерфейс на **MUI 7** (React 18 поставляет shell DSH как seed-модуль, MUI/Emotion собраны в бандл esbuild из `src/`); цвета берутся из токенов `--dsw-alias-*` и следуют светлой/тёмной теме приложения:
   - **пункт «Задачи и виджеты»** в сайдбаре сразу под **Plugins** (`sidebar.panellist` → панель `main` с ключом `amadeus-notes`);
   - та же страница доступна карточкой **«Задачи и виджеты»** в разделе **Plugins** (группа Official);
-  - внутри две вкладки — **Задачи** и **Виджеты**; в шапке — кнопка **«Рабочий стол»**, открывающая шторку закреплённых окон.
+  - внутри две вкладки — **Задачи** и **Виджеты**; в шапке — кнопка **«Рабочий стол»** (шторка закреплённых окон) и **«С телефоном»** (мобильный доступ и QR-код).
 - **Companion (`companion/`)** — отдельное Electron-приложение, которое рисует закреплённые элементы как маленькие окна без рамки на рабочем столе (запускается хостом из того же runtime, что и live2d/live3d).
+- **Mobile (`lib/mobile.js` + `mobile/`)** — необязательный HTTP-мост в локальной сети с авторизацией по токену и отдельная standalone-оболочка (PWA) для телефона: тот же бандл `lib/client.js`, те же данные и обработчики API, что у DSH.
 
 ## Вкладка «Задачи»
 
@@ -100,6 +101,16 @@ Task manager «как в Jira» и виджеты — карточки, кото
 - Companion запускается хостом сам при добавлении окна и при старте DSH, если окна уже есть; выходит, когда закреплённых окон не осталось или DSH закрыт. При выключенной шторке companion остаётся запущенным и держит окна скрытыми, чтобы включение было мгновенным. Нужен общий Electron runtime — как у `amadeus-live2d`/`amadeus-live3d` (`C:\Users\mmilyaev\amadeus-runtime\electron\electron.exe` или `AMADEUS_RUNTIME`). Без runtime закрепление всё равно сохраняется, а страница сообщает об ошибке запуска.
 - Свой `userData` (`%TEMP%\amadeus-notes-desktop`), чтобы не конфликтовать с окнами live2d/live3d. Отладка: `AMADEUS_NOTES_DEBUG=1` в окружении хоста.
 
+## Доступ с телефона (PWA)
+
+- Кнопка **«С телефоном»** в шапке страницы открывает диалог: переключатель **«Доступ с телефона»**, QR-код, список адресов (с метками «Локальная сеть» / «Tailscale»), поле порта, «Пересоздать токен». На узком экране кнопка сворачивается в иконку.
+- Мост **выключен по умолчанию**. Включение поднимает отдельный HTTP-сервер (`lib/mobile.js`) на `0.0.0.0:<порт>` (по умолчанию `19390`, порт 1024–65535 можно менять на лету; занятый порт — ошибка «Порт N уже занят», настройки откатываются). Конфиг — `~/.dsh/storages/amadeus-notes/mobile.json` `{ enabled, port, token }`; при старте DSH включённый мост поднимается сам (`restore()`), настройки живут в том же хранилище.
+- Вход по ссылке из QR: `GET /m/<token>` → `302` на `/` + `set-cookie: an-mobile=<token>; Path=/; HttpOnly; SameSite=Lax; Max-Age=1 год`. Токен (`randomBytes(24).toString('base64url')`) сравнивается timing-safe; без cookie (или заголовка `x-an-token`) API отвечает `401`, а HTML-запрос — страницей-подсказкой. «Пересоздать токен» мгновенно отключает старые ссылки и cookie; «выключить» останавливает сервер.
+- За мостом — **те же обработчики маршрутов**, что у DSH (`buildRoutes()` в `lib/index.js`): `/amadeus-notes/state|tasks|widgets|notes|desktop|widget-examples|media|assets/*`, с теми же правилами CSRF (`sec-fetch-site: cross-site` → `403`, POST только `application/json`, кроме сырой загрузки `/media`). Данные не копируются: телефон, DSH, агент и окна рабочего стола пишут в `tasks.json`, `widgets.json`, `desktop.json`, `media/`.
+- Оболочка телефона: `mobile/index.html` (viewport, manifest, theme-color, светлая/тёмная тема по `prefers-color-scheme`), `mobile/boot.js` (шим `__ModuleLoader__` и слота `main`), `mobile/jsx-runtime.js`, `mobile/loader.js`, `mobile/sw.js` (pass-through service worker — нужен только для установки как PWA), `mobile/manifest.webmanifest`, иконки `mobile/icon-192.png`/`icon-512.png` (генерируются `npm run build:icons`), вендоренные React 18 UMD в `mobile/vendor/`. Статика раздаётся мостом по путям `/`, `/manifest.webmanifest`, `/sw.js`, `/icons/*`, `/vendor/{react,react-dom,jsx-runtime,loader,boot,client}.js`; в профиле DSH `node_modules` нет, поэтому React для оболочки лежит в `mobile/vendor/`.
+- Адаптив (только `sx`-брейкпоинты): доска задач на `xs` — горизонтальный скролл со snap по колонкам, модалка задачи — почти full-screen, шапка компактнее (кнопки-иконки), сайдбар виджетов ограничен по высоте.
+- **Установка на телефон:** открыть ссылку из QR в браузере (Android Chrome / iOS Safari) → «Установить приложение» / «Поделиться → На экран „Домой“». Вне дома нужен Tailscale на ПК и телефоне (адрес `100.64.0.0/10` подписывается «Tailscale»); в домашней Wi-Fi — адрес «Локальная сеть». Ссылка работает, пока запущен DSH. Отдельного APK с нативным home-screen виджетом Android здесь нет (PWA даёт иконку на домашнем экране, но не системный виджет).
+
 ## Инструменты агента
 
 | Инструмент | Что делает |
@@ -124,6 +135,7 @@ Task manager «как в Jira» и виджеты — карточки, кото
 ## Маршруты
 
 - `GET /amadeus-notes/state` — всё состояние для страницы: `{ ok, tasks, widgets, desktop, desktopHidden, meta }`.
+- `GET|POST /amadeus-notes/mobile` — управление мобильным мостом (только на сервере DSH, в мобильный мост не попадает): `GET` — `{ ok, enabled, running, port, token, urls: [{ label, ip, url }], error }`; `POST` — `op`: `enable` (`port`), `disable`, `rotate`, `port` (`port`); ответ — тот же статус (`ok: false` + `error` при ошибке).
 - `GET|POST /amadeus-notes/tasks` — `op`: `create`, `update`, `comment`, `delete`, `duplicate`, `bulk` (`ids` + `patch` / `addLabels` / `delete: true`), `reorder` (`ids`, `status`, `moveId`); ответ на изменение может содержать `warning` / `warnings`.
 - `GET|POST /amadeus-notes/widgets` — `op`: `create`, `update`, `delete`; ответ — `{ ok, widget }`. Старый путь `/amadeus-notes/notes` оставлен алиасом.
 - `GET|POST /amadeus-notes/desktop` — окна рабочего стола: `op`: `add` (`kind: "widget"|"task"`, `refId`), `remove` (`id`), `update` (`id`, `patch`, в т.ч. `hidden`), `visibility` (`hidden: true|false` — общий переключатель шторки); ответ содержит `widgets`, `desktopHidden` и `desktopError`, если окна не удалось запустить.
@@ -138,19 +150,22 @@ POST к `/tasks`, `/widgets`, `/desktop` принимает только `applic
 
 ## Хранилище
 
-`~/.dsh/storages/amadeus-notes/tasks.json`, `widgets.json` и `desktop.json`, атомарная запись (tmp + rename). Каждое чтение идёт с диска, поэтому агент, страница и окна на рабочем столе всегда видят общие изменения. Медиатека — папка `~/.dsh/storages/amadeus-notes/media/` (загрузки пишутся во временный `.upload-*.tmp` и переименовываются по завершении).
+`~/.dsh/storages/amadeus-notes/tasks.json`, `widgets.json`, `desktop.json` и `mobile.json` (настройки мобильного моста), атомарная запись (tmp + rename). Каждое чтение идёт с диска, поэтому агент, страница и окна на рабочем столе всегда видят общие изменения. Медиатека — папка `~/.dsh/storages/amadeus-notes/media/` (загрузки пишутся во временный `.upload-*.tmp` и переименовываются по завершении).
 
 **Миграция со старых версий:** при первом чтении `notes.json` (`{ notes: [...] }`) переписывается в `widgets.json` (`{ widgets: [...] }`), а сам `notes.json` сохраняется рядом как `notes.json.migrated`; в `desktop.json` `kind: "note"` заменяется на `"widget"`. Companion тоже читает оба варианта, если запущен раньше хоста.
 
 ## Сборка клиента
 
-Исходники интерфейса лежат в `src/` (`main.jsx` — точка входа, `App.jsx`, `tasks.jsx`, `widgets.jsx`, `desktop-drawer.jsx`, `markdown-field.jsx`, `markdown.jsx`, `theme.js`, `styles.js`, `components.jsx`, `utils.js`, `api.js`, `constants.js`). В репозитории уже лежит собранный `lib/client.js`, поэтому DSH и копия профиля работают без сборки; пересобирать нужно только после правок `src/`.
+Исходники интерфейса лежат в `src/` (`main.jsx` — точка входа, `App.jsx`, `tasks.jsx`, `widgets.jsx`, `desktop-drawer.jsx`, `mobile-dialog.jsx`, `markdown-field.jsx`, `markdown.jsx`, `theme.js`, `styles.js`, `components.jsx`, `utils.js`, `api.js`, `constants.js`). В репозитории уже лежит собранный `lib/client.js`, поэтому DSH и копия профиля работают без сборки; пересобирать нужно только после правок `src/`.
 
 ```powershell
 cd amadeus-notes
-npm install          # devDependencies: esbuild, @mui/material, @mui/icons-material, @emotion/*, react, react-dom, jsdom
+npm install          # devDependencies: esbuild, @mui/material, @mui/icons-material, @emotion/*, react, react-dom, jsdom, qrcode-generator
 npm run build:client # scripts/build-client.mjs -> lib/client.js
+npm run build:icons  # scripts/make-mobile-icons.mjs -> mobile/icon-192.png, mobile/icon-512.png (чистый zlib PNG)
 ```
+
+QR-код в диалоге «С телефоном» рисуется пакетом `qrcode-generator` (SVG из `getModuleCount()/isDark()`, без canvas — работает и в jsdom-тесте). Мобильная оболочка в `mobile/` (`index.html`, `boot.js`, `jsx-runtime.js`, `loader.js`, `sw.js`, `manifest.webmanifest`, иконки, `vendor/react*.production.min.js`) — статика, собирать её не нужно; `vendor/` с React UMD обновляется копированием из `node_modules/react/umd` и `node_modules/react-dom/umd`.
 
 `scripts/build-client.mjs` собирает один браузерный CJS-бандл (`format: "cjs"`, `platform: "browser"`, `jsx: "automatic"`) в обёртке `window.__ModuleLoader__.load({ id: "amadeus-notes", factory })`; `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` оставлены внешними — DSH передаёт их в `factory(require)` как seed-модули.
 
@@ -178,7 +193,7 @@ New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_m
 ```powershell
 cd amadeus-notes
 npm test
-# или: node --test test/store.test.mjs test/widgets.test.mjs test/client-dom.test.cjs
+# или: node --test test/store.test.mjs test/widgets.test.mjs test/client-dom.test.cjs test/mobile.test.mjs
 ```
 
-`test/store.test.mjs` — хранилище, чек-лист (`lib/task-action.js`), связи и циклы, дубликаты, архив, массовые действия, порядок в колонках, медиатека (имена, MIME, список), окна рабочего стола и миграция старых файлов; `test/widgets.test.mjs` — формат ```widget (разбор, клики, действия агента `widgets_action`, примеры, справка агента, локальные медиа-ссылки, рендер Markdown в companion); `test/client-dom.test.cjs` — DOM-стенд клиента на jsdom с настоящими React 18 и MUI: вкладка «Задачи» (доска, фильтры, меню карточки, массовые действия, архив, диалог задачи с историей/чек-листом/связями, таблица, шторка «Рабочий стол»), редактор виджетов (живое поле, блоки ```widget, форматирование, чек-листы, меню примеров, автосохранение 650 мс, закрепление, создание/удаление) и медиатека (📎 и drag-and-drop). DOM-тесту нужны установленные devDependencies (`npm install`).
+`test/store.test.mjs` — хранилище, чек-лист (`lib/task-action.js`), связи и циклы, дубликаты, архив, массовые действия, порядок в колонках, медиатека (имена, MIME, список), окна рабочего стола и миграция старых файлов; `test/widgets.test.mjs` — формат ```widget (разбор, клики, действия агента `widgets_action`, примеры, справка агента, локальные медиа-ссылки, рендер Markdown в companion); `test/client-dom.test.cjs` — DOM-стенд клиента на jsdom с настоящими React 18 и MUI: вкладка «Задачи» (доска, фильтры, меню карточки, массовые действия, архив, диалог задачи с историей/чек-листом/связями, таблица, шторка «Рабочий стол»), редактор виджетов (живое поле, блоки ```widget, форматирование, чек-листы, меню примеров, автосохранение 650 мс, закрепление, создание/удаление), медиатека (📎 и drag-and-drop) и диалог «С телефоном» (включение моста, QR, ссылки, порт, пересоздание токена, выключение); `test/mobile.test.mjs` — мобильный мост (`lib/mobile.js`) на настоящих HTTP-сокетах: нормализация конфига и адресов (LAN/Tailscale), вход по `/m/<token>` и HttpOnly-cookie, `401` без токена, статика оболочки, CRUD через мост с теми же правилами CSRF/JSON, `rotate`/`disable`/`port` с откатом при занятом порте, `restore()` после «перезапуска», контрольный маршрут `/amadeus-notes/mobile`. DOM-тесту нужны установленные devDependencies (`npm install`).

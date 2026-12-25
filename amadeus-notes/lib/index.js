@@ -22,6 +22,7 @@ import {
 import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
 import { applyWidgetAction, buildWidgetAction } from './widget-action.js';
 import { applyChecklistAction, buildChecklistAction } from './task-action.js';
+import { createMobileBridge, createMobileControlRoute } from './mobile.js';
 
 const name = 'amadeus-notes';
 const inject = ['tools'];
@@ -578,25 +579,11 @@ function registerTools(ctx) {
   });
 }
 
-function registerRoutes(ctx) {
-  ctx.inject(['webServer'], (hostCtx) => {
-    const host = hostCtx.webServer;
-    if (!host || typeof host.register !== 'function') return;
-
-    // Another site open in the browser must not reach these routes: cross-site
-    // requests are refused, and so is a POST that is not JSON.
-    const webServer = {
-      register: ({ handler, raw = false, ...r }) => host.register({
-        ...r,
-        handler: async (req, res) => {
-          const foreign = String(req.headers['sec-fetch-site'] || '') === 'cross-site';
-          const plain = req.method === 'POST' && !raw && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''));
-          if (foreign || plain) { req.resume(); sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
-          try { await handler(req, res); }
-          catch (e) { if (!res.headersSent) sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); else res.destroy(); }
-        },
-      }),
-    };
+// The route table is shared: the DSH webServer serves it to the page, and the
+// mobile bridge (lib/mobile.js) serves the same handlers to a phone on the LAN.
+function buildRoutes() {
+  const routes = [];
+  const webServer = { register: (route) => { routes.push(route); } };
 
     webServer.register({
       kind: 'exact',
@@ -802,12 +789,39 @@ function registerRoutes(ctx) {
     for (const route of ['/amadeus-notes/widgets', '/amadeus-notes/notes']) {
       webServer.register({ kind: 'exact', path: route, handler: widgetsHandler });
     }
+  return routes;
+}
+
+function registerRoutes(ctx, routes) {
+  ctx.inject(['webServer'], (hostCtx) => {
+    const host = hostCtx.webServer;
+    if (!host || typeof host.register !== 'function') return;
+
+    // Another site open in the browser must not reach these routes: cross-site
+    // requests are refused, and so is a POST that is not JSON.
+    for (const route of routes) {
+      const { handler, raw = false, ...rest } = route;
+      host.register({
+        ...rest,
+        handler: async (req, res) => {
+          const foreign = String(req.headers['sec-fetch-site'] || '') === 'cross-site';
+          const plain = req.method === 'POST' && !raw && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''));
+          if (foreign || plain) { req.resume(); sendJson(res, 403, { ok: false, error: 'forbidden' }); return; }
+          try { await handler(req, res); }
+          catch (e) { if (!res.headersSent) sendJson(res, 200, { ok: false, error: String((e && e.message) || e) }); else res.destroy(); }
+        },
+      });
+    }
   });
 }
 
 function apply(ctx) {
   registerTools(ctx);
-  registerRoutes(ctx);
+  const routes = buildRoutes();
+  const mobile = createMobileBridge({ store, routes });
+  registerRoutes(ctx, routes.concat([createMobileControlRoute(mobile)]));
+  mobile.restore();
+  process.once('exit', () => { mobile.stop(); });
   // Bring back the pinned windows after a DSH restart.
   if (store.listPins().length) ensureDesktop().catch(() => {});
 }

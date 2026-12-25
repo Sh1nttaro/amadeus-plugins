@@ -1,0 +1,16 @@
+{
+  "name": "Amadeus — задачи и виджеты",
+  "short_name": "Amadeus",
+  "description": "Задачи и виджеты из DeepSeek Harness на телефоне",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#4176e6",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
