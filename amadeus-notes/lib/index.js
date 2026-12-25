@@ -3,6 +3,7 @@
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { spawn } from 'node:child_process';
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -17,6 +18,7 @@ import {
   uniqueMediaName,
 } from './store.js';
 import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
+import { applyWidgetAction, buildWidgetAction } from './widget-action.js';
 
 const name = 'amadeus-notes';
 const inject = ['tools'];
@@ -25,6 +27,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPANION_DIR = path.join(__dirname, '..', 'companion');
 const MERMAID_FILE = path.join(COMPANION_DIR, 'vendor', 'mermaid.min.js');
 const WIDGETBOX_FILE = path.join(COMPANION_DIR, 'renderer', 'widgetbox.js');
+// Same block parser/re-writer the page and the desktop windows use, so an agent
+// "click" (widgets_action) produces exactly the text a mouse click would.
+const WidgetBox = createRequire(import.meta.url)(WIDGETBOX_FILE);
 
 const store = createStore();
 
@@ -448,7 +453,7 @@ function registerTools(ctx) {
 
   registerTool(ctx, {
     name: 'widgets_update',
-    description: 'Изменить виджет по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в widgets_guide.',
+    description: 'Изменить виджет по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в widgets_guide. Чтобы нажать пункт, изменить счётчик или поставить оценку, не переписывая весь body, используй widgets_action.',
     parameters: {
       id: { type: 'string', required: true, description: 'id виджета.' },
       title: { type: 'string', description: 'Новый заголовок.' },
@@ -461,6 +466,32 @@ function registerTools(ctx) {
     async execute(args) {
       try {
         return { ok: true, widget: store.updateWidget(args.id, pick(args, WIDGET_INPUT_FIELDS)) };
+      } catch (error) { return toolError(error); }
+    },
+  });
+
+  registerTool(ctx, {
+    name: 'widgets_action',
+    description: 'Нажать элемент интерактивного блока ```widget (как клик мышью) и сохранить результат: action "toggle" — переключить пункт с номером index (progress, checklist), "inc" — прибавить delta (counter), "set" — поставить value (rating). Переписывает только этот блок, остальной текст виджета не трогает. Нумерация block и index — с 0.',
+    parameters: {
+      id: { type: 'string', required: true, description: 'id виджета.' },
+      action: { type: 'string', required: true, description: 'toggle (пункт), inc (счётчик) или set (значение/оценка).' },
+      block: { type: 'integer', description: 'Номер блока ```widget сверху вниз, с 0 (по умолчанию 0).' },
+      index: { type: 'integer', description: 'Для toggle: номер пункта, с 0.' },
+      delta: { type: 'number', description: 'Для inc: прибавка (можно отрицательную).' },
+      value: { type: 'number', description: 'Для set: новое значение (для rating — оценка).' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        const id = String((args && args.id) || '');
+        const widget = store.getWidget(id);
+        if (!widget) return { ok: false, error: `Виджет не найден: ${id}` };
+        const built = buildWidgetAction(args || {});
+        if (built.error) return { ok: false, error: built.error };
+        const result = applyWidgetAction(WidgetBox, widget.body || '', args.block, built.action);
+        if (!result.ok) return result;
+        return { ok: true, block: result.block, widget: store.updateWidget(widget.id, { body: result.body }) };
       } catch (error) { return toolError(error); }
     },
   });

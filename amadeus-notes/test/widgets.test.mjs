@@ -15,6 +15,7 @@ import {
   widgetExamplesPayload,
   widgetGuide,
 } from '../lib/widget-examples.js';
+import { applyWidgetAction, buildWidgetAction, summarizeBlocks } from '../lib/widget-action.js';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -363,6 +364,7 @@ test('accents fall back from the widget to the note color', () => {
 test('the agent guide documents every type with a ready example', () => {
   const full = widgetGuide();
   assert.match(full, /widgets_guide|```widget/);
+  assert.match(full, /widgets_action/);
   for (const type of WIDGET_TYPES) {
     assert.ok(full.includes('"type": "' + type + '"'), 'guide has an example for ' + type);
   }
@@ -403,4 +405,81 @@ test('desktop markdown turns widget fences into placeholders and can show widget
   assert.equal(sandbox.AmadeusMd.hasWidgets(body), true);
   assert.equal(sandbox.AmadeusMd.hasWidgets('# Просто текст\n\n```js\nx\n```'), false);
   assert.equal(sandbox.AmadeusMd.hasWidgets(''), false);
+});
+
+test('widgets_action: buildWidgetAction validates toggle, inc and set arguments', () => {
+  assert.deepEqual(buildWidgetAction({ action: 'toggle', index: 2 }), { action: { type: 'toggle', index: 2 } });
+  assert.deepEqual(buildWidgetAction({ action: 'inc', delta: -3 }), { action: { type: 'inc', delta: -3 } });
+  assert.deepEqual(buildWidgetAction({ action: 'SET', value: '4' }), { action: { type: 'set', value: 4 } });
+
+  assert.match(buildWidgetAction({ action: 'toggle' }).error, /index/);
+  assert.match(buildWidgetAction({ action: 'toggle', index: -1 }).error, /index/);
+  assert.match(buildWidgetAction({ action: 'toggle', index: 1.5 }).error, /index/);
+  assert.match(buildWidgetAction({ action: 'inc' }).error, /delta/);
+  assert.match(buildWidgetAction({ action: 'inc', delta: 0 }).error, /delta/);
+  assert.match(buildWidgetAction({ action: 'inc', delta: 'abc' }).error, /delta/);
+  assert.match(buildWidgetAction({ action: 'set' }).error, /value/);
+  assert.match(buildWidgetAction({ action: 'set', value: 'abc' }).error, /value/);
+  assert.match(buildWidgetAction({ action: 'explode' }).error, /toggle, inc, set/);
+  assert.match(buildWidgetAction({}).error, /toggle, inc, set/);
+});
+
+test('widgets_action: applyWidgetAction clicks one block and keeps the rest of the body', () => {
+  const counter = { type: 'counter', title: 'Чашки', value: 3, min: 0, max: 5 };
+  const rating = { type: 'rating', title: 'Оценка', value: 2, max: 5 };
+  const body = ['# План', '', fence(checklistSpec), '', 'Текст между блоками.', '', fence(counter), '', fence(rating)].join('\n');
+
+  assert.deepEqual(summarizeBlocks(WidgetBox, body), [
+    { index: 0, type: 'checklist', title: 'Дом' },
+    { index: 1, type: 'counter', title: 'Чашки' },
+    { index: 2, type: 'rating', title: 'Оценка' },
+  ]);
+
+  // toggle block 0: item 0 turns done, item 1 stays as it was, text around is intact
+  const toggled = applyWidgetAction(WidgetBox, body, 0, { type: 'toggle', index: 0 });
+  assert.equal(toggled.ok, true);
+  assert.equal(toggled.block, 0);
+  assert.ok(toggled.body.startsWith('# План\n\n```widget\n'));
+  assert.ok(toggled.body.includes('Текст между блоками.'));
+  const afterToggle = widgetSources(toggled.body).map((source) => parseSpec(source).spec);
+  assert.equal(afterToggle[0].items[0].done, true);
+  assert.equal(afterToggle[0].items[1].done, true);
+  assert.deepEqual(afterToggle[1], counter);
+  assert.deepEqual(afterToggle[2], rating);
+
+  // inc block 1: +2 clamps to max 5
+  const inc = applyWidgetAction(WidgetBox, toggled.body, 1, { type: 'inc', delta: 2 });
+  assert.equal(inc.ok, true);
+  assert.equal(parseSpec(widgetSources(inc.body)[1]).spec.value, 5);
+
+  // set block 2: rating clamps to 5, default block is the first one
+  const set = applyWidgetAction(WidgetBox, inc.body, 2, { type: 'set', value: 9 });
+  assert.equal(set.ok, true);
+  assert.equal(parseSpec(widgetSources(set.body)[2]).spec.value, 5);
+  const first = applyWidgetAction(WidgetBox, body, undefined, { type: 'toggle', index: 1 });
+  assert.equal(first.block, 0);
+  assert.equal(parseSpec(widgetSources(first.body)[0]).spec.items[1].done, false);
+});
+
+test('widgets_action: applyWidgetAction reports missing blocks and actions that change nothing', () => {
+  const body = ['Только текст.', '', fence(checklistSpec), '', fence({ type: 'counter', value: 1 })].join('\n');
+
+  const empty = applyWidgetAction(WidgetBox, '# Без блоков', undefined, { type: 'toggle', index: 0 });
+  assert.equal(empty.ok, false);
+  assert.match(empty.error, /нет блоков/);
+
+  const missing = applyWidgetAction(WidgetBox, body, 7, { type: 'toggle', index: 0 });
+  assert.equal(missing.ok, false);
+  assert.match(missing.error, /Блок 7 не найден/);
+  assert.equal(missing.blocks.length, 2);
+  assert.equal(missing.blocks[1].type, 'counter');
+
+  const outOfRange = applyWidgetAction(WidgetBox, body, 0, { type: 'toggle', index: 99 });
+  assert.equal(outOfRange.ok, false);
+  assert.match(outOfRange.error, /не изменился/);
+  assert.equal(outOfRange.blocks[0].title, 'Дом');
+
+  const noChange = applyWidgetAction(WidgetBox, body, 1, { type: 'set', value: 1 });
+  assert.equal(noChange.ok, false);
+  assert.equal(applyWidgetAction(WidgetBox, body, -1, { type: 'toggle', index: 0 }).ok, false);
 });
