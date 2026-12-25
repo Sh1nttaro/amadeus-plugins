@@ -37,6 +37,8 @@ window.__ModuleLoader__.load({
     var API_STATE = "/amadeus-notes/state";
     var API_DESKTOP = "/amadeus-notes/desktop";
     var MERMAID_SRC = "/amadeus-notes/assets/mermaid.min.js";
+    var WIDGETBOX_SRC = "/amadeus-notes/assets/widgetbox.js";
+    var API_WIDGET_EXAMPLES = "/amadeus-notes/widget-examples";
 
     var PANEL_ID = "amadeus-notes";
 
@@ -270,6 +272,105 @@ window.__ModuleLoader__.load({
         );
       }
       return h("div", { className: "an-mermaid", dangerouslySetInnerHTML: { __html: svg } });
+    }
+
+    // Note widgets (```widget blocks) are drawn by the same script the desktop
+    // companion uses — companion/renderer/widgetbox.js — served same-origin here.
+    // It is tiny and loaded lazily on the first widget in the page.
+    var widgetboxLoading = null;
+
+    function ensureWidgetbox() {
+      if (typeof window !== "undefined" && window.AmadeusWidgets && typeof window.AmadeusWidgets.update === "function") {
+        return Promise.resolve(window.AmadeusWidgets);
+      }
+      if (widgetboxLoading) return widgetboxLoading;
+      widgetboxLoading = new Promise(function (resolve, reject) {
+        if (typeof document === "undefined") { reject(new Error("no document")); return; }
+        var script = document.createElement("script");
+        script.src = WIDGETBOX_SRC;
+        script.async = true;
+        script.dataset.pluginAsset = "amadeus-notes-widgetbox";
+        script.onload = function () {
+          try {
+            if (!window.AmadeusWidgets || typeof window.AmadeusWidgets.update !== "function") throw new Error("widgetbox.js не загрузился");
+            resolve(window.AmadeusWidgets);
+          } catch (e) { widgetboxLoading = null; reject(e); }
+        };
+        script.onerror = function () { widgetboxLoading = null; reject(new Error("Не удалось загрузить виджет")); };
+        document.head.appendChild(script);
+      });
+      return widgetboxLoading;
+    }
+
+    var widgetExamplesCache = null;
+
+    function loadWidgetExamples() {
+      if (widgetExamplesCache) return Promise.resolve(widgetExamplesCache);
+      return fetch(API_WIDGET_EXAMPLES).then(function (r) { return r.json(); }).then(function (d) {
+        if (!d || d.ok === false) throw new Error((d && d.error) || "Не удалось получить примеры виджетов");
+        widgetExamplesCache = d.examples || [];
+        return widgetExamplesCache;
+      });
+    }
+
+    /** One ```widget block: draws the card, sends clicks back through onAction. */
+    function WidgetCard(props) {
+      var hostRef = useRef(null);
+      var sourceRef = useRef(props.source || "");
+      sourceRef.current = props.source || "";
+      var actionRef = useRef(props.onAction);
+      actionRef.current = props.onAction;
+      var interactiveRef = useRef(props.interactive !== false);
+      interactiveRef.current = props.interactive !== false;
+      var accentRef = useRef(props.accent);
+      accentRef.current = props.accent;
+      var errState = useState("");
+      var err = errState[0];
+      var setErr = errState[1];
+
+      function options() {
+        return {
+          accent: accentRef.current || undefined,
+          interactive: interactiveRef.current,
+          onAction: function (action) { if (actionRef.current) actionRef.current(action); }
+        };
+      }
+
+      useEffect(function () {
+        var alive = true;
+        var host = hostRef.current;
+        if (!host) return undefined;
+        ensureWidgetbox().then(function (W) {
+          if (!alive || !host) return;
+          try { W.update(host, sourceRef.current, options()); }
+          catch (e) { setErr(String((e && e.message) || e)); }
+        }, function (e) { if (alive) setErr(String((e && e.message) || e)); });
+        return function () { alive = false; };
+      }, []);
+
+      useEffect(function () {
+        var W = typeof window !== "undefined" ? window.AmadeusWidgets : null;
+        var host = hostRef.current;
+        if (!W || !host || typeof W.update !== "function") return;
+        try { W.update(host, props.source || "", options()); }
+        catch (e) { setErr(String((e && e.message) || e)); }
+      }, [props.source, props.accent]);
+
+      useEffect(function () {
+        return function () {
+          var host = hostRef.current;
+          var W = typeof window !== "undefined" ? window.AmadeusWidgets : null;
+          if (host && W && typeof W.unmount === "function") { try { W.unmount(host); } catch (e) {} }
+        };
+      }, []);
+
+      if (err) {
+        return h("div", { className: "an-widget an-widget-error" },
+          h("div", { className: "an-widget-msg" }, "Виджет: " + err),
+          h("pre", null, h("code", null, String(props.source || "")))
+        );
+      }
+      return h("div", { ref: hostRef, className: "an-widget" });
     }
 
     function MdView(props) {
@@ -530,6 +631,19 @@ window.__ModuleLoader__.load({
       ".an-mermaid-loading,.an-mermaid-error{display:block;background:transparent;border-style:dashed;text-align:left}",
       ".an-mermaid pre{margin:0;padding:0;border:none;background:transparent}",
       ".an-mermaid-msg{margin-top:6px;font-size:12px;color:var(--dsw-alias-state-danger-primary,#ef4444)}",
+      // note widgets (widgetbox.js reads the --aw-* palette from this container)
+      ".an-widget{--aw-panel:var(--dsw-alias-bg-layer-1,#1b1c21);--aw-ink:var(--dsw-alias-label-primary,#ededf0);--aw-ink2:var(--dsw-alias-label-secondary,#b9b8c2);--aw-muted:var(--dsw-alias-label-caption,#8a8f9d);--aw-line:var(--dsw-alias-border-l3,#ffffff1f);--aw-chip:var(--dsw-alias-interactive-bg-hover,#ffffff0d);--aw-chip2:color-mix(in srgb,var(--dsw-alias-label-primary,#fff) 14%,transparent);border-radius:16px}",
+      ".an-widget-error{padding:11px 13px;border-radius:12px;border:.5px dashed color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 45%,transparent);font-size:12px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".an-widget-msg{font-weight:600;margin-bottom:6px}",
+      ".an-widget-error pre{margin:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,#000 18%,transparent);color:var(--dsw-alias-label-secondary,#b9b8c2);overflow:auto;font-size:11.5px}",
+      ".an-widget-error pre code{padding:0;background:transparent}",
+      ".an-fmt-wrap{position:relative;display:inline-flex}",
+      ".an-fmt-on{color:var(--dsw-alias-label-primary,#ededf0)!important;background:var(--dsw-alias-bg-layer-1,#18191d)!important}",
+      ".an-wmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;display:flex;flex-direction:column;gap:1px;min-width:236px;padding:5px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-module-platform,#26272b);box-shadow:0 12px 32px rgba(0,0,0,.32);text-align:left}",
+      ".an-wmenu-item{display:flex;flex-direction:column;gap:1px;padding:7px 9px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;font-weight:550;line-height:16px;cursor:pointer;text-align:left}",
+      ".an-wmenu-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+      ".an-wmenu-item small{font-size:11px;font-weight:400;line-height:15px;color:var(--dsw-alias-label-caption,#8a8f9d)}",
+      ".an-wmenu-error{padding:8px 9px;font-size:12px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
       ".an-md-fallback .an-check-done{background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
       ".an-md-fallback li.an-task-done{color:var(--dsw-alias-label-caption,#9a98a3);text-decoration:line-through}",
       ".an-md-fallback blockquote{margin:0 0 10px;padding:6px 12px;border-left:3px solid var(--dsw-alias-state-business-primary,#4d6bfe);border-radius:0 8px 8px 0;background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 9%,transparent);color:var(--dsw-alias-label-secondary,#c4c3cd)}",
@@ -615,6 +729,22 @@ window.__ModuleLoader__.load({
       return NOTE_COLOR_VALUES[note.color] || "#8b7cf6";
     }
 
+    function hasWidgetBlock(body) {
+      return /^```\s*widget\b/im.test(String(body || ""));
+    }
+
+    /** One-line preview for the notes list: code/widget blocks are dropped, widgets are flagged. */
+    function notePreview(body) {
+      var hasWidget = hasWidgetBlock(body);
+      var text = String(body || "")
+        .replace(/^```[^\n]*\n[\s\S]*?^```\s*$/gm, " ")
+        .replace(/[#>*`_~|\-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (hasWidget) return text ? "Виджет · " + text : "Виджет";
+      return text;
+    }
+
     // ------------------------------------------------------------------ markdown
     function renderInline(text) {
       var out = [];
@@ -647,12 +777,13 @@ window.__ModuleLoader__.load({
       return trimmed.split("|").map(function (cell) { return cell.trim(); });
     }
 
-    function renderMarkdown(source) {
+    function renderMarkdown(source, opts) {
       var text = String(source || "").replace(/\r\n/g, "\n");
       var lines = text.split("\n");
       var blocks = [];
       var i = 0;
       var k = 0;
+      var widgetOrdinal = 0;
       var tableSeparator = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
       while (i < lines.length) {
@@ -671,6 +802,18 @@ window.__ModuleLoader__.load({
           k += 1;
           if (fenceInfo.toLowerCase() === "mermaid") {
             blocks.push(h(MermaidDiagram, { key: "b" + k, source: codeLines.join("\n") }));
+          } else if (fenceInfo.toLowerCase() === "widget") {
+            var wIndex = widgetOrdinal;
+            widgetOrdinal += 1;
+            blocks.push(h(WidgetCard, {
+              key: "b" + k,
+              source: "```widget\n" + codeLines.join("\n") + "\n```",
+              accent: opts && opts.accent ? opts.accent : undefined,
+              interactive: !!(opts && opts.onWidgetAction),
+              onAction: opts && opts.onWidgetAction
+                ? function (action) { opts.onWidgetAction(wIndex, action); }
+                : null
+            }));
           } else {
             blocks.push(h("pre", { key: "b" + k, "data-lang": fenceInfo || undefined }, h("code", null, codeLines.join("\n"))));
           }
@@ -721,7 +864,7 @@ window.__ModuleLoader__.load({
             i += 1;
           }
           k += 1;
-          blocks.push(h("blockquote", { key: "b" + k }, renderMarkdown(quoteLines.join("\n"))));
+          blocks.push(h("blockquote", { key: "b" + k }, renderMarkdown(quoteLines.join("\n"), opts)));
           continue;
         }
 
@@ -1452,6 +1595,7 @@ window.__ModuleLoader__.load({
       { kind: "code", label: "<>", title: "Код" },
       { kind: "pre", label: "```", title: "Блок кода" },
       { kind: "mermaid", label: "Mermaid", title: "Диаграмма Mermaid" },
+      { kind: "widget", label: "Виджет", title: "Виджет: вставить пример", menu: "widget" },
       { kind: "link", label: "🔗", title: "Ссылка" },
       { kind: "table", label: "▦", title: "Таблица" },
       { kind: "hr", label: "―", title: "Разделитель" }
@@ -1465,6 +1609,9 @@ window.__ModuleLoader__.load({
       var setEdit = editState[1];
       var taRef = useRef(null);
       var caretRef = useRef(null);
+      var wmenuState = useState(null);
+      var wmenu = wmenuState[0];
+      var setWmenu = wmenuState[1];
 
       function rawList() {
         return edit ? edit.before.concat([edit.raw], edit.after) : blocks.slice();
@@ -1526,9 +1673,26 @@ window.__ModuleLoader__.load({
         props.onChange({ body: joinBlocks(list) });
       }
 
+      /** A click inside a note widget: rewrites the widget JSON in this block and saves. */
+      function onWidgetAction(blockIndex, widgetIndex, action) {
+        var W = typeof window !== "undefined" ? window.AmadeusWidgets : null;
+        if (!W || typeof W.applyActionToBody !== "function") return;
+        var list = rawList();
+        var raw = list[blockIndex] == null ? "" : list[blockIndex];
+        var result = W.applyActionToBody(raw, widgetIndex, action);
+        if (!result || !result.changed) return;
+        list[blockIndex] = result.body;
+        if (edit) {
+          var at = edit.index;
+          setEdit({ index: at, before: list.slice(0, at), after: list.slice(at + 1), raw: list[at] });
+        }
+        props.onChange({ body: joinBlocks(list) });
+      }
+
       function onBlockClick(index, e) {
         var target = e.target;
         if (target && target.closest && target.closest("a")) return;
+        if (target && target.closest && target.closest(".aw button,.aw-item,.aw-cbtn")) return;
         var check = target && target.closest ? target.closest(".an-check") : null;
         if (check) {
           var li = check.closest ? check.closest("[data-task]") : null;
@@ -1599,6 +1763,11 @@ window.__ModuleLoader__.load({
       function format(kind) {
         var snippet = MD_SNIPPETS[kind];
         if (!snippet) return;
+        insertSnippet(kind, snippet);
+      }
+
+      function insertSnippet(kind, snippet) {
+        if (!snippet) return;
         if (!edit) {
           // Nothing is being edited: append a fresh block with the snippet and edit it.
           var list = blocks.concat([snippet]);
@@ -1636,13 +1805,38 @@ window.__ModuleLoader__.load({
         });
       }
 
+      function openWidgetMenu() {
+        if (wmenu) { setWmenu(null); return; }
+        if (widgetExamplesCache) { setWmenu({ items: widgetExamplesCache }); return; }
+        setWmenu({ loading: true });
+        loadWidgetExamples().then(function (items) {
+          setWmenu({ items: items });
+        }, function (e) {
+          setWmenu({ error: String((e && e.message) || e) });
+        });
+      }
+
+      // Close the widget menu on any click outside of it.
+      useEffect(function () {
+        if (!wmenu || typeof document === "undefined") return undefined;
+        function onDown(e) {
+          if (e && e.target && e.target.closest && e.target.closest(".an-fmt-wrap")) return;
+          setWmenu(null);
+        }
+        document.addEventListener("mousedown", onDown);
+        return function () { document.removeEventListener("mousedown", onDown); };
+      }, [wmenu]);
+
       function renderLiveBlock(index, raw) {
         return h("div", {
           key: "b" + index,
           className: "an-live-block",
           "data-block": index,
           onClick: function (e) { onBlockClick(index, e); }
-        }, renderMarkdown(raw));
+        }, renderMarkdown(raw, {
+          accent: props.accent || undefined,
+          onWidgetAction: function (widgetIndex, action) { onWidgetAction(index, widgetIndex, action); }
+        }));
       }
 
       var items = [];
@@ -1673,6 +1867,39 @@ window.__ModuleLoader__.load({
         h("div", { className: "an-format-bar", onMouseDown: function (e) { e.preventDefault(); } },
           MD_FORMAT_ITEMS.map(function (item, index) {
             if (item.sep) return h("span", { key: "sep" + index, className: "an-fmt-sep" });
+            if (item.menu === "widget") {
+              return h("span", { key: item.kind, className: "an-fmt-wrap" },
+                h(Tip, { label: item.title },
+                  h(Btn, {
+                    variant: "ghost",
+                    size: "sm",
+                    className: "an-fmt" + (wmenu ? " an-fmt-on" : ""),
+                    "aria-label": item.title,
+                    "aria-expanded": wmenu ? "true" : "false",
+                    onClick: openWidgetMenu
+                  }, item.label)
+                ),
+                wmenu
+                  ? h("div", { className: "an-wmenu", role: "menu" },
+                      wmenu.error
+                        ? h("div", { className: "an-wmenu-error" }, wmenu.error)
+                        : wmenu.items
+                          ? wmenu.items.map(function (example) {
+                              return h("button", {
+                                key: example.type,
+                                type: "button",
+                                role: "menuitem",
+                                className: "an-wmenu-item",
+                                onClick: function () {
+                                  setWmenu(null);
+                                  insertSnippet("widget", example.snippet);
+                                }
+                              }, example.name, h("small", null, example.hint));
+                            })
+                          : h("div", { className: "an-wmenu-error" }, "Загрузка…"))
+                  : null
+              );
+            }
             return h(Tip, { key: item.kind, label: item.title },
               h(Btn, {
                 variant: "ghost",
@@ -1693,7 +1920,7 @@ window.__ModuleLoader__.load({
             : null,
           items
         ),
-        h("div", { className: "an-live-hint" }, "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить")
+        h("div", { className: "an-live-hint" }, "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить · клик по виджету — отметить/изменить")
       );
     }
 
@@ -1715,7 +1942,7 @@ window.__ModuleLoader__.load({
         ),
         notes.length
           ? h("div", { className: "an-side-list" }, notes.map(function (note) {
-              var preview = String(note.body || "").replace(/[#>*`_~|\-]/g, " ").replace(/\s+/g, " ").trim();
+              var preview = notePreview(note.body);
               return h("button", {
                 key: note.id,
                 type: "button",
@@ -1818,7 +2045,8 @@ window.__ModuleLoader__.load({
         ),
         h(MarkdownField, {
           value: draft.body,
-          placeholder: "Пишите здесь: Markdown, чек-листы, таблицы, код и диаграммы Mermaid.",
+          accent: NOTE_COLOR_VALUES[draft.color] || "",
+          placeholder: "Пишите здесь: Markdown, чек-листы, таблицы, код и диаграммы Mermaid — или вставьте виджет.",
           onChange: function (patch) { props.onChange(patch); }
         })
       );
@@ -1877,6 +2105,18 @@ window.__ModuleLoader__.load({
         setConfirm(false);
         setError("");
       }, [selectedId]);
+
+      // Pick up edits made outside the editor (agent tools, clicks in a desktop
+      // widget rewriting the body JSON) while there is nothing unsaved in the draft.
+      useEffect(function () {
+        if (!draft || dirty || !selectedId || draft.id !== selectedId) return;
+        var note = null;
+        for (var i = 0; i < notes.length; i += 1) if (notes[i].id === selectedId) { note = notes[i]; break; }
+        if (!note) return;
+        var next = cloneNoteDraft(note);
+        if (next.title === draft.title && next.body === draft.body && next.tags === draft.tags && next.pinned === draft.pinned && next.color === draft.color) return;
+        setDraft(next);
+      }, [notes, selectedId, dirty]);
 
       // Keep the selection sane: pick the first note, forget a deleted one.
       useEffect(function () {

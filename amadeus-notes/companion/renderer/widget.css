@@ -139,7 +139,21 @@ body { font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-syst
 .t-desc { margin-top: 2px; font-size: 12.5px; line-height: 1.6; color: var(--w-text-2); }
 
 /* rendered markdown */
-.w-md { font-size: 13px; line-height: 1.62; color: var(--w-text-2); overflow-wrap: anywhere; }
+.w-md {
+  font-size: 13px; line-height: 1.62; color: var(--w-text-2); overflow-wrap: anywhere;
+  /* Palette handed to the note widgets (widgetbox.js reads --aw-*). */
+  --aw-panel: var(--w-bg);
+  --aw-ink: var(--w-text);
+  --aw-ink2: var(--w-text-2);
+  --aw-muted: var(--w-muted);
+  --aw-line: var(--w-border);
+  --aw-chip: var(--w-chip);
+  --aw-chip2: var(--w-chip-2);
+}
+.w-md .md-widget { margin: 0 0 8px; }
+.w-md .md-widget:last-child { margin-bottom: 0; }
+.w-md.w-widgets .md-widget { margin: 0 0 8px; }
+.w-md.w-widgets .md-widget:last-child { margin-bottom: 0; }
 .w-md h1, .w-md h2, .w-md h3, .w-md h4 { margin: 13px 0 6px; font-weight: 650; letter-spacing: -0.005em; line-height: 1.3; color: var(--w-text); }
 .w-md > :first-child { margin-top: 0; }
 .w-md h1 { font-size: 18.5px; padding-bottom: 5px; border-bottom: 1px solid var(--w-border); }

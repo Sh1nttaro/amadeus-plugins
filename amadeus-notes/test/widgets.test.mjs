@@ -1,0 +1,231 @@
+// node --test amadeus-notes/test/
+// Pure (DOM-less) checks of the note widget format: parsing ```widget JSON blocks,
+// applying clicks back into the note body, the agent guide and the companion markdown.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import {
+  WIDGET_TYPES,
+  WIDGET_EXAMPLES,
+  widgetSnippet,
+  widgetExamplesPayload,
+  widgetGuide,
+} from '../lib/widget-examples.js';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WidgetBox = require('../companion/renderer/widgetbox.js');
+const {
+  parseSpec,
+  toWidgetSource,
+  applyAction,
+  applyActionToBody,
+  findWidgetBlocks,
+  widgetSources,
+  hasWidgets,
+  summarize,
+  normalizeItems,
+  normalizeBars,
+  resolveAccent,
+} = WidgetBox;
+
+const fence = (spec) => '```widget\n' + JSON.stringify(spec, null, 2) + '\n```';
+const progressSpec = {
+  type: 'progress',
+  title: 'Переезд',
+  items: [
+    { text: 'База', done: true },
+    { text: 'Домены', done: false },
+  ],
+};
+const checklistSpec = {
+  type: 'checklist',
+  title: 'Дом',
+  items: [
+    { text: 'Хлеб', done: false },
+    { text: 'Кофе', done: true },
+  ],
+};
+
+test('every widget example is a valid block of its declared type', () => {
+  assert.deepEqual(WIDGET_TYPES, ['progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote']);
+  assert.equal(WIDGET_EXAMPLES.length, 7);
+  assert.deepEqual(WIDGET_EXAMPLES.map((example) => example.type), WIDGET_TYPES);
+  for (const example of WIDGET_EXAMPLES) {
+    const parsed = parseSpec(widgetSnippet(example));
+    assert.equal(parsed.error, '');
+    assert.equal(parsed.spec.type, example.type);
+    assert.equal(parseSpec(example.spec).spec.type, example.type);
+  }
+});
+
+test('parseSpec explains broken input instead of throwing', () => {
+  assert.equal(parseSpec('').spec, null);
+  assert.match(parseSpec('').error, /Пустой/);
+  assert.match(parseSpec('```widget\n\n```').error, /нет JSON/);
+  assert.match(parseSpec('{oops').error, /^JSON:/);
+  assert.match(parseSpec('[1, 2]').error, /JSON-объект/);
+  assert.match(parseSpec('{"title": "без типа"}').error, /"type"/);
+  const spec = { type: 'quote', text: 'Мысль' };
+  assert.deepEqual(parseSpec(toWidgetSource(spec)).spec, spec);
+});
+
+test('finds widget fences among text, code blocks and other fences', () => {
+  const body = [
+    '# Заметка',
+    '',
+    '```js',
+    'const type = "widget";',
+    '```',
+    '',
+    fence(progressSpec),
+    '',
+    'Между виджетами.',
+    '',
+    fence({ type: 'bars', title: 'Часы', items: { Пн: 2, Вт: 4 } }),
+    '',
+    '```mermaid',
+    'graph TD',
+    '  A --> B',
+    '```',
+  ].join('\n');
+
+  assert.equal(hasWidgets(body), true);
+  assert.equal(hasWidgets('# Просто текст\n\n```js\nx\n```'), false);
+  const blocks = findWidgetBlocks(body);
+  assert.equal(blocks.length, 2);
+  assert.deepEqual(blocks.map((block) => block.startLine), [6, 25]);
+  assert.equal(widgetSources(body).length, 2);
+  assert.match(widgetSources(body)[0], /^```widget\n\{/);
+
+  const summary = summarize(body);
+  assert.equal(summary.type, 'progress');
+  assert.equal(summary.title, 'Переезд');
+  assert.equal(summarize('просто текст'), null);
+  assert.deepEqual(summarize('```widget\nnot json\n```'), { type: '', title: '' });
+});
+
+test('a toggle rewrites only its own block and keeps surrounding text', () => {
+  const body = ['Заголовок', '', fence(progressSpec), '', 'Хвост', '', fence(checklistSpec)].join('\n');
+  const result = applyActionToBody(body, 0, { type: 'toggle', index: 1 });
+  assert.equal(result.changed, true);
+  assert.ok(result.body.startsWith('Заголовок\n\n```widget\n'));
+  assert.ok(result.body.endsWith('\n\nХвост\n\n' + fence(checklistSpec)));
+
+  const blocks = widgetSources(result.body);
+  assert.equal(blocks.length, 2);
+  assert.equal(parseSpec(blocks[0]).spec.items[1].done, true);
+  assert.equal(parseSpec(blocks[0]).spec.items[0].done, true);
+  assert.equal(parseSpec(blocks[1]).spec.items[0].done, false, 'the other widget is untouched');
+  assert.equal(parseSpec(blocks[1]).spec.items[1].done, true);
+});
+
+test('toggle also works for string items written as "[x] текст"', () => {
+  const source = fence({ type: 'checklist', items: ['[x] готово', 'сделать'] });
+  const toggled = applyAction(source, { type: 'toggle', index: 1 });
+  assert.equal(parseSpec(toggled.source).spec.items[1], '[x] сделать');
+  const back = applyAction(toggled.source, { type: 'toggle', index: 0 });
+  assert.equal(parseSpec(back.source).spec.items[0], '[ ] готово');
+});
+
+test('counter +/- stays inside min/max and reports no-op changes', () => {
+  const source = fence({ type: 'counter', value: 5, step: 2, min: 0, max: 6 });
+  const up = applyAction(source, { type: 'inc', delta: 2 });
+  assert.equal(up.changed, true);
+  assert.equal(parseSpec(up.source).spec.value, 6);
+  const capped = applyAction(up.source, { type: 'inc', delta: 2 });
+  assert.equal(capped.changed, false);
+  assert.equal(capped.source, up.source);
+  const down = applyAction(up.source, { type: 'inc', delta: -2 });
+  assert.equal(parseSpec(down.source).spec.value, 4);
+  const floor = applyAction(fence({ type: 'counter', value: 1, min: 1 }), { type: 'inc', delta: -1 });
+  assert.equal(floor.changed, false);
+});
+
+test('unknown actions, bad indices and broken JSON leave the body untouched', () => {
+  const body = fence(progressSpec);
+  assert.equal(applyActionToBody(body, 3, { type: 'toggle', index: 0 }).changed, false);
+  assert.equal(applyActionToBody(body, -1, { type: 'toggle', index: 0 }).changed, false);
+  assert.equal(applyActionToBody(body, 0, { type: 'toggle', index: 99 }).changed, false);
+  assert.equal(applyActionToBody(body, 0, { type: 'explode' }).changed, false);
+  assert.equal(applyActionToBody(body, 0, null).changed, false);
+
+  const broken = 'А\n\n```widget\n{ "type": "progress", }\n```\n\nБ';
+  const result = applyActionToBody(broken, 0, { type: 'toggle', index: 0 });
+  assert.equal(result.changed, false);
+  assert.equal(result.body, broken);
+});
+
+test('legacy shapes are normalized for rendering', () => {
+  assert.deepEqual(normalizeItems(['[X] раз', 'два', { label: 'три', checked: true }]), [
+    { text: 'раз', done: true },
+    { text: 'два', done: false },
+    { text: 'три', done: true },
+  ]);
+  assert.deepEqual(normalizeBars({ A: 2, B: '4' }), [
+    { label: 'A', value: 2 },
+    { label: 'B', value: 4 },
+  ]);
+  assert.deepEqual(normalizeBars([3, '5']), [
+    { label: '1', value: 3 },
+    { label: '2', value: 5 },
+  ]);
+  assert.deepEqual(normalizeBars(null), []);
+});
+
+test('accents fall back from the widget to the note color', () => {
+  assert.equal(resolveAccent({ accent: 'green' }, { accent: '#123456' }), '#22c55e');
+  assert.equal(resolveAccent({ accent: '#ABCDEF' }, { accent: '#123456' }), '#ABCDEF');
+  assert.equal(resolveAccent({ accent: 'rainbow' }, { accent: '#123456' }), '#123456');
+  assert.equal(resolveAccent({}, {}), '#4d6bfe');
+  assert.equal(resolveAccent(null, null), '#4d6bfe');
+});
+
+test('the agent guide documents every type with a ready example', () => {
+  const full = widgetGuide();
+  assert.match(full, /notes_widget_guide|```widget/);
+  for (const type of WIDGET_TYPES) {
+    assert.ok(full.includes('"type": "' + type + '"'), 'guide has an example for ' + type);
+  }
+  const counterOnly = widgetGuide('counter');
+  assert.ok(counterOnly.includes('"type": "counter"'));
+  assert.ok(!counterOnly.includes('"type": "quote"'));
+  assert.match(widgetGuide('nope'), /Неизвестный тип/);
+
+  const payload = widgetExamplesPayload();
+  assert.equal(payload.length, 7);
+  for (const example of payload) {
+    assert.equal(parseSpec(example.snippet).error, '');
+    assert.ok(example.name && example.hint);
+  }
+});
+
+test('desktop markdown turns widget fences into placeholders and can show widgets only', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../companion/renderer/md.js'), 'utf8');
+  const sandbox = { window: {}, setTimeout, clearTimeout, Promise };
+  sandbox.window = sandbox;
+  vm.runInNewContext(source, sandbox, { timeout: 3000 });
+
+  const body = ['# Заметка', '', 'Текст абзаца.', '', fence(progressSpec), '', 'Хвост.', '', fence(checklistSpec)].join('\n');
+
+  const html = sandbox.AmadeusMd.render(body);
+  assert.match(html, /<h1>Заметка<\/h1>/);
+  assert.match(html, /<p>Текст абзаца\.<\/p>/);
+  assert.equal((html.match(/class="md-widget"/g) || []).length, 2);
+  assert.ok(html.includes('&quot;type&quot;'), 'JSON is HTML-escaped inside data-src');
+
+  const placeholders = (text) => text.match(/class="md-widget"/g) || [];
+  const widgetsOnly = sandbox.AmadeusMd.renderWidgets(body);
+  assert.equal(placeholders(widgetsOnly).length, 2);
+  assert.ok(!widgetsOnly.includes('Заметка'));
+  assert.ok(!widgetsOnly.includes('Текст абзаца'));
+  assert.ok(!widgetsOnly.includes('md-mermaid'));
+
+  assert.equal(sandbox.AmadeusMd.hasWidgets(body), true);
+  assert.equal(sandbox.AmadeusMd.hasWidgets('# Просто текст\n\n```js\nx\n```'), false);
+  assert.equal(sandbox.AmadeusMd.hasWidgets(''), false);
+});

@@ -1,7 +1,9 @@
 // Standalone Markdown -> HTML renderer for the desktop widget window.
 // Mirrors the subset rendered inside DSH (headings, lists, task lists, quotes,
 // tables, fenced code, images) and turns ```mermaid fences into diagrams via the
-// vendored mermaid.min.js. All text is HTML-escaped; links are http(s) only.
+// vendored mermaid.min.js. ```widget fences become placeholders that
+// widgetbox.js fills with interactive visual cards. All text is HTML-escaped;
+// links are http(s) only.
 (function (global) {
   'use strict';
 
@@ -66,7 +68,9 @@
         while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i += 1; }
         i += 1;
         var code = esc(codeLines.join('\n'));
-        if (lang.toLowerCase() === 'mermaid') {
+        if (lang.toLowerCase() === 'widget') {
+          out.push('<div class="md-widget" data-src="' + esc(widgetSource(codeLines)) + '"></div>');
+        } else if (lang.toLowerCase() === 'mermaid') {
           out.push('<div class="md-mermaid"><pre class="md-mermaid-src"><code>' + code + '</code></pre></div>');
         } else {
           out.push('<pre class="md-code"' + (lang ? ' data-lang="' + esc(lang) + '"' : '') + '><code>' + code + '</code></pre>');
@@ -173,6 +177,47 @@
     return out.join('\n');
   }
 
+  // ---------------------------------------------------------------- widgets
+  /** Raw ```widget fence text for a block of JSON lines (what widgetbox parses). */
+  function widgetSource(codeLines) {
+    var body = Array.isArray(codeLines) ? codeLines.join('\n') : String(codeLines == null ? '' : codeLines);
+    return '```widget\n' + body + '\n```';
+  }
+
+  /** True when the note body contains at least one ```widget fence. */
+  function hasWidgets(source) {
+    return /^```\s*widget\b/im.test(String(source || ''));
+  }
+
+  /** Only the ```widget blocks of a body, as placeholders for widgetbox.hydrate. */
+  function renderWidgets(source) {
+    var lines = String(source || '').replace(/\r\n/g, '\n').split('\n');
+    var out = [];
+    var i = 0;
+    while (i < lines.length) {
+      if (/^```/.test(lines[i].trim())) {
+        var lang = (lines[i].trim().match(/^```\s*([\w+#.-]*)/) || [])[1] || '';
+        var codeLines = [];
+        i += 1;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i += 1; }
+        if (i < lines.length) i += 1;
+        if (lang.toLowerCase() === 'widget') {
+          out.push('<div class="md-widget" data-src="' + esc(widgetSource(codeLines)) + '"></div>');
+        }
+        continue;
+      }
+      i += 1;
+    }
+    return out.join('\n');
+  }
+
+  /** Turns every .md-widget placeholder under `root` into an interactive widget. */
+  function hydrateWidgets(root, opts) {
+    if (!root || !global.AmadeusWidgets || typeof global.AmadeusWidgets.hydrate !== 'function') return false;
+    global.AmadeusWidgets.hydrate(root, opts || {});
+    return true;
+  }
+
   // ---------------------------------------------------------------- mermaid
   var mermaidSeq = 0;
   var mermaidInited = false;
@@ -253,6 +298,9 @@
     esc: esc,
     inline: inline,
     render: renderMarkdown,
+    renderWidgets: renderWidgets,
+    hasWidgets: hasWidgets,
+    hydrateWidgets: hydrateWidgets,
     hydrateMermaid: hydrateMermaid,
   };
 })(window);

@@ -84,15 +84,30 @@
     (note.tags || []).slice(0, 4).forEach(function (tag) { sub.push('<span class="w-tag">' + esc(tag) + '</span>'); });
     var date = fmtDate(note.updated);
     if (date) sub.push('<span>' + esc(date) + '</span>');
-    var body = note.body && note.body.trim()
-      ? '<div class="w-md">' + Md.render(note.body) + '</div>'
-      : '<div class="w-empty">Пустая заметка</div>';
+    var hasBody = !!(note.body && note.body.trim());
+    // A note with ```widget blocks shows only those widgets on the desktop; otherwise
+    // the whole Markdown body is rendered as before.
+    var widgetsOnly = hasBody && !!(Md.hasWidgets && Md.hasWidgets(note.body));
+    var body;
+    if (!hasBody) body = '<div class="w-empty">Пустая заметка</div>';
+    else if (widgetsOnly) body = '<div class="w-md w-widgets">' + Md.renderWidgets(note.body) + '</div>';
+    else body = '<div class="w-md">' + Md.render(note.body) + '</div>';
     root.innerHTML = '<div class="w-card" data-kind="note" style="--w-a:' + accent + '">' +
       '<div class="w-stripe"></div>' +
       headHtml(ICON_NOTE, note.title || 'Без названия', sub.join(''), widget) +
       '<div class="w-body">' + body + '</div></div>';
     bind(widget);
-    var changed = Md.hydrateMermaid(root);
+    var changed = Promise.resolve(false);
+    if (hasBody && Md.hydrateWidgets) {
+      Md.hydrateWidgets(root, {
+        keyPrefix: 'note:' + note.id,
+        accent: accent,
+        onAction: function (action, blockIndex) {
+          if (api.action) api.action({ blockIndex: blockIndex, action: action });
+        }
+      });
+    }
+    if (hasBody && !widgetsOnly) changed = Md.hydrateMermaid(root);
     watchImages();
     reportHeight();
     if (changed && changed.then) changed.then(function (drawn) { if (drawn) reportHeight(); });
@@ -131,6 +146,9 @@
         desc +
       '</div></div>';
     bind(widget);
+    if (desc && Md.hasWidgets && Md.hasWidgets(task.description) && Md.hydrateWidgets) {
+      Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false });
+    }
     var changed = Md.hydrateMermaid(root);
     watchImages();
     reportHeight();

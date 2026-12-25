@@ -18,6 +18,8 @@ const NOTES_FILE = DIR ? path.join(DIR, 'notes.json') : '';
 const TASKS_FILE = DIR ? path.join(DIR, 'tasks.json') : '';
 const RENDERER_DIR = path.join(__dirname, 'renderer');
 const WIDGET_HTML = path.join(RENDERER_DIR, 'widget.html');
+// Pure helpers from the shared widget renderer (parsing, applying a click to the JSON).
+const WidgetBox = require(path.join(RENDERER_DIR, 'widgetbox.js'));
 const MIN_H = 72;
 const MAX_H = 560;
 const POLL_MS = 600;
@@ -70,6 +72,40 @@ function writeDesktop(desktop) {
 
 function writeWidgets(list) {
   writeDesktop({ hidden: desktopHidden, widgets: list });
+}
+
+/** Atomic write of a freshly read notes.json (only the touched note is changed in place). */
+function writeNotes(data) {
+  if (!NOTES_FILE) return false;
+  try {
+    fs.mkdirSync(DIR, { recursive: true });
+    const tmp = NOTES_FILE + '.' + process.pid + '.' + Date.now() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, NOTES_FILE);
+    return true;
+  } catch (e) {
+    process.stderr.write('[notes-desktop] notes write failed: ' + e.message + '\n');
+    return false;
+  }
+}
+
+/**
+ * A click inside a note widget (checkbox or − / +): re-reads notes.json, applies the
+ * action to the N-th ```widget block of the note body and writes the file back, so the
+ * JSON text in the note always stays the single source of truth.
+ */
+function applyNoteAction(widget, payload) {
+  if (!widget || widget.kind !== 'note' || !payload || typeof payload !== 'object') return false;
+  const data = readJson(NOTES_FILE, null);
+  const notes = data && Array.isArray(data.notes) ? data.notes : null;
+  if (!notes) return false;
+  const index = notes.findIndex((n) => n && n.id === widget.refId);
+  if (index < 0) return false;
+  const note = notes[index];
+  const result = WidgetBox.applyActionToBody(note.body || '', payload.blockIndex, payload.action);
+  if (!result.changed) return false;
+  notes[index] = Object.assign({}, note, { body: result.body, updated: new Date().toISOString() });
+  return writeNotes(data);
 }
 
 /** Changes a single widget on disk without clobbering concurrent edits from the plugin. */
@@ -249,6 +285,16 @@ function registerIpc() {
     if (!found) return;
     const widget = widgets.find((x) => x.id === found.id);
     if (widget) sendState(found.id, widget, readItems(), true);
+  });
+
+  ipcMain.on('desktop:action', (e, payload) => {
+    const found = windowOf(e.sender);
+    if (!found) return;
+    const widget = widgets.find((x) => x.id === found.id);
+    if (!widget) return;
+    if (!applyNoteAction(widget, payload)) { dbg('action ignored ' + found.id); return; }
+    dbg('action ' + found.id + ' ' + JSON.stringify(payload.action));
+    sendState(found.id, widget, readItems(), true);
   });
 }
 

@@ -12,6 +12,7 @@ import {
   PRIORITIES,
   NOTE_COLORS,
 } from './store.js';
+import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
 
 const name = 'amadeus-notes';
 const inject = ['tools'];
@@ -19,6 +20,7 @@ const inject = ['tools'];
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const COMPANION_DIR = path.join(__dirname, '..', 'companion');
 const MERMAID_FILE = path.join(COMPANION_DIR, 'vendor', 'mermaid.min.js');
+const WIDGETBOX_FILE = path.join(COMPANION_DIR, 'renderer', 'widgetbox.js');
 
 const store = createStore();
 
@@ -249,11 +251,29 @@ function registerTools(ctx) {
   }));
 
   ctx.tools.register(defineTool({
+    name: 'notes_widget_guide',
+    description: 'Справка по виджетам заметок amadeus-notes: как устроен блок ```widget с JSON, типы (progress, checklist, counter, countdown, bars, stat, quote), поля и готовые примеры для вставки в body заметки. Вызывай перед тем, как добавить или изменить виджет в заметке.',
+    parameters: {
+      type: { type: 'string', description: 'Показать только один тип: progress, checklist, counter, countdown, bars, stat, quote.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      const type = String((args && args.type) || '').trim().toLowerCase();
+      return {
+        ok: true,
+        types: type && WIDGET_TYPES.includes(type) ? [type] : WIDGET_TYPES,
+        guide: widgetGuide(type),
+        examples: widgetExamplesPayload().filter((example) => !type || example.type === type),
+      };
+    },
+  }));
+
+  ctx.tools.register(defineTool({
     name: 'notes_create_note',
-    description: 'Создать заметку. body — Markdown (заголовки, списки, цитаты, код, таблицы, **жирный**). tags через запятую; pinned — закрепить.',
+    description: 'Создать заметку. body — Markdown (заголовки, списки, цитаты, код, таблицы, **жирный**) и блоки ```widget { json } ``` для визуализаций (см. notes_widget_guide). tags через запятую; pinned — закрепить.',
     parameters: {
       title: { type: 'string', description: 'Заголовок заметки.' },
-      body: { type: 'string', description: 'Текст заметки в Markdown.' },
+      body: { type: 'string', description: 'Текст заметки в Markdown; блоки ```widget с JSON рисуются как виджеты.' },
       tags: { type: 'string', description: 'Теги через запятую.' },
       pinned: { type: 'boolean', description: 'Закрепить заметку.' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose.' },
@@ -268,11 +288,11 @@ function registerTools(ctx) {
 
   ctx.tools.register(defineTool({
     name: 'notes_update_note',
-    description: 'Изменить заметку по id: передавай только меняющиеся поля (title, body, tags, pinned, color).',
+    description: 'Изменить заметку по id: передавай только меняющиеся поля (title, body, tags, pinned, color). В body можно вставлять и править блоки ```widget { json } ``` — формат и примеры см. в notes_widget_guide.',
     parameters: {
       id: { type: 'string', required: true, description: 'id заметки.' },
       title: { type: 'string', description: 'Новый заголовок.' },
-      body: { type: 'string', description: 'Новый текст в Markdown.' },
+      body: { type: 'string', description: 'Новый текст в Markdown (с блоками ```widget, если нужны виджеты).' },
       tags: { type: 'string', description: 'Теги через запятую (заменяют старые).' },
       pinned: { type: 'boolean', description: 'Закрепить (true) или открепить (false).' },
       color: { type: 'string', description: 'Цвет: violet, blue, cyan, green, amber, rose, или пусто.' },
@@ -403,6 +423,35 @@ function registerRoutes(ctx) {
           'cache-control': 'public, max-age=86400',
         });
         res.end(req.method === 'HEAD' ? undefined : body);
+      },
+    });
+
+    // Widget renderer (shared with companion/renderer/widgetbox.js) for the live
+    // field; served same-origin like mermaid.
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/assets/widgetbox.js',
+      handler: async (req, res) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
+        let body;
+        try { body = readFileSync(WIDGETBOX_FILE); }
+        catch { sendJson(res, 404, { ok: false, error: 'widgetbox.js не найден' }); return; }
+        res.writeHead(200, {
+          'content-type': 'application/javascript; charset=utf-8',
+          'content-length': String(body.length),
+          'cache-control': 'no-cache',
+        });
+        res.end(req.method === 'HEAD' ? undefined : body);
+      },
+    });
+
+    // Ready-made widget examples for the "Виджет" menu in the note editor.
+    webServer.register({
+      kind: 'exact',
+      path: '/amadeus-notes/widget-examples',
+      handler: async (req, res) => {
+        if (req.method !== 'GET') { res.writeHead(405, { allow: 'GET' }); res.end(); return; }
+        sendJson(res, 200, { ok: true, examples: widgetExamplesPayload() });
       },
     });
 
