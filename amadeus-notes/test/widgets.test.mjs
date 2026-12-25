@@ -288,6 +288,55 @@ test('audio tracks normalize from a single url or a playlist', () => {
   assert.deepEqual(na(null), []);
 });
 
+test('media refs: local: names, file paths and per-host resolution', () => {
+  const nv = (spec) => WidgetBox.normalizeVideo(spec);
+  assert.deepEqual(nv({ url: 'local:клип.mp4' }), { mode: 'file', src: 'local:клип.mp4', provider: 'local', start: 0 });
+  assert.equal(nv({ url: 'local:../secret.mp4' }).mode, '');
+  assert.equal(nv({ url: 'local:a/b.mp4' }).mode, '');
+  assert.equal(nv({ url: 'local:.hidden.mp4' }).mode, '');
+  assert.deepEqual(nv({ url: 'C:\\video\\clip.mp4' }), { mode: 'file', src: 'C:\\video\\clip.mp4', provider: 'path', start: 0 });
+  assert.equal(nv({ url: 'file:///C:/video/clip.mp4' }).provider, 'path');
+  assert.equal(nv({ url: '\\\\srv\\share\\clip.mp4' }).provider, 'path');
+
+  const na = (spec) => WidgetBox.normalizeAudio(spec);
+  assert.deepEqual(na({ url: 'local:song.mp3', title: 'Песня' }), [
+    { src: 'local:song.mp3', title: 'Песня', artist: '', cover: '' },
+  ]);
+  assert.deepEqual(na({
+    items: [
+      { url: 'local:1.mp3' },
+      { url: 'D:\\music\\2.ogg', cover: 'local:cover.png' },
+    ],
+  }), [
+    { src: 'local:1.mp3', title: 'Трек 1', artist: '', cover: '' },
+    { src: 'D:\\music\\2.ogg', title: 'Трек 2', artist: '', cover: 'local:cover.png' },
+  ]);
+  assert.deepEqual(na({ url: 'local:..\\x.mp3' }), []);
+
+  // DSH page: local:<name> is served same-origin; raw paths are desktop-window only there.
+  assert.deepEqual(WidgetBox.resolveMedia('local:клип 1.mp4', {}), {
+    url: '/amadeus-notes/media/' + encodeURIComponent('клип 1.mp4'), state: 'ok',
+  });
+  assert.deepEqual(WidgetBox.resolveMedia('C:\\video\\clip.mp4', {}), { url: '', state: 'companion' });
+  assert.deepEqual(WidgetBox.resolveMedia('local:../x.mp4', {}), { url: '', state: 'bad' });
+  assert.deepEqual(WidgetBox.resolveMedia('javascript:alert(1)', {}), { url: '', state: 'bad' });
+
+  // Desktop window: its own file:// media folder plus raw local paths.
+  const desktop = { media: { base: 'file:///C:/dsh/storages/amadeus-notes/media/', files: true } };
+  assert.deepEqual(WidgetBox.resolveMedia('local:клип.mp4', desktop), {
+    url: 'file:///C:/dsh/storages/amadeus-notes/media/' + encodeURIComponent('клип.mp4'), state: 'ok',
+  });
+  assert.deepEqual(WidgetBox.resolveMedia('C:\\video\\clip.mp4', desktop), { url: 'file:///C:/video/clip.mp4', state: 'ok' });
+  assert.deepEqual(WidgetBox.resolveMedia('D:\\мои файлы\\a.mp4', desktop), {
+    url: 'file:///D:/' + encodeURIComponent('мои файлы') + '/a.mp4', state: 'ok',
+  });
+
+  assert.equal(WidgetBox.toFileUrl('file:///C:/a b/x.mp4'), 'file:///C:/a%20b/x.mp4');
+  assert.equal(WidgetBox.toFileUrl('\\\\srv\\share\\x.mp4'), 'file://srv/share/x.mp4');
+  assert.equal(WidgetBox.toFileUrl('nope'), '');
+  assert.equal(WidgetBox.localMediaName('local:a b.mp3'), 'a b.mp3');
+});
+
 test('rating "set" action writes the value and clamps to min/max', () => {
   const source = fence({ type: 'rating', value: 2, max: 5 });
   const set = applyAction(source, { type: 'set', value: 4 });

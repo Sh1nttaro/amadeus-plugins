@@ -334,8 +334,110 @@
   ];
   var VIDEO_FILE_RE = /\.(mp4|webm|ogv|mov|m4v)(?:[?#].*)?$/i;
   var VIDEO_URL_RE = /^https?:\/\//i;
-  var IMAGE_URL_RE = /^(https?:\/\/|data:image\/)/i;
-  var MEDIA_URL_RE = /^(https?:\/\/|data:audio\/)/i;
+  var DATA_IMAGE_RE = /^data:image\//i;
+  var DATA_AUDIO_RE = /^data:audio\//i;
+  // Where "local:<name>" is served in DSH; the desktop window passes its own file:// media folder.
+  var DEFAULT_MEDIA_BASE = '/amadeus-notes/media/';
+  var LOCAL_REF_RE = /^local:(.+)$/i;
+
+  function decodePart(s) {
+    try { return decodeURIComponent(s); } catch (e) { return s; }
+  }
+
+  /** File name inside the plugin media library: never a path, never hidden, never "..". */
+  function localMediaName(raw) {
+    var m = String(raw == null ? '' : raw).trim().match(LOCAL_REF_RE);
+    if (!m) return '';
+    var name = m[1].trim();
+    if (!name || name.length > 160) return '';
+    if (/[\\/\x00-\x1f]/.test(name)) return '';
+    if (name.charAt(0) === '.' || name.indexOf('..') >= 0) return '';
+    return name;
+  }
+
+  /** C:\\…, \\\\server\\… or file:///… — a local file the desktop window can open. */
+  function isLocalPath(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    return /^file:\/\//i.test(s) || /^[A-Za-z]:[\\/]/.test(s) || /^\\\\[^\\]+\\[^\\]+/.test(s);
+  }
+
+  /**
+   * Classifies a media reference from widget JSON:
+   *   { kind: 'local', name, src } — local:<file> from the plugin media library
+   *   { kind: 'path',  src }       — C:\\…, \\\\server\\… or file:///… (desktop window only)
+   *   { kind: 'url',   src }       — http(s) URL
+   *   { kind: '',      src: '' }
+   */
+  function classifyMediaSrc(raw) {
+    var s = typeof raw === 'string' ? raw.trim() : '';
+    if (!s) return { kind: '', src: '' };
+    if (/^local:/i.test(s)) {
+      var name = localMediaName(s);
+      return name ? { kind: 'local', name: name, src: 'local:' + name } : { kind: '', src: '' };
+    }
+    if (/^https?:\/\//i.test(s)) return parseUrlParts(s) ? { kind: 'url', src: s } : { kind: '', src: '' };
+    if (isLocalPath(s)) return { kind: 'path', src: s };
+    return { kind: '', src: '' };
+  }
+
+  /** C:\\dir\\file → file:///C:/dir/file (also normalises file:///… and UNC paths). */
+  function toFileUrl(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    if (/^file:\/\//i.test(s)) {
+      var rest = s.replace(/^file:\/\//i, '').replace(/\\/g, '/');
+      if (/^[A-Za-z]:/.test(rest)) rest = '/' + rest; // file://C:/x → file:///C:/x
+      var parts = rest.split('/');
+      var host = parts.shift() || '';
+      var segs = [];
+      for (var i = 0; i < parts.length; i += 1) {
+        segs.push(encodeURIComponent(decodePart(parts[i])).replace(/%3A/gi, ':'));
+      }
+      return 'file://' + encodeURIComponent(host) + '/' + segs.join('/');
+    }
+    if (/^[A-Za-z]:[\\/]/.test(s)) {
+      var pieces = s.replace(/\\/g, '/').split('/');
+      var out = [];
+      for (var j = 0; j < pieces.length; j += 1) {
+        if (j === 0) out.push(pieces[j]); // "C:"
+        else if (pieces[j]) out.push(encodeURIComponent(pieces[j]));
+      }
+      return 'file:///' + out.join('/');
+    }
+    if (/^\\\\[^\\]+\\[^\\]+/.test(s)) {
+      var bits = s.replace(/^\\\\/, '').replace(/\\/g, '/').split('/');
+      var server = bits.shift() || '';
+      var tail = [];
+      for (var k = 0; k < bits.length; k += 1) if (bits[k]) tail.push(encodeURIComponent(bits[k]));
+      return 'file://' + encodeURIComponent(server) + '/' + tail.join('/');
+    }
+    return '';
+  }
+
+  /**
+   * Turns a media reference into a URL for the current host:
+   *   DSH page       — local:<name> → /amadeus-notes/media/<name>
+   *   desktop window — opts.media.base (file://…/media/) and opts.media.files allows C:\\… paths
+   * Returns { url, state } with state 'ok' | 'companion' (local path, DSH cannot read it) | 'bad'.
+   */
+  function resolveMedia(raw, opts) {
+    var s = typeof raw === 'string' ? raw.trim() : '';
+    if (/^data:/i.test(s)) return { url: s, state: 'ok' };
+    var info = classifyMediaSrc(s);
+    var media = (opts && opts.media) || {};
+    if (!info.kind) return { url: '', state: 'bad' };
+    if (info.kind === 'url') return { url: info.src, state: 'ok' };
+    if (info.kind === 'local') {
+      var base = typeof media.base === 'string' && media.base ? media.base : DEFAULT_MEDIA_BASE;
+      if (base.charAt(base.length - 1) !== '/') base += '/';
+      return { url: base + encodeURIComponent(info.name), state: 'ok' };
+    }
+    if (media.files === true) {
+      var fileUrl = toFileUrl(info.src);
+      return fileUrl ? { url: fileUrl, state: 'ok' } : { url: '', state: 'bad' };
+    }
+    return { url: '', state: 'companion' };
+  }
 
   function hostAllowed(host, list) {
     var h = String(host || '').toLowerCase().replace(/^www\./, '');
@@ -404,6 +506,10 @@
 
     var rawUrl = src.url != null ? src.url : src.src != null ? src.src : src.video != null ? src.video : '';
     var url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    // Local files: "local:<name>" (plugin media library) or a filesystem path (desktop window).
+    var localName = localMediaName(url);
+    if (localName) return { mode: 'file', src: 'local:' + localName, provider: 'local', start: start };
+    if (isLocalPath(url)) return { mode: 'file', src: url, provider: 'path', start: start };
     var parts = url ? parseUrlParts(url) : null;
     if (!parts) return { mode: '', src: '', provider: '', start: start };
     var host = parts.host;
@@ -464,16 +570,18 @@
 
     function mediaUrl(raw) {
       var s = typeof raw === 'string' ? raw.trim() : '';
-      if (!s || !MEDIA_URL_RE.test(s)) return '';
-      if (/^https?:\/\//i.test(s)) return parseUrlParts(s) ? s : '';
-      return s;
+      if (!s) return '';
+      if (DATA_AUDIO_RE.test(s)) return s;
+      var info = classifyMediaSrc(s);
+      return info.kind ? info.src : '';
     }
 
     function imageUrl(raw) {
       var s = typeof raw === 'string' ? raw.trim() : '';
-      if (!s || !IMAGE_URL_RE.test(s)) return '';
-      if (/^https?:\/\//i.test(s)) return parseUrlParts(s) ? s : '';
-      return s;
+      if (!s) return '';
+      if (DATA_IMAGE_RE.test(s)) return s;
+      var info = classifyMediaSrc(s);
+      return info.kind ? info.src : '';
     }
 
     function push(srcRaw, titleRaw, artistRaw, coverRaw, fallbackTitle) {
@@ -777,9 +885,17 @@
   var HINT_NO_HEAT = 'Нет данных. Добавьте в JSON: "items": [{ "date": "2026-12-25", "value": 3 }]';
   var HINT_NO_ROWS = 'Нет строк. Добавьте в JSON: "rows": [["Иван", 12]]';
   var HINT_NO_LINKS = 'Добавьте ссылки: "items": [{ "label": "Документация", "url": "https://..." }]';
-  var HINT_NO_IMAGE = 'Укажите ссылку: "url": "https://..."';
-  var HINT_NO_VIDEO = 'Укажите видео: "url": "https://www.youtube.com/watch?v=..." или прямой файл .mp4/.webm';
-  var HINT_NO_AUDIO = 'Укажите трек: "url": "https://...mp3" или плейлист "items": [{ "title": "…", "url": "https://…" }]';
+  var HINT_NO_IMAGE = 'Укажите ссылку: "url": "https://..." (или "local:имя.png" из медиатеки)';
+  var HINT_NO_VIDEO = 'Укажите видео: "url": "https://www.youtube.com/watch?v=..." или файл .mp4/.webm (или "local:имя.mp4")';
+  var HINT_NO_AUDIO = 'Укажите трек: "url": "https://...mp3" или плейлист "items": [{ "title": "…", "url": "https://…" }] (или "local:имя.mp3")';
+  var HINT_LOCAL_WINDOW = 'Локальный файл откроется только в окне на рабочем столе. Для DSH загрузите его в медиатеку (📎 в редакторе) и укажите local:имя.';
+
+  function localOnlyNote(raw) {
+    var box = el('div', 'aw-empty aw-local-note');
+    box.appendChild(el('span', null, HINT_LOCAL_WINDOW));
+    if (raw) box.appendChild(el('span', 'aw-local-path', String(raw)));
+    return box;
+  }
   var HINT_NO_STEPS = 'Добавьте шаги: "items": [{ "text": "Первый шаг", "status": "done" }]';
 
   // Colour palette for pie slices: derived from the accent via colour-mix so it
@@ -815,6 +931,8 @@
     '.aw-title{font-size:14px;font-weight:650;letter-spacing:-.01em;line-height:1.3;margin-bottom:10px}',
     '.aw-title:empty{display:none}',
     '.aw-empty{font-size:12px;line-height:1.45;color:var(--aw-muted,#8b909e);padding:2px 0}',
+    '.aw-local-note{display:flex;flex-direction:column;gap:4px}',
+    '.aw-local-path{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;color:var(--aw-muted,#8b909e);overflow-wrap:anywhere}',
     // list (progress + checklist)
     '.aw-phead{display:flex;align-items:center;gap:14px}',
     '.aw-ring{position:relative;flex:none;width:72px;height:72px}',
@@ -2352,7 +2470,13 @@
       body.textContent = '';
       var rawUrl = nextSpec.url != null ? nextSpec.url : nextSpec.src;
       var url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-      if (!url || !/^(https?:\/\/|data:image\/)/i.test(url)) {
+      var resolved = url ? resolveMedia(url, state.opts) : { url: '', state: 'bad' };
+      if (/^data:/i.test(url) && !DATA_IMAGE_RE.test(url)) resolved = { url: '', state: 'bad' };
+      if (resolved.state === 'companion') {
+        body.appendChild(localOnlyNote(url));
+        return;
+      }
+      if (!resolved.url) {
         body.appendChild(el('div', 'aw-empty', HINT_NO_IMAGE));
         return;
       }
@@ -2368,7 +2492,7 @@
         img.style.display = 'none';
         err.textContent = 'Не удалось загрузить изображение';
       });
-      img.setAttribute('src', url);
+      img.setAttribute('src', resolved.url);
       var href = typeof nextSpec.href === 'string' ? nextSpec.href.trim() : '';
       if (/^https?:\/\//i.test(href)) {
         var link = el('a', 'aw-image-link');
@@ -2426,7 +2550,10 @@
     function posterOf(nextSpec) {
       var raw = nextSpec.poster != null ? nextSpec.poster : '';
       var s = typeof raw === 'string' ? raw.trim() : '';
-      return s && IMAGE_URL_RE.test(s) ? s : '';
+      if (!s) return '';
+      if (DATA_IMAGE_RE.test(s)) return s;
+      var m = resolveMedia(s, state.opts);
+      return m.state === 'ok' ? m.url : '';
     }
 
     function captionOf(nextSpec) {
@@ -2437,9 +2564,10 @@
       root.style.setProperty('--aw-a', resolveAccent(nextSpec, state.opts));
       titleNode.textContent = nextSpec.title ? String(nextSpec.title) : '';
       var info = normalizeVideo(nextSpec);
+      var resolved = info.mode === 'file' ? resolveMedia(info.src, state.opts) : { url: info.src, state: 'ok' };
       var ratio = ratioOfSpec(nextSpec);
       var key = [
-        info.mode, info.src, String(info.start || 0), ratio, posterOf(nextSpec),
+        info.mode, info.src, resolved.url, resolved.state, String(info.start || 0), ratio, posterOf(nextSpec),
         nextSpec.loop === true ? 'l' : '', (nextSpec.muted === true || nextSpec.autoplay === true) ? 'm' : '',
         nextSpec.autoplay === true ? 'a' : ''
       ].join('\n');
@@ -2455,12 +2583,20 @@
         body.appendChild(el('div', 'aw-empty', HINT_NO_VIDEO));
         return;
       }
+      if (resolved.state === 'companion') {
+        body.appendChild(localOnlyNote(info.src));
+        return;
+      }
+      if (!resolved.url) {
+        body.appendChild(el('div', 'aw-empty', HINT_NO_VIDEO));
+        return;
+      }
       var wrap = el('div', 'aw-video-wrap');
       wrap.style.aspectRatio = ratio;
       var errNode = el('div', 'aw-video-err');
       if (info.mode === 'embed') {
         var frame = el('iframe', 'aw-video-iframe');
-        frame.setAttribute('src', info.src);
+        frame.setAttribute('src', resolved.url);
         frame.setAttribute('title', nextSpec.title ? String(nextSpec.title) : 'Видео');
         frame.setAttribute('loading', 'lazy');
         // "allow" already carries fullscreen; an extra allowfullscreen attribute only logs a warning.
@@ -2490,7 +2626,7 @@
           wrap.classList.add('is-broken');
           errNode.textContent = 'Не удалось загрузить видео';
         });
-        video.setAttribute('src', info.src);
+        video.setAttribute('src', resolved.url);
         wrap.appendChild(video);
       }
       wrap.appendChild(errNode);
@@ -2660,17 +2796,34 @@
       playIndex(0, false);
     }
 
-    function tracksKey(nextSpec, tracks) {
-      var key = tracks.map(function (t) { return t.src; }).join('\n');
-      return key + '\n' + (nextSpec.loop === true ? '1' : '0');
+    function tracksKey(nextSpec, tracks, lost) {
+      var key = tracks.map(function (t) { return t.src + '\n' + (t.cover || ''); }).join('\n');
+      return key + '\n' + (nextSpec.loop === true ? '1' : '0') + '\n' + (lost || '');
+    }
+
+    /** Normalised tracks with sources resolved for this host; "lost" is a path only the desktop window can open. */
+    function resolveTracks(nextSpec) {
+      var raw = normalizeAudio(nextSpec);
+      var out = [];
+      var lost = '';
+      for (var i = 0; i < raw.length; i += 1) {
+        var track = raw[i];
+        var media = resolveMedia(track.src, state.opts);
+        if (media.state === 'companion') { if (!lost) lost = track.src; continue; }
+        if (!media.url) continue;
+        var cover = track.cover ? resolveMedia(track.cover, state.opts) : { url: '' };
+        out.push({ src: media.url, title: track.title, artist: track.artist, cover: cover.state === 'ok' ? cover.url : '' });
+      }
+      return { tracks: out, lost: lost };
     }
 
     function paint(nextSpec) {
       curSpec = nextSpec;
       root.style.setProperty('--aw-a', resolveAccent(nextSpec, state.opts));
       titleNode.textContent = nextSpec.title ? String(nextSpec.title) : '';
-      var tracks = normalizeAudio(nextSpec);
-      var key = tracksKey(nextSpec, tracks);
+      var resolved = resolveTracks(nextSpec);
+      var tracks = resolved.tracks;
+      var key = tracksKey(nextSpec, tracks, resolved.lost);
       if (key === curKey) {
         // Same tracks: refresh the labels, but keep the <audio> element (and playback) running.
         curTracks = tracks;
@@ -2700,7 +2853,8 @@
         curNowArtist = null;
         curErr = null;
         body.textContent = '';
-        body.appendChild(el('div', 'aw-empty', HINT_NO_AUDIO));
+        if (resolved.lost) body.appendChild(localOnlyNote(resolved.lost));
+        else body.appendChild(el('div', 'aw-empty', HINT_NO_AUDIO));
         return;
       }
       build(nextSpec, tracks);
@@ -3018,6 +3172,10 @@
     normalizeSteps: normalizeSteps,
     normalizeVideo: normalizeVideo,
     normalizeAudio: normalizeAudio,
+    localMediaName: localMediaName,
+    classifyMediaSrc: classifyMediaSrc,
+    toFileUrl: toFileUrl,
+    resolveMedia: resolveMedia,
     resolveAccent: resolveAccent,
     summarize: summarize,
     applyAction: applyAction,

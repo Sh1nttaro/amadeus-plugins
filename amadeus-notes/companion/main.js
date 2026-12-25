@@ -12,12 +12,17 @@ const { app, BrowserWindow, ipcMain, screen } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const DIR = process.env.AMADEUS_NOTES_DIR || '';
 const DESKTOP_FILE = DIR ? path.join(DIR, 'desktop.json') : '';
 const WIDGETS_FILE = DIR ? path.join(DIR, 'widgets.json') : '';
 const LEGACY_NOTES_FILE = DIR ? path.join(DIR, 'notes.json') : '';
 const TASKS_FILE = DIR ? path.join(DIR, 'tasks.json') : '';
+// "local:<name>" in a widget points at <DIR>/media/<name>; the window is a file:// page,
+// so it can play those files (and raw local paths) directly without the DSH server.
+const MEDIA_DIR = DIR ? path.join(DIR, 'media') : '';
+const MEDIA_BASE = MEDIA_DIR ? pathToFileURL(MEDIA_DIR + path.sep).href : '';
 const RENDERER_DIR = path.join(__dirname, 'renderer');
 const WIDGET_HTML = path.join(RENDERER_DIR, 'widget.html');
 // Pure helpers from the shared widget renderer (parsing, applying a click to the JSON).
@@ -318,6 +323,8 @@ function sendState(id, widget, items, force) {
     widget: { id: widget.id, kind: widget.kind, refId: widget.refId, top: widget.top !== false },
     item,
     kind: widget.kind,
+    // Where this window resolves "local:<name>" and that local paths are allowed here.
+    media: { base: MEDIA_BASE, files: true },
   };
   const key = JSON.stringify(payload);
   if (!force && sent.get(id) === key) return;

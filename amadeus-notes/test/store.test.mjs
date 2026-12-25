@@ -14,12 +14,52 @@ import {
   normalizeTags,
   defaultStoreDir,
   WIDGET_KINDS,
+  cleanMediaName,
+  uniqueMediaName,
+  mediaMime,
 } from '../lib/store.js';
 
 function tempStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amadeus-notes-'));
   return { dir, store: createStore(dir) };
 }
+
+test('media library: safe names, unique uploads, mime types and listing', () => {
+  const { dir, store } = tempStore();
+  assert.equal(store.mediaDir, path.join(dir, 'media'));
+  // A path can never survive cleanMediaName: only the base name stays.
+  assert.equal(cleanMediaName('..\\..\\secret.mp4'), 'secret.mp4');
+  assert.equal(cleanMediaName('C:\\Users\\me\\clip.MP4'), 'clip.MP4');
+  assert.equal(cleanMediaName('.hidden'), 'hidden');
+  assert.equal(cleanMediaName('a:b*c?.png'), 'abc.png');
+  assert.equal(cleanMediaName('con.mp4'), '_con.mp4');
+  assert.equal(cleanMediaName('мой клип.mp4'), 'мой клип.mp4');
+  assert.equal(cleanMediaName('a..b.mp4'), 'a.b.mp4');
+  assert.equal(cleanMediaName('   '), '');
+  assert.equal(cleanMediaName('..'), '');
+
+  assert.equal(mediaMime('clip.MP4'), 'video/mp4');
+  assert.equal(mediaMime('song.mp3'), 'audio/mpeg');
+  assert.equal(mediaMime('pic.png'), 'image/png');
+  assert.equal(mediaMime('notes.txt'), 'application/octet-stream');
+
+  fs.mkdirSync(store.mediaDir, { recursive: true });
+  fs.writeFileSync(path.join(store.mediaDir, 'clip.mp4'), 'x');
+  assert.equal(uniqueMediaName(store.mediaDir, 'clip.mp4'), 'clip-2.mp4');
+  fs.writeFileSync(path.join(store.mediaDir, 'clip-2.mp4'), 'x');
+  assert.equal(uniqueMediaName(store.mediaDir, 'clip.mp4'), 'clip-3.mp4');
+  assert.equal(uniqueMediaName(store.mediaDir, 'song.mp3'), 'song.mp3');
+  assert.equal(uniqueMediaName(store.mediaDir, '../x.mp3'), 'x.mp3');
+
+  fs.writeFileSync(path.join(store.mediaDir, 'pic.png'), '12345');
+  fs.writeFileSync(path.join(store.mediaDir, '.upload-1.tmp'), 'partial');
+  const files = store.listMedia();
+  assert.deepEqual(files.map((f) => f.name).sort(), ['clip-2.mp4', 'clip.mp4', 'pic.png']);
+  const pic = files.find((f) => f.name === 'pic.png');
+  assert.equal(pic.size, 5);
+  assert.equal(pic.mime, 'image/png');
+  assert.equal(pic.url, 'local:pic.png');
+});
 
 test('a task needs a title and gets sane defaults', () => {
   assert.throws(() => normalizeTask({ title: '   ' }), /название/);

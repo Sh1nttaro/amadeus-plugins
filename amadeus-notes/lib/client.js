@@ -39,6 +39,7 @@ window.__ModuleLoader__.load({
     var MERMAID_SRC = "/amadeus-notes/assets/mermaid.min.js";
     var WIDGETBOX_SRC = "/amadeus-notes/assets/widgetbox.js";
     var API_WIDGET_EXAMPLES = "/amadeus-notes/widget-examples";
+    var API_MEDIA = "/amadeus-notes/media";
 
     var PANEL_ID = "amadeus-notes";
 
@@ -332,6 +333,8 @@ window.__ModuleLoader__.load({
         return {
           accent: accentRef.current || undefined,
           interactive: interactiveRef.current,
+          // local:<name> media is served by the plugin route; raw file paths stay desktop-only.
+          media: { base: API_MEDIA + "/", files: false },
           onAction: function (action) { if (actionRef.current) actionRef.current(action); }
         };
       }
@@ -1609,6 +1612,7 @@ window.__ModuleLoader__.load({
       { kind: "pre", label: "```", title: "Блок кода" },
       { kind: "mermaid", label: "Mermaid", title: "Диаграмма Mermaid" },
       { kind: "widget", label: "Виджет", title: "Виджет: вставить пример", menu: "widget" },
+      { kind: "attach", label: "📎", title: "Прикрепить файл в медиатеку (картинка, видео, музыка)" },
       { kind: "link", label: "🔗", title: "Ссылка" },
       { kind: "table", label: "▦", title: "Таблица" },
       { kind: "hr", label: "―", title: "Разделитель" }
@@ -1625,6 +1629,10 @@ window.__ModuleLoader__.load({
       var wmenuState = useState(null);
       var wmenu = wmenuState[0];
       var setWmenu = wmenuState[1];
+      var attachState = useState({ busy: false, error: "" });
+      var attach = attachState[0];
+      var setAttach = attachState[1];
+      var fileRef = useRef(null);
 
       function rawList() {
         return edit ? edit.before.concat([edit.raw], edit.after) : blocks.slice();
@@ -1829,6 +1837,55 @@ window.__ModuleLoader__.load({
         });
       }
 
+      function mediaKindOf(name, mime) {
+        var m = String(mime || "").toLowerCase();
+        if (/^image\//.test(m)) return "image";
+        if (/^video\//.test(m)) return "video";
+        if (/^audio\//.test(m)) return "audio";
+        var ext = (String(name || "").toLowerCase().match(/\.[a-z0-9]+$/) || [""])[0];
+        if (/^\.(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/.test(ext)) return "image";
+        if (/^\.(mp4|webm|ogv|mov|m4v)$/.test(ext)) return "video";
+        if (/^\.(mp3|ogg|oga|wav|m4a|aac|flac|opus|weba)$/.test(ext)) return "audio";
+        return "";
+      }
+
+      function mediaSnippet(name, mime) {
+        var type = mediaKindOf(name, mime) || "video";
+        var spec = { type: type, title: String(name).replace(/\.[A-Za-z0-9]+$/, ""), url: "local:" + name };
+        return "```widget\n" + JSON.stringify(spec, null, 2) + "\n```";
+      }
+
+      /** Uploads picked/dropped files into the plugin media library and inserts ready ```widget blocks. */
+      function uploadMediaFiles(fileList) {
+        var files = Array.prototype.slice.call(fileList || []);
+        if (!files.length) return;
+        setAttach({ busy: true, error: "" });
+        var uploaded = [];
+        var chain = Promise.resolve();
+        files.forEach(function (file) {
+          chain = chain.then(function () {
+            return fetch(API_MEDIA, {
+              method: "POST",
+              headers: {
+                "content-type": file.type || "application/octet-stream",
+                "x-media-name": encodeURIComponent(file.name || "file")
+              },
+              body: file
+            }).then(function (r) { return r.json(); }).then(function (d) {
+              if (!d || !d.ok) throw new Error((d && d.error) || "Не удалось загрузить файл");
+              uploaded.push({ name: d.name, type: file.type || "" });
+            });
+          });
+        });
+        chain.then(function () {
+          setAttach({ busy: false, error: "" });
+          var snippets = uploaded.map(function (item) { return mediaSnippet(item.name, item.type); });
+          if (snippets.length) insertSnippet("widget", snippets.join("\n\n"));
+        }, function (e) {
+          setAttach({ busy: false, error: String((e && e.message) || e) });
+        });
+      }
+
       // Close the widget menu on any click outside of it.
       useEffect(function () {
         if (!wmenu || typeof document === "undefined") return undefined;
@@ -1876,10 +1933,47 @@ window.__ModuleLoader__.load({
 
       var showEmpty = !edit && blocks.length === 0;
 
-      return h("div", { className: "an-live-field an-md-fallback" },
+      return h("div", {
+        className: "an-live-field an-md-fallback",
+        onDragOver: function (e) {
+          if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0) e.preventDefault();
+        },
+        onDrop: function (e) {
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            e.preventDefault();
+            uploadMediaFiles(e.dataTransfer.files);
+          }
+        }
+      },
         h("div", { className: "an-format-bar", onMouseDown: function (e) { e.preventDefault(); } },
           MD_FORMAT_ITEMS.map(function (item, index) {
             if (item.sep) return h("span", { key: "sep" + index, className: "an-fmt-sep" });
+            if (item.kind === "attach") {
+              return h("span", { key: item.kind, className: "an-fmt-wrap" },
+                h(Tip, { label: item.title },
+                  h(Btn, {
+                    variant: "ghost",
+                    size: "sm",
+                    className: "an-fmt" + (attach.busy ? " an-fmt-on" : ""),
+                    "aria-label": item.title,
+                    disabled: attach.busy,
+                    onClick: function () { if (fileRef.current) fileRef.current.click(); }
+                  }, item.label)
+                ),
+                h("input", {
+                  ref: fileRef,
+                  type: "file",
+                  multiple: true,
+                  accept: "image/*,video/*,audio/*,.mp4,.webm,.mov,.mp3,.wav,.ogg,.flac,.m4a",
+                  style: { display: "none" },
+                  onChange: function (e) {
+                    var files = e.target.files;
+                    uploadMediaFiles(files);
+                    e.target.value = "";
+                  }
+                })
+              );
+            }
             if (item.menu === "widget") {
               return h("span", { key: item.kind, className: "an-fmt-wrap" },
                 h(Tip, { label: item.title },
@@ -1933,7 +2027,12 @@ window.__ModuleLoader__.load({
             : null,
           items
         ),
-        h("div", { className: "an-live-hint" }, "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить · клик по виджету — отметить/изменить")
+        h("div", { className: "an-live-hint" },
+          attach.error
+            ? "Файл не прикреплён: " + attach.error
+            : attach.busy
+              ? "Загрузка файла в медиатеку…"
+              : "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить · клик по виджету — отметить/изменить · 📎 или перетащите файл — медиатека")
       );
     }
 

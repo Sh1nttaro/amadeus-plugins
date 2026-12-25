@@ -7,10 +7,11 @@
 //   tasks.json    tasks
 //   widgets.json  widgets (a widget is a Markdown body with ```widget JSON blocks)
 //   desktop.json  pinned desktop windows (kind: 'widget' | 'task', refId, x, y, w, h, top)
+//   media/        local media library: files a widget references as "local:<name>"
 //
 // Older builds called widgets «notes» and kept them in notes.json with kind 'note' in
 // desktop.json; those files are migrated on first read (see migrateLegacy).
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -32,6 +33,77 @@ const TEXT_MAX = 200000;
 const LABEL_MAX = 40;
 const LABELS_MAX = 20;
 const TAGS_MAX = 20;
+
+// ------------------------------------------------------------------ media library
+// Widget JSON never contains filesystem paths: it says "local:<name>" and the file
+// sits inside <store>/media. cleanMediaName() is the only gate for both uploads and
+// downloads, so "..", slashes and drive letters can never point outside that folder.
+const MEDIA_NAME_MAX = 120;
+const MEDIA_MIME = {
+  '.mp4': 'video/mp4', '.m4v': 'video/x-m4v', '.webm': 'video/webm', '.ogv': 'video/ogg', '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.oga': 'audio/ogg',
+  '.opus': 'audio/ogg', '.wav': 'audio/wav', '.flac': 'audio/flac', '.weba': 'audio/webm',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.avif': 'image/avif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+
+export const mediaDirOf = (dir) => join(dir, 'media');
+
+/** Safe file name for the media library: no folders, no control chars, keeps the extension. */
+export function cleanMediaName(raw) {
+  let name = String(raw ?? '').replace(/^.*[\\/]/, '').trim();
+  name = name.replace(/[\x00-\x1f<>:"|?*]/g, '').replace(/[^\p{L}\p{N}._\- ]+/gu, '-').replace(/\s+/g, ' ').trim();
+  // No leading dots and no ".." anywhere: the widget renderer rejects those in local:<name>.
+  name = name.replace(/\.{2,}/g, '.').replace(/^\.+/, '').replace(/[. ]+$/, '');
+  if (!name) return '';
+  if (WINDOWS_RESERVED.test(name)) name = '_' + name;
+  if (name.length > MEDIA_NAME_MAX) {
+    const dot = name.lastIndexOf('.');
+    const ext = dot > 0 && name.length - dot <= 10 ? name.slice(dot) : '';
+    name = name.slice(0, MEDIA_NAME_MAX - ext.length).replace(/[. ]+$/, '') + ext;
+  }
+  return name;
+}
+
+export function mediaMime(name) {
+  const lower = String(name || '').toLowerCase();
+  const dot = lower.lastIndexOf('.');
+  return (dot > 0 && MEDIA_MIME[lower.slice(dot)]) || 'application/octet-stream';
+}
+
+/** name, name-2, name-3… so an upload never overwrites another file. */
+export function uniqueMediaName(dir, rawName) {
+  const clean = cleanMediaName(rawName);
+  if (!clean) return '';
+  const dot = clean.lastIndexOf('.');
+  const ext = dot > 0 ? clean.slice(dot) : '';
+  const base = ext ? clean.slice(0, dot) : clean;
+  let candidate = clean;
+  let n = 2;
+  while (existsSync(join(dir, candidate))) {
+    if (n > 999) { candidate = `${base}-${randomUUID().slice(0, 8)}${ext}`; break; }
+    candidate = `${base}-${n}${ext}`;
+    n += 1;
+  }
+  return candidate;
+}
+
+/** Files of the media library (newest first); hidden/temp/uploads-in-progress are skipped. */
+export function listMedia(dir) {
+  let names;
+  try { names = readdirSync(dir); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    if (cleanMediaName(name) !== name) continue;
+    try {
+      const stat = statSync(join(dir, name));
+      if (!stat.isFile()) continue;
+      out.push({ name, size: stat.size, mtime: stat.mtime.toISOString(), mime: mediaMime(name), url: `local:${name}` });
+    } catch { /* skip files that vanished */ }
+  }
+  return out.sort((a, b) => (a.mtime < b.mtime ? 1 : -1));
+}
 
 const nowIso = () => new Date().toISOString();
 const asText = (value, max) => String(value ?? '').replace(/\r\n/g, '\n').slice(0, max);
@@ -235,6 +307,7 @@ export function createStore(dir = defaultStoreDir()) {
   const tasksFile = join(dir, 'tasks.json');
   const widgetsFile = join(dir, 'widgets.json');
   const desktopFile = join(dir, 'desktop.json');
+  const mediaDir = mediaDirOf(dir);
 
   let migrated = false;
   const ensureMigrated = () => {
@@ -442,6 +515,8 @@ export function createStore(dir = defaultStoreDir()) {
     tasksFile,
     widgetsFile,
     desktopFile,
+    mediaDir,
+    listMedia: () => listMedia(mediaDir),
     listTasks,
     getTask,
     createTask,

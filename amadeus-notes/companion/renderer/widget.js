@@ -77,7 +77,7 @@
     });
   }
 
-  function renderWidget(card, pin) {
+  function renderWidget(card, pin, media) {
     var accent = WIDGET_COLORS[card.color] || DEFAULT_ACCENT;
     var sub = [];
     if (card.pinned) sub.push('<span class="w-star" title="Закреплено">★</span>');
@@ -102,6 +102,7 @@
       Md.hydrateWidgets(root, {
         keyPrefix: 'widget:' + card.id,
         accent: accent,
+        media: media,
         onAction: function (action, blockIndex) {
           if (api.action) api.action({ blockIndex: blockIndex, action: action });
         }
@@ -113,7 +114,7 @@
     if (changed && changed.then) changed.then(function (drawn) { if (drawn) reportHeight(); });
   }
 
-  function renderTask(task, pin) {
+  function renderTask(task, pin, media) {
     var typeInfo = TYPE[task.type] || TYPE.task;
     var prioInfo = PRIO[task.priority] || PRIO.medium;
     var statusInfo = STATUS[task.status] || STATUS.todo;
@@ -147,7 +148,7 @@
       '</div></div>';
     bind(pin);
     if (desc && Md.hasWidgets && Md.hasWidgets(task.description) && Md.hydrateWidgets) {
-      Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false });
+      Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false, media: media });
     }
     var changed = Md.hydrateMermaid(root);
     watchImages();
@@ -158,8 +159,8 @@
   function render(state) {
     if (!state || !state.item) { root.innerHTML = ''; reportHeight(); return; }
     var widget = state.widget || {};
-    if (state.kind === 'task' || widget.kind === 'task') renderTask(state.item, widget);
-    else renderWidget(state.item, widget);
+    if (state.kind === 'task' || widget.kind === 'task') renderTask(state.item, widget, state.media);
+    else renderWidget(state.item, widget, state.media);
   }
 
   if (api.onState) api.onState(render);

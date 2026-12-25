@@ -2,7 +2,7 @@
 // and the agent tools that work with the same tasks and widgets.
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -11,6 +11,10 @@ import {
   TYPES,
   PRIORITIES,
   WIDGET_COLORS,
+  cleanMediaName,
+  listMedia,
+  mediaMime,
+  uniqueMediaName,
 } from './store.js';
 import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
 
@@ -105,6 +109,137 @@ function pick(source, fields) {
 const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order'];
 const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment'];
 const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
+
+// ------------------------------------------------------------------ local media library
+// Widgets say "local:<name>" and the file lives in <store>/media. This route lists,
+// accepts (raw upload with x-media-name) and serves it with Range support for
+// <video>/<audio>. The name is always cleaned by cleanMediaName(), so nothing outside
+// the media folder can ever be addressed.
+const MEDIA_ROUTE = '/amadeus-notes/media';
+const MEDIA_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start;
+  let end;
+  if (m[1] === '') {
+    start = Math.max(0, size - Number(m[2]));
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Number(m[2]);
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= size) return null;
+  return { start, end: Math.min(end, size - 1) };
+}
+
+function serveMediaFile(req, res, name) {
+  if (!name || cleanMediaName(name) !== name) { sendJson(res, 400, { ok: false, error: 'Недопустимое имя файла' }); return; }
+  const file = path.join(store.mediaDir, name);
+  let stat;
+  try { stat = statSync(file); } catch { stat = null; }
+  if (!stat || !stat.isFile()) { sendJson(res, 404, { ok: false, error: 'Файл не найден: ' + name }); return; }
+  const size = stat.size;
+  const mime = mediaMime(name);
+  const headers = {
+    'content-type': mime,
+    'accept-ranges': 'bytes',
+    'cache-control': 'private, max-age=3600',
+    'last-modified': stat.mtime.toUTCString(),
+    'x-content-type-options': 'nosniff',
+  };
+  // An uploaded SVG must not run scripts when opened directly in a tab.
+  if (mime === 'image/svg+xml') headers['content-security-policy'] = "default-src 'none'; style-src 'unsafe-inline'";
+  const range = req.headers.range ? parseRange(req.headers.range, size) : null;
+  if (req.headers.range && !range) {
+    res.writeHead(416, { 'content-range': 'bytes */' + size, 'accept-ranges': 'bytes' });
+    res.end();
+    return;
+  }
+  if (range) {
+    res.writeHead(206, { ...headers, 'content-range': `bytes ${range.start}-${range.end}/${size}`, 'content-length': String(range.end - range.start + 1) });
+    if (req.method === 'HEAD') { res.end(); return; }
+    createReadStream(file, range).on('error', () => res.destroy()).pipe(res);
+    return;
+  }
+  res.writeHead(200, { ...headers, 'content-length': String(size) });
+  if (req.method === 'HEAD') { res.end(); return; }
+  createReadStream(file).on('error', () => res.destroy()).pipe(res);
+}
+
+function receiveMediaUpload(req, res) {
+  let rawName = '';
+  try { rawName = decodeURIComponent(String(req.headers['x-media-name'] || '')); } catch { rawName = ''; }
+  const wanted = cleanMediaName(rawName);
+  if (!wanted) {
+    req.resume();
+    sendJson(res, 400, { ok: false, error: 'Нужно имя файла в заголовке x-media-name' });
+    return;
+  }
+  const dir = store.mediaDir;
+  try { mkdirSync(dir, { recursive: true }); } catch (e) {
+    req.resume();
+    sendJson(res, 500, { ok: false, error: String((e && e.message) || e) });
+    return;
+  }
+  const name = uniqueMediaName(dir, wanted);
+  const tmp = path.join(dir, `.upload-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`);
+  const out = createWriteStream(tmp);
+  let size = 0;
+  let settled = false;
+  const cleanup = () => { try { unlinkSync(tmp); } catch { /* ignore */ } };
+  const fail = (status, message) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    if (!res.headersSent) sendJson(res, status, { ok: false, error: message });
+  };
+  req.on('data', (chunk) => {
+    if (settled) return;
+    size += chunk.length;
+    if (size > MEDIA_MAX_BYTES) {
+      out.destroy();
+      fail(413, 'Файл больше 2 ГБ');
+      req.resume();
+      return;
+    }
+    if (!out.write(chunk)) { req.pause(); out.once('drain', () => { if (!settled) req.resume(); }); }
+  });
+  req.on('end', () => { if (!settled) out.end(); });
+  req.on('error', () => fail(400, 'Загрузка прервана'));
+  req.on('aborted', () => fail(400, 'Загрузка прервана'));
+  out.on('error', () => fail(500, 'Не удалось сохранить файл'));
+  out.on('finish', () => {
+    if (settled) { cleanup(); return; }
+    settled = true;
+    try {
+      let finalName = name;
+      if (existsSync(path.join(dir, finalName))) finalName = uniqueMediaName(dir, wanted);
+      renameSync(tmp, path.join(dir, finalName));
+      sendJson(res, 200, { ok: true, name: finalName, url: 'local:' + finalName, size });
+    } catch (e) {
+      cleanup();
+      sendJson(res, 500, { ok: false, error: String((e && e.message) || e) });
+    }
+  });
+}
+
+function handleMediaRequest(req, res) {
+  let pathname;
+  try { pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname); }
+  catch { sendJson(res, 400, { ok: false, error: 'Некорректный путь' }); return; }
+  if (pathname === MEDIA_ROUTE) {
+    if (req.method === 'GET') { sendJson(res, 200, { ok: true, files: listMedia(store.mediaDir) }); return; }
+    if (req.method === 'POST') { receiveMediaUpload(req, res); return; }
+    res.writeHead(405, { allow: 'GET, POST' });
+    res.end();
+    return;
+  }
+  if (!pathname.startsWith(MEDIA_ROUTE + '/')) { sendJson(res, 404, { ok: false, error: 'Не найдено' }); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
+  serveMediaFile(req, res, pathname.slice(MEDIA_ROUTE.length + 1));
+}
 
 function filterTasks(tasks, { status, type, priority, label, query } = {}) {
   const needle = String(query || '').trim().toLowerCase();
@@ -469,6 +604,9 @@ function registerRoutes(ctx) {
         res.end(req.method === 'HEAD' ? undefined : body);
       },
     });
+
+    // Local media library (prefix route: list, upload, serve with Range).
+    webServer.register({ kind: 'prefix', path: MEDIA_ROUTE, raw: true, handler: handleMediaRequest });
 
     // Ready-made widget examples for the "Виджет" menu in the editor.
     webServer.register({
