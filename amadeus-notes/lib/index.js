@@ -13,12 +13,15 @@ import {
   PRIORITIES,
   WIDGET_COLORS,
   cleanMediaName,
+  dependencyWarning,
   listMedia,
   mediaMime,
+  normalizeLabels,
   uniqueMediaName,
 } from './store.js';
 import { WIDGET_TYPES, widgetExamplesPayload, widgetGuide } from './widget-examples.js';
 import { applyWidgetAction, buildWidgetAction } from './widget-action.js';
+import { applyChecklistAction, buildChecklistAction } from './task-action.js';
 
 const name = 'amadeus-notes';
 const inject = ['tools'];
@@ -111,8 +114,8 @@ function pick(source, fields) {
   return out;
 }
 
-const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order'];
-const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment'];
+const TASK_INPUT_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'labels', 'due', 'assignee', 'order', 'checklist', 'parent', 'dependsOn'];
+const TASK_PATCH_FIELDS = [...TASK_INPUT_FIELDS, 'comment', 'archived'];
 const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
 
 // ------------------------------------------------------------------ local media library
@@ -246,16 +249,31 @@ function handleMediaRequest(req, res) {
   serveMediaFile(req, res, pathname.slice(MEDIA_ROUTE.length + 1));
 }
 
-function filterTasks(tasks, { status, type, priority, label, query } = {}) {
+function todayIso() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function filterTasks(tasks, { status, type, priority, label, query, assignee, overdue, archived } = {}) {
   const needle = String(query || '').trim().toLowerCase();
   const tag = String(label || '').trim().toLowerCase();
+  const who = String(assignee || '').trim().toLowerCase();
+  const wantArchived = archived === true || archived === 'true';
+  const onlyOverdue = overdue === true || overdue === 'true';
+  const today = todayIso();
   return tasks.filter((task) => {
+    if ((task.archived === true) !== wantArchived) return false;
     if (status && task.status !== status) return false;
     if (type && task.type !== type) return false;
     if (priority && task.priority !== priority) return false;
     if (tag && !(task.labels || []).some((l) => l.toLowerCase() === tag)) return false;
+    if (who && String(task.assignee || '').toLowerCase().indexOf(who) < 0) return false;
+    if (onlyOverdue && !(task.due && task.status !== 'done' && task.due < today)) return false;
     if (needle) {
-      const haystack = `${task.key} ${task.title} ${task.description} ${(task.labels || []).join(' ')} ${task.assignee}`.toLowerCase();
+      const checklist = (task.checklist || []).map((i) => i.text || '').join(' ');
+      const haystack = `${task.key} ${task.title} ${task.description} ${(task.labels || []).join(' ')} ${task.assignee} ${checklist}`.toLowerCase();
       if (!haystack.includes(needle)) return false;
     }
     return true;
@@ -311,13 +329,16 @@ function registerTool(ctx, spec) {
 function registerTools(ctx) {
   registerTool(ctx, {
     name: 'widgets_list_tasks',
-    description: 'Список задач (как в Jira) из плагина amadeus-notes. Фильтры необязательны: status (todo, in_progress, review, done), type (task, story, bug), priority (lowest, low, medium, high, highest), label, query.',
+    description: 'Список задач (как в Jira) из плагина amadeus-notes. Фильтры необязательны: status (todo, in_progress, review, done), type (task, story, bug), priority (lowest, low, medium, high, highest), label, assignee, overdue, archived, query. По умолчанию архивные задачи не показываются (archived: true — только архив).',
     parameters: {
       status: { type: 'string', description: 'Статус: todo, in_progress, review, done.' },
       type: { type: 'string', description: 'Тип: task, story, bug.' },
       priority: { type: 'string', description: 'Приоритет: lowest, low, medium, high, highest.' },
       label: { type: 'string', description: 'Метка (точное совпадение).' },
-      query: { type: 'string', description: 'Поиск по ключу, названию, описанию, меткам.' },
+      assignee: { type: 'string', description: 'Исполнитель (поиск по имени).' },
+      overdue: { type: 'boolean', description: 'true — только просроченные задачи.' },
+      archived: { type: 'boolean', description: 'true — показать архив вместо активных задач.' },
+      query: { type: 'string', description: 'Поиск по ключу, названию, описанию, меткам, чек-листу.' },
     },
     output: looseOutput,
     async execute(args) {
@@ -338,7 +359,7 @@ function registerTools(ctx) {
 
   registerTool(ctx, {
     name: 'widgets_create_task',
-    description: 'Создать задачу. Обязательно title; остальное (description в Markdown, type, status, priority, labels, due YYYY-MM-DD, assignee) — по желанию.',
+    description: 'Создать задачу. Обязательно title; остальное (description в Markdown, type, status, priority, labels, due YYYY-MM-DD, assignee, checklist, parent, dependsOn) — по желанию. checklist — пункты через перенос строки, отмеченные начинай с "[x] ". parent и dependsOn — ключи (NT-2) или id существующих задач.',
     parameters: {
       title: { type: 'string', required: true, description: 'Название задачи.' },
       description: { type: 'string', description: 'Описание в Markdown.' },
@@ -348,18 +369,23 @@ function registerTools(ctx) {
       labels: { type: 'string', description: 'Метки через запятую.' },
       due: { type: 'string', description: 'Срок, YYYY-MM-DD.' },
       assignee: { type: 'string', description: 'Исполнитель.' },
+      checklist: { type: 'string', description: 'Чек-лист подзадач: по пункту на строку, готовые — с "[x] " в начале.' },
+      parent: { type: 'string', description: 'Родительская задача: ключ или id.' },
+      dependsOn: { type: 'string', description: 'От каких задач зависит: ключи через запятую.' },
     },
     output: looseOutput,
     async execute(args) {
       try {
-        return { ok: true, task: store.createTask(pick(args, TASK_INPUT_FIELDS)) };
+        const task = store.createTask(pick(args, TASK_INPUT_FIELDS));
+        const warning = dependencyWarning(task, store.listTasks());
+        return warning ? { ok: true, task, warning } : { ok: true, task };
       } catch (error) { return toolError(error); }
     },
   });
 
   registerTool(ctx, {
     name: 'widgets_update_task',
-    description: 'Изменить задачу по ключу или id. Передавай только меняющиеся поля; comment добавит комментарий в ленту.',
+    description: 'Изменить задачу по ключу или id. Передавай только меняющиеся поля; comment добавит комментарий в ленту. checklist заменяет чек-лист целиком (для одного пункта используй widgets_checklist_action). parent/dependsOn чистятся пустой строкой. archived: true — в архив, false — вернуть.',
     parameters: {
       id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' },
       title: { type: 'string', description: 'Новое название.' },
@@ -370,19 +396,63 @@ function registerTools(ctx) {
       labels: { type: 'string', description: 'Метки через запятую (заменяют старые).' },
       due: { type: 'string', description: 'Срок, YYYY-MM-DD; пустая строка убирает срок.' },
       assignee: { type: 'string', description: 'Исполнитель.' },
+      checklist: { type: 'string', description: 'Новый чек-лист целиком: по пункту на строку, готовые с "[x] "; пустая строка очищает.' },
+      parent: { type: 'string', description: 'Родительская задача: ключ или id; пустая строка убирает.' },
+      dependsOn: { type: 'string', description: 'Зависит от задач: ключи через запятую (заменяет список); пустая строка очищает.' },
+      archived: { type: 'boolean', description: 'true — отправить в архив, false — вернуть из архива.' },
       comment: { type: 'string', description: 'Добавить комментарий.' },
     },
     output: looseOutput,
     async execute(args) {
       try {
-        return { ok: true, task: store.updateTask(args.id, pick(args, TASK_PATCH_FIELDS)) };
+        const task = store.updateTask(args.id, pick(args, TASK_PATCH_FIELDS));
+        const warning = dependencyWarning(task, store.listTasks());
+        return warning ? { ok: true, task, warning } : { ok: true, task };
       } catch (error) { return toolError(error); }
     },
   });
 
   registerTool(ctx, {
+    name: 'widgets_checklist_action',
+    description: 'Отметить или изменить пункт чек-листа задачи, не переписывая весь чек-лист: action "toggle" — переключить пункт index, "set" — поставить done (true/false), "add" — добавить пункт text (можно done: true), "remove" — удалить пункт index, "clear" — очистить чек-лист. Нумерация index — с 0.',
+    parameters: {
+      id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' },
+      action: { type: 'string', required: true, description: 'toggle, set, add, remove или clear.' },
+      index: { type: 'integer', description: 'Номер пункта чек-листа, с 0.' },
+      text: { type: 'string', description: 'Для add: текст нового пункта.' },
+      done: { type: 'boolean', description: 'Для set/add: готов ли пункт.' },
+    },
+    output: looseOutput,
+    async execute(args) {
+      try {
+        const id = String((args && args.id) || '');
+        const task = store.getTask(id);
+        if (!task) return { ok: false, error: `Задача не найдена: ${id}` };
+        const built = buildChecklistAction(args || {});
+        if (built.error) return { ok: false, error: built.error };
+        const result = applyChecklistAction(task, built.action);
+        if (!result.ok) return result;
+        const updated = store.updateTask(task.id, { checklist: result.checklist });
+        const warning = dependencyWarning(updated, store.listTasks());
+        return warning ? { ok: true, task: updated, warning } : { ok: true, task: updated };
+      } catch (error) { return toolError(error); }
+    },
+  });
+
+  registerTool(ctx, {
+    name: 'widgets_duplicate_task',
+    description: 'Создать копию задачи: новый ключ, статус «К выполнению», без комментариев, связей и архива; чек-лист копируется неотмеченным.',
+    parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
+    output: looseOutput,
+    async execute(args) {
+      try { return { ok: true, task: store.duplicateTask(args.id) }; }
+      catch (error) { return toolError(error); }
+    },
+  });
+
+  registerTool(ctx, {
     name: 'widgets_delete_task',
-    description: 'Удалить задачу по ключу или id.',
+    description: 'Удалить задачу по ключу или id. Ссылки на неё в других задачах (родитель, зависимости) очищаются.',
     parameters: { id: { type: 'string', required: true, description: 'Ключ (NT-3) или id задачи.' } },
     output: looseOutput,
     async execute(args) {
@@ -656,15 +726,55 @@ function registerRoutes(ctx) {
         if (req.method === 'GET') { sendJson(res, 200, { ok: true, tasks: store.listTasks() }); return; }
         if (req.method !== 'POST') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
         const body = await readJson(req);
+        const warningFor = (task) => {
+          const warning = dependencyWarning(task, store.listTasks());
+          return warning ? { warning } : {};
+        };
+        const warningsFor = (tasks) => {
+          const all = store.listTasks();
+          const warnings = [];
+          for (const task of tasks || []) {
+            const warning = dependencyWarning(task, all);
+            if (warning) warnings.push(`${task.key || task.id}: ${warning}`);
+          }
+          return warnings.length ? { warnings } : {};
+        };
         try {
           if (body.op === 'create') {
-            sendJson(res, 200, { ok: true, task: store.createTask(pick(body.input, TASK_INPUT_FIELDS)) });
+            const task = store.createTask(pick(body.input, TASK_INPUT_FIELDS));
+            sendJson(res, 200, { ok: true, task, ...warningFor(task) });
           } else if (body.op === 'update') {
-            sendJson(res, 200, { ok: true, task: store.updateTask(body.id, pick(body.patch, TASK_PATCH_FIELDS)) });
+            const task = store.updateTask(body.id, pick(body.patch, TASK_PATCH_FIELDS));
+            sendJson(res, 200, { ok: true, task, ...warningFor(task) });
           } else if (body.op === 'comment') {
-            sendJson(res, 200, { ok: true, task: store.updateTask(body.id, { comment: String(body.text || '') }) });
+            const task = store.updateTask(body.id, { comment: String(body.text || '') });
+            sendJson(res, 200, { ok: true, task, ...warningFor(task) });
           } else if (body.op === 'delete') {
             sendJson(res, 200, { ok: true, task: store.deleteTask(body.id) });
+          } else if (body.op === 'duplicate') {
+            sendJson(res, 200, { ok: true, task: store.duplicateTask(body.id) });
+          } else if (body.op === 'bulk') {
+            const ids = Array.isArray(body.ids) ? body.ids : [];
+            if (body.delete === true) {
+              sendJson(res, 200, { ok: true, tasks: [], removed: store.bulkDeleteTasks(ids) });
+            } else if (Array.isArray(body.addLabels) && body.addLabels.length) {
+              const add = normalizeLabels(body.addLabels);
+              const tasks = [];
+              for (const ref of ids) {
+                const current = store.getTask(ref);
+                if (!current) continue;
+                const labels = normalizeLabels([...(current.labels || []), ...add]);
+                tasks.push(store.updateTask(current.id, { labels }));
+              }
+              sendJson(res, 200, { ok: true, tasks, ...warningsFor(tasks) });
+            } else {
+              const tasks = store.bulkUpdateTasks(ids, pick(body.patch, TASK_PATCH_FIELDS));
+              sendJson(res, 200, { ok: true, tasks, ...warningsFor(tasks) });
+            }
+          } else if (body.op === 'reorder') {
+            const tasks = store.reorderTasks(body.ids, body.status);
+            const moved = body.moveId ? tasks.find((t) => t.id === body.moveId || t.key === body.moveId) : null;
+            sendJson(res, 200, { ok: true, tasks, ...(moved ? warningFor(moved) : {}) });
           } else {
             sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
           }

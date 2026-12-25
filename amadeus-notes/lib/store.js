@@ -33,6 +33,9 @@ const TEXT_MAX = 200000;
 const LABEL_MAX = 40;
 const LABELS_MAX = 20;
 const TAGS_MAX = 20;
+const CHECKLIST_MAX = 100;
+const CHECKLIST_TEXT_MAX = 500;
+const RELATIONS_MAX = 50;
 
 // ------------------------------------------------------------------ media library
 // Widget JSON never contains filesystem paths: it says "local:<name>" and the file
@@ -147,10 +150,126 @@ function asOrder(value, fallback = 0) {
   return Number.isFinite(num) ? num : fallback;
 }
 
+// ------------------------------------------------------------------ checklist
+/** Sub-tasks of a task: [{ id, text, done }]. Accepts objects or lines like "- [x] item". */
+export function normalizeChecklist(value) {
+  let raw = value;
+  if (typeof raw === 'string') raw = raw.split(/\r?\n/);
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    let text = '';
+    let done = false;
+    let id = '';
+    if (item && typeof item === 'object') {
+      text = asText(item.text, CHECKLIST_TEXT_MAX).replace(/\s+/g, ' ').trim();
+      done = item.done === true || item.done === 'true' || item.done === 1;
+      id = typeof item.id === 'string' ? item.id.trim() : '';
+    } else {
+      const line = asText(item, CHECKLIST_TEXT_MAX).replace(/\s+/g, ' ').trim();
+      const mark = line.match(/^[-*+]?\s*\[([ xX])\]\s*(.*)$/);
+      if (mark) { done = mark[1].toLowerCase() === 'x'; text = mark[2].trim(); }
+      else text = line.replace(/^[-*+]\s+/, '').trim();
+    }
+    if (!text) continue;
+    out.push({ id: id || randomUUID(), text, done });
+    if (out.length >= CHECKLIST_MAX) break;
+  }
+  return out;
+}
+
+/** "2/5"-style summary used in history and on cards. */
+export function checklistSummary(value) {
+  const list = Array.isArray(value) ? value : [];
+  let done = 0;
+  for (const item of list) if (item && item.done === true) done += 1;
+  return `${done}/${list.length}`;
+}
+
+// ------------------------------------------------------------------ relations
+function splitTaskRefs(value) {
+  if (Array.isArray(value)) return value.map((v) => String(v ?? '').trim()).filter(Boolean);
+  return String(value ?? '').split(/[\s,;]+/).map((v) => v.trim()).filter(Boolean);
+}
+
+function normalizeDependsOn(value) {
+  const seen = new Set();
+  const out = [];
+  for (const ref of splitTaskRefs(value)) {
+    const key = ref.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(ref);
+    if (out.length >= RELATIONS_MAX) break;
+  }
+  return out;
+}
+
+function resolveTaskId(tasks, ref) {
+  const needle = String(ref ?? '').trim();
+  if (!needle) return '';
+  if (tasks.some((t) => t.id === needle)) return needle;
+  const upper = needle.toUpperCase();
+  const byKey = tasks.find((t) => String(t.key || '').toUpperCase() === upper);
+  return byKey ? byKey.id : '';
+}
+
+/** True when making selfId depend on depId would close a loop. */
+function isDependencyCycle(tasks, selfId, depId) {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const stack = [depId];
+  const seen = new Set();
+  while (stack.length) {
+    const cur = stack.pop();
+    if (cur === selfId) return true;
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    const task = byId.get(cur);
+    for (const next of (task && task.dependsOn) || []) stack.push(next);
+  }
+  return false;
+}
+
+/** Turns parent / dependsOn keys or ids in a patch into real task ids. */
+function resolveRelations(patch, tasks, selfId) {
+  const out = { ...patch };
+  if ('parent' in out) {
+    const id = resolveTaskId(tasks, out.parent);
+    out.parent = id && id !== selfId ? id : '';
+  }
+  if ('dependsOn' in out) {
+    const seen = new Set();
+    const deps = [];
+    for (const ref of splitTaskRefs(out.dependsOn)) {
+      const id = resolveTaskId(tasks, ref);
+      if (!id || id === selfId || seen.has(id)) continue;
+      if (selfId && isDependencyCycle(tasks, selfId, id)) continue;
+      seen.add(id);
+      deps.push(id);
+      if (deps.length >= RELATIONS_MAX) break;
+    }
+    out.dependsOn = deps;
+  }
+  return out;
+}
+
+/** A warning for a closed task that still has unfinished dependencies ('' when fine). */
+export function dependencyWarning(task, tasks = []) {
+  if (!task || task.status !== 'done') return '';
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const waiting = (task.dependsOn || [])
+    .map((id) => byId.get(id))
+    .filter((t) => t && t.status !== 'done')
+    .map((t) => t.key || t.id);
+  if (!waiting.length) return '';
+  return `Задача закрыта, но зависимости ещё не готовы: ${waiting.join(', ')}.`;
+}
+
 /** A fresh task built from user input; throws when there is nothing to name it with. */
 export function normalizeTask(input = {}, { id = randomUUID(), key, at = nowIso() } = {}) {
   const title = asText(input.title, TITLE_MAX).replace(/\s+/g, ' ').trim();
   if (!title) throw new Error('У задачи должно быть название.');
+  const archived = input.archived === true;
   return {
     id,
     key: key || '',
@@ -162,6 +281,11 @@ export function normalizeTask(input = {}, { id = randomUUID(), key, at = nowIso(
     labels: normalizeLabels(input.labels),
     due: asDue(input.due),
     assignee: asText(input.assignee, 80).replace(/\s+/g, ' ').trim(),
+    checklist: normalizeChecklist(input.checklist),
+    parent: typeof input.parent === 'string' ? input.parent.trim() : '',
+    dependsOn: normalizeDependsOn(input.dependsOn),
+    archived,
+    archivedAt: archived && typeof input.archivedAt === 'string' ? input.archivedAt : '',
     order: asOrder(input.order, 0),
     created: at,
     updated: at,
@@ -178,6 +302,10 @@ const TASK_EVENT_FIELDS = [
   ['labels', 'метки'],
   ['due', 'срок'],
   ['assignee', 'исполнитель'],
+  ['checklist', 'чек-лист'],
+  ['parent', 'родительская задача'],
+  ['dependsOn', 'зависит от'],
+  ['archived', 'архив'],
   ['order', 'порядок'],
 ];
 
@@ -187,6 +315,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export function applyTaskPatch(task, patch = {}, at = nowIso()) {
   const next = { ...task };
   const events = [];
+  let orderChanged = false;
   const comment = asText(patch.comment, TEXT_MAX).trim();
   if (comment) {
     next.history = [...(task.history || []), { id: randomUUID(), at, kind: 'comment', field: '', text: comment }];
@@ -194,6 +323,7 @@ export function applyTaskPatch(task, patch = {}, at = nowIso()) {
   for (const [field, label] of TASK_EVENT_FIELDS) {
     if (!(field in patch)) continue;
     let value = patch[field];
+    let current = task[field];
     if (field === 'title') {
       value = asText(value, TITLE_MAX).replace(/\s+/g, ' ').trim();
       if (!value) continue;
@@ -204,18 +334,34 @@ export function applyTaskPatch(task, patch = {}, at = nowIso()) {
     else if (field === 'labels') value = normalizeLabels(value);
     else if (field === 'due') value = asDue(value);
     else if (field === 'assignee') value = asText(value, 80).replace(/\s+/g, ' ').trim();
-    else if (field === 'order') value = asOrder(value, task.order);
-    if (sameValue(task[field], value)) continue;
+    else if (field === 'checklist') {
+      current = Array.isArray(task.checklist) ? task.checklist : [];
+      value = normalizeChecklist(value);
+    } else if (field === 'parent') value = typeof value === 'string' ? value.trim() : '';
+    else if (field === 'dependsOn') {
+      current = Array.isArray(task.dependsOn) ? task.dependsOn : [];
+      value = normalizeDependsOn(value);
+    } else if (field === 'archived') {
+      current = task.archived === true;
+      value = value === true;
+    } else if (field === 'order') value = asOrder(value, task.order);
+    if (sameValue(current, value)) continue;
     next[field] = value;
-    if (field !== 'order') {
-      events.push({ id: randomUUID(), at, kind: 'updated', field, label, from: task[field], to: value });
+    if (field === 'archived') next.archivedAt = value ? (task.archivedAt || at) : '';
+    if (field === 'order') {
+      orderChanged = true;
+    } else if (field === 'checklist') {
+      events.push({ id: randomUUID(), at, kind: 'updated', field, label, from: checklistSummary(current), to: checklistSummary(value) });
+    } else {
+      events.push({ id: randomUUID(), at, kind: 'updated', field, label, from: current, to: value });
     }
   }
-  if (events.length || comment) {
-    next.history = [...(next.history || []), ...events];
+  const changed = events.length > 0 || Boolean(comment) || orderChanged;
+  if (changed) {
+    if (events.length || comment) next.history = [...(next.history || []), ...events];
     next.updated = at;
   }
-  return { task: next, changed: events.length > 0 || Boolean(comment) };
+  return { task: next, changed };
 }
 
 /** A fresh widget (Markdown card); an empty title falls back to a placeholder. */
@@ -366,10 +512,8 @@ export function createStore(dir = defaultStoreDir()) {
     const data = loadTasks();
     const number = data.nextNumber;
     const maxOrder = data.tasks.reduce((max, t) => Math.max(max, asOrder(t.order, 0)), 0);
-    const task = normalizeTask(
-      { ...input, order: input.order ?? maxOrder + 1 },
-      { key: `${TASK_KEY_PREFIX}-${number}` },
-    );
+    const resolved = resolveRelations({ ...input, order: input.order ?? maxOrder + 1 }, data.tasks, '');
+    const task = normalizeTask(resolved, { key: `${TASK_KEY_PREFIX}-${number}` });
     data.tasks.push(task);
     data.nextNumber = number + 1;
     saveTasks(data);
@@ -380,11 +524,26 @@ export function createStore(dir = defaultStoreDir()) {
     const data = loadTasks();
     const index = findTaskIndex(data.tasks, idOrKey);
     if (index < 0) throw new Error(`Задача не найдена: ${idOrKey}`);
-    const { task, changed } = applyTaskPatch(data.tasks[index], patch);
-    if (!changed) return task;
+    const existing = data.tasks[index];
+    const resolved = resolveRelations(patch, data.tasks, existing.id);
+    const { task, changed } = applyTaskPatch(existing, resolved);
+    if (!changed) return existing;
     data.tasks[index] = task;
     saveTasks(data);
     return task;
+  }
+
+  /** Clears parent / dependency references left behind by deleted tasks. */
+  function detachRemovedTask(data, removedId) {
+    let touched = false;
+    for (const t of data.tasks) {
+      if (t.parent === removedId) { t.parent = ''; touched = true; }
+      if (Array.isArray(t.dependsOn) && t.dependsOn.includes(removedId)) {
+        t.dependsOn = t.dependsOn.filter((id) => id !== removedId);
+        touched = true;
+      }
+    }
+    return touched;
   }
 
   function deleteTask(idOrKey) {
@@ -392,9 +551,121 @@ export function createStore(dir = defaultStoreDir()) {
     const index = findTaskIndex(data.tasks, idOrKey);
     if (index < 0) throw new Error(`Задача не найдена: ${idOrKey}`);
     const [removed] = data.tasks.splice(index, 1);
+    detachRemovedTask(data, removed.id);
     saveTasks(data);
     removePinsByRef('task', removed.id);
     return removed;
+  }
+
+  /** Copy of a task: fresh key, no comments/relations/archive, checklist unchecked. */
+  function duplicateTask(idOrKey) {
+    const data = loadTasks();
+    const index = findTaskIndex(data.tasks, idOrKey);
+    if (index < 0) throw new Error(`Задача не найдена: ${idOrKey}`);
+    const src = data.tasks[index];
+    const number = data.nextNumber;
+    const maxOrder = data.tasks.reduce((max, t) => Math.max(max, asOrder(t.order, 0)), 0);
+    const copy = normalizeTask({
+      title: (src.title + ' (копия)').slice(0, TITLE_MAX),
+      description: src.description,
+      type: src.type,
+      status: 'todo',
+      priority: src.priority,
+      labels: src.labels,
+      due: src.due,
+      assignee: src.assignee,
+      checklist: (src.checklist || []).map((item) => ({ text: item.text, done: false })),
+      order: maxOrder + 1,
+    }, { key: `${TASK_KEY_PREFIX}-${number}` });
+    data.tasks.push(copy);
+    data.nextNumber = number + 1;
+    saveTasks(data);
+    return copy;
+  }
+
+  /** Applies one patch to many tasks with a single save; returns every matched task. */
+  function bulkUpdateTasks(ids, patch = {}) {
+    const list = Array.isArray(ids) ? ids : [ids];
+    const data = loadTasks();
+    const targetIds = new Set();
+    for (const ref of list) {
+      const index = findTaskIndex(data.tasks, ref);
+      if (index >= 0) targetIds.add(data.tasks[index].id);
+    }
+    if (!targetIds.size) return [];
+    const at = nowIso();
+    const matched = [];
+    let changedAny = false;
+    for (let i = 0; i < data.tasks.length; i += 1) {
+      const task = data.tasks[i];
+      if (!targetIds.has(task.id)) continue;
+      const resolved = resolveRelations(patch, data.tasks, task.id);
+      const { task: next, changed } = applyTaskPatch(task, resolved, at);
+      if (changed) { data.tasks[i] = next; changedAny = true; matched.push(next); }
+      else matched.push(task);
+    }
+    if (changedAny) saveTasks(data);
+    return matched;
+  }
+
+  /** Deletes many tasks, unpinning their desktop windows and clearing references. */
+  function bulkDeleteTasks(ids) {
+    const list = Array.isArray(ids) ? ids : [ids];
+    const data = loadTasks();
+    const targetIds = new Set();
+    for (const ref of list) {
+      const index = findTaskIndex(data.tasks, ref);
+      if (index >= 0) targetIds.add(data.tasks[index].id);
+    }
+    if (!targetIds.size) return [];
+    const removed = [];
+    const kept = [];
+    for (const task of data.tasks) {
+      if (targetIds.has(task.id)) removed.push(task);
+      else kept.push(task);
+    }
+    data.tasks = kept;
+    for (const task of removed) detachRemovedTask(data, task.id);
+    saveTasks(data);
+    for (const task of removed) removePinsByRef('task', task.id);
+    return removed;
+  }
+
+  /**
+   * Gives listed tasks orders 1..N (their new column order). When status is valid,
+   * tasks move to that column too, which records a history event for them.
+   */
+  function reorderTasks(ids, status) {
+    const list = Array.isArray(ids) ? ids : [];
+    const data = loadTasks();
+    const at = nowIso();
+    const targetStatus = STATUSES.includes(status) ? status : '';
+    const seen = new Set();
+    const result = [];
+    let changedAny = false;
+    let position = 0;
+    for (const ref of list) {
+      const index = findTaskIndex(data.tasks, ref);
+      if (index < 0) continue;
+      const task = data.tasks[index];
+      if (seen.has(task.id)) continue;
+      seen.add(task.id);
+      position += 1;
+      let next = task;
+      let changed = false;
+      if (targetStatus && task.status !== targetStatus) {
+        next = applyTaskPatch(task, { status: targetStatus }, at).task;
+        changed = true;
+      }
+      if (asOrder(next.order, 0) !== position) {
+        next = { ...next, order: position };
+        changed = true;
+      }
+      if (changed) { data.tasks[index] = next; changedAny = true; }
+      result.push(next);
+    }
+    if (changedAny) saveTasks(data);
+    return result;
   }
 
   // ------------------------------------------------------------------ widgets
@@ -522,6 +793,10 @@ export function createStore(dir = defaultStoreDir()) {
     createTask,
     updateTask,
     deleteTask,
+    duplicateTask,
+    bulkUpdateTasks,
+    bulkDeleteTasks,
+    reorderTasks,
     listWidgets,
     getWidget,
     createWidget,

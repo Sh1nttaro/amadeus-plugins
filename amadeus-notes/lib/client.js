@@ -506,7 +506,7 @@ window.__ModuleLoader__.load({
       ".an-quick-add{width:100%;box-sizing:border-box;height:32px;padding:0 10px;border-radius:10px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;transition:border-color .15s,background .15s}",
       ".an-quick-add::placeholder{color:var(--dsw-alias-label-dimmed,#6f7280)}",
       ".an-quick-add:focus{outline:none;border-style:solid;border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 70%,transparent);background:var(--dsw-alias-bg-layer-2,#1f2025)}",
-      ".an-card{display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:13px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#1b1c20);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.08));cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s}",
+      ".an-card{position:relative;display:flex;flex-direction:column;gap:7px;padding:11px 12px;border-radius:13px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-layer-1,#1b1c20);box-shadow:var(--dsw-elevation-soft,0 1px 2px rgba(0,0,0,.08));cursor:pointer;transition:transform .14s,border-color .14s,box-shadow .14s}",
       ".an-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 45%,var(--dsw-alias-border-l3,#ffffff1f));box-shadow:0 6px 18px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 14%,rgba(0,0,0,.10))}",
       ".an-card:active{cursor:grabbing}",
       ".an-card-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
@@ -661,6 +661,65 @@ window.__ModuleLoader__.load({
       ".an-md-fallback th,.an-md-fallback td{padding:6px 10px;border:1px solid var(--dsw-alias-border-l3,#ffffff1f);text-align:left}",
       ".an-md-fallback th{background:color-mix(in srgb,#ffffff 5%,transparent);font-weight:600}",
       ".an-placeholder{padding:36px 16px;border:.5px dashed var(--dsw-alias-border-l4,#ffffff26);border-radius:16px;text-align:center;color:var(--dsw-alias-label-caption,#9a98a3);font-size:13px}",
+      // task upgrades: selection, checklist progress, relations, menu, filters, bulk bar
+      ".an-card-selected{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 35%,transparent)}",
+      ".an-card-drop-before{box-shadow:0 -2px 0 0 var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-card-drop-after{box-shadow:0 2px 0 0 var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-check{flex:none;width:14px;height:14px;margin:0;accent-color:var(--dsw-alias-state-business-primary,#4d6bfe);cursor:pointer}",
+      ".an-checkline{display:flex;align-items:center;gap:6px}",
+      ".an-checkbar{flex:1 1 auto;height:4px;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#ffffff14);overflow:hidden}",
+      ".an-checkbar-fill{display:block;height:100%;border-radius:999px;background:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-checktext{flex:none;font-size:11px;color:var(--dsw-alias-label-caption,#9a98a3);font-variant-numeric:tabular-nums}",
+      ".an-card-rel{display:flex;flex-wrap:wrap;gap:4px}",
+      ".an-rel{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;font-size:10.5px;line-height:17px;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);color:var(--dsw-alias-label-secondary,#b9b8c2);white-space:nowrap}",
+      ".an-rel-parent{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 35%,transparent)}",
+      ".an-rel-blocked{color:var(--dsw-alias-state-error-primary,#ef4444);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 35%,transparent)}",
+      ".an-rel-blocks{color:var(--dsw-alias-state-warn-primary,#f59e0b)}",
+      ".an-menu-wrap{position:relative;display:inline-flex}",
+      ".an-menu-btn{width:24px;height:24px;font-size:15px;line-height:1}",
+      ".an-menu{display:flex;flex-direction:column;gap:1px;min-width:210px;padding:5px;border-radius:12px;border:.5px solid var(--dsw-alias-border-l3,#ffffff1f);background:var(--dsw-alias-bg-module-platform,#26272b);box-shadow:0 12px 32px rgba(0,0,0,.32)}",
+      ".an-menu-floating{position:fixed;z-index:120}",
+      ".an-menu-scrim{position:fixed;inset:0;z-index:110;background:transparent}",
+      ".an-menu-item{display:flex;align-items:center;gap:6px;padding:7px 9px;border:none;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12.5px;font-weight:500;line-height:16px;cursor:pointer;text-align:left;white-space:nowrap}",
+      ".an-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d)}",
+      ".an-menu-item-danger{color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".an-menu-sep{height:1px;margin:4px 6px;background:var(--dsw-alias-border-l3,#ffffff1f)}",
+      ".an-toolbar-sub{gap:8px}",
+      ".an-filter-chip{height:28px;padding:0 11px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);background:transparent;color:var(--dsw-alias-label-secondary,#b9b8c2);font:inherit;font-size:12.5px;cursor:pointer;transition:border-color .12s,background .12s,color .12s;white-space:nowrap}",
+      ".an-filter-chip:hover{color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-filter-chip-active,.an-filter-chip-active:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 13%,transparent);color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-stats{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}",
+      ".an-stat{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);font-size:11.5px;color:var(--dsw-alias-label-secondary,#b9b8c2);font-variant-numeric:tabular-nums;white-space:nowrap}",
+      ".an-stat-info{color:var(--dsw-alias-state-business-primary,#4d6bfe)}",
+      ".an-stat-danger{color:var(--dsw-alias-state-error-primary,#ef4444);background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 12%,transparent)}",
+      ".an-archive-btn{height:28px;padding:0 11px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);background:transparent;color:var(--dsw-alias-label-secondary,#b9b8c2);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}",
+      ".an-archive-btn:hover{color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-archive-btn-active,.an-archive-btn-active:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 55%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 13%,transparent);color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 35%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 7%,var(--dsw-alias-bg-layer-1,#18191d))}",
+      ".an-bulk-count{font-size:12.5px;font-weight:600;color:var(--dsw-alias-label-primary,#ededf0);white-space:nowrap}",
+      ".an-bulk .an-searchbox,.an-bulk .an-search{flex:0 1 220px;min-width:130px;max-width:220px}",
+      ".an-bulk .an-select{max-width:170px}",
+      ".an-notice{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 11%,transparent);font-size:12.5px;line-height:18px;color:var(--dsw-alias-state-warn-primary,#f59e0b)}",
+      ".an-notice-close{margin-left:auto;border:none;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:12px;padding:0 4px}",
+      ".an-table-title-cell{max-width:320px}",
+      ".an-table-title-cell .an-table-title{max-width:320px}",
+      ".an-checkline-sm{max-width:150px;margin-top:3px}",
+      ".an-inline-select{height:26px;padding:0 22px 0 8px;border-radius:8px;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);background:var(--dsw-alias-bg-layer-1,#17181c);color:var(--dsw-alias-label-primary,#ededf0);font:inherit;font-size:12px;cursor:pointer;max-width:150px;box-sizing:border-box}",
+      ".an-th-sort{padding:0!important}",
+      ".an-sort-btn{display:inline-flex;align-items:center;gap:3px;padding:10px 14px;border:none;background:transparent;color:inherit;font:inherit;font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;font-weight:600;cursor:pointer;white-space:nowrap}",
+      ".an-sort-btn:hover{color:var(--dsw-alias-label-primary,#ededf0)}",
+      ".an-row-selected td{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d6bfe) 8%,transparent)}",
+      ".an-td-check{width:34px}",
+      ".an-td-actions{width:40px;text-align:right}",
+      ".an-checklist{display:flex;flex-direction:column;gap:6px}",
+      ".an-checklist-row{display:flex;align-items:center;gap:8px}",
+      ".an-checklist-text{flex:1 1 auto;height:32px}",
+      ".an-checklist-done{text-decoration:line-through;color:var(--dsw-alias-label-caption,#9a98a3)}",
+      ".an-rel-chip{display:inline-flex;align-items:center;gap:4px;padding:1px 4px 1px 8px;border-radius:999px;border:.5px solid var(--dsw-alias-border-l4,#ffffff26);font-size:11.5px;color:var(--dsw-alias-label-secondary,#b9b8c2)}",
+      ".an-rel-chip-x{border:none;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:10px;line-height:1;padding:2px 4px;border-radius:999px}",
+      ".an-rel-chip-x:hover{color:var(--dsw-alias-state-error-primary,#ef4444)}",
+      ".an-rel-blocks-line{font-size:12px;color:var(--dsw-alias-label-caption,#9a98a3)}",
+      ".an-block-warn{padding:8px 10px;border-radius:10px;border:.5px solid color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 45%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary,#f59e0b) 10%,transparent);font-size:12px;line-height:17px;color:var(--dsw-alias-state-warn-primary,#f59e0b)}",
       "@media (max-width:1020px){.an-board{display:flex;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px}.an-col{flex:0 0 244px}}",
       "@media (max-width:900px){.an-widgets{grid-template-columns:minmax(0,1fr)}.an-side-list{max-height:240px}}"
     ].join("");
@@ -711,13 +770,17 @@ window.__ModuleLoader__.load({
       return (parts[0].charAt(0) + (parts[1] ? parts[1].charAt(0) : "")).toUpperCase();
     }
 
-    function formatFieldValue(field, value) {
+    function formatFieldValue(field, value, tasks) {
       if (field === "status") return STATUS_LABELS[value] || value;
       if (field === "type") return TYPE_LABELS[value] || value;
       if (field === "priority") return PRIORITY_LABELS[value] || value;
       if (field === "labels") return (value || []).join(", ") || "—";
       if (field === "description") return "изменено";
       if (field === "due") return value || "—";
+      if (field === "archived") return value ? "да" : "нет";
+      if (field === "checklist") return value || "—";
+      if (field === "parent") return value ? (taskKeyOf(tasks, value) || "—") : "—";
+      if (field === "dependsOn") return (value || []).length ? taskRefsText(tasks, value) : "—";
       return value || "—";
     }
 
@@ -964,23 +1027,235 @@ window.__ModuleLoader__.load({
       return h(Tag, { tone: tone }, STATUS_LABELS[status] || status);
     }
 
+    var PRIORITY_RANK = { highest: 5, high: 4, medium: 3, low: 2, lowest: 1 };
+    var STATUS_RANK = { todo: 0, in_progress: 1, review: 2, done: 3 };
+    var TYPE_RANK = { bug: 0, story: 1, task: 2 };
+
+    function stopEvent(e) { if (e && e.stopPropagation) e.stopPropagation(); }
+
+    function addDaysStr(dateStr, days) {
+      var parts = String(dateStr).split("-");
+      var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      d.setDate(d.getDate() + days);
+      return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+    }
+
+    function taskChecklist(task) {
+      return task && Array.isArray(task.checklist) ? task.checklist : [];
+    }
+
+    function checklistCounts(task) {
+      var list = taskChecklist(task);
+      var done = 0;
+      list.forEach(function (item) { if (item && item.done) done += 1; });
+      return { done: done, total: list.length, list: list };
+    }
+
+    function taskKeyOf(tasks, id) {
+      if (!id) return "";
+      var list = tasks || [];
+      for (var i = 0; i < list.length; i += 1) {
+        if (list[i].id === id) return list[i].key || list[i].id;
+      }
+      return String(id).slice(0, 8);
+    }
+
+    function taskRefsText(tasks, ids) {
+      return (ids || []).map(function (id) { return taskKeyOf(tasks, id); }).join(", ");
+    }
+
+    function taskRelationInfo(task, tasks) {
+      var list = tasks || [];
+      var byId = {};
+      list.forEach(function (t) { byId[t.id] = t; });
+      var parent = task && task.parent && byId[task.parent] ? (byId[task.parent].key || byId[task.parent].id) : "";
+      var deps = (task && task.dependsOn || []).map(function (id) {
+        var t = byId[id];
+        return { id: id, key: t ? (t.key || t.id) : String(id).slice(0, 8), done: !!t && t.status === "done" };
+      });
+      var blocks = [];
+      if (task) {
+        list.forEach(function (t) {
+          if (t.id !== task.id && (t.dependsOn || []).indexOf(task.id) >= 0) blocks.push(t.key || t.id);
+        });
+      }
+      return { parent: parent, deps: deps, blocks: blocks, blocked: deps.some(function (d) { return !d.done; }) };
+    }
+
+    function draftBlockers(draft, tasks) {
+      var byId = {};
+      (tasks || []).forEach(function (t) { byId[t.id] = t; });
+      return (draft.dependsOn || []).map(function (id) { return byId[id]; })
+        .filter(function (t) { return t && t.status !== "done"; })
+        .map(function (t) { return t.key || t.id; });
+    }
+
+    function manualColumnCompare(a, b) {
+      var byOrder = (a.order || 0) - (b.order || 0);
+      return byOrder !== 0 ? byOrder : String(a.created || "").localeCompare(String(b.created || ""));
+    }
+
+    function sortColumnTasks(list, mode) {
+      var copy = list.slice();
+      if (mode === "priority") {
+        copy.sort(function (a, b) {
+          var diff = (PRIORITY_RANK[b.priority] || 3) - (PRIORITY_RANK[a.priority] || 3);
+          return diff !== 0 ? diff : manualColumnCompare(a, b);
+        });
+      } else if (mode === "due") {
+        copy.sort(function (a, b) {
+          if (a.due && b.due && a.due !== b.due) return a.due < b.due ? -1 : 1;
+          if (a.due && !b.due) return -1;
+          if (!a.due && b.due) return 1;
+          return manualColumnCompare(a, b);
+        });
+      } else {
+        copy.sort(manualColumnCompare);
+      }
+      return copy;
+    }
+
+    function listSortValue(task, key) {
+      if (key === "key") {
+        var m = String(task.key || "").match(/(\d+)/);
+        return m ? Number(m[1]) : 0;
+      }
+      if (key === "type") return TYPE_RANK[task.type] === undefined ? 9 : TYPE_RANK[task.type];
+      if (key === "title") return String(task.title || "").toLowerCase();
+      if (key === "status") return STATUS_RANK[task.status] === undefined ? 9 : STATUS_RANK[task.status];
+      if (key === "priority") return PRIORITY_RANK[task.priority] || 0;
+      if (key === "due") return task.due || "9999-12-31";
+      if (key === "assignee") return String(task.assignee || "").toLowerCase();
+      if (key === "labels") return (task.labels || []).join(", ").toLowerCase();
+      if (key === "updated") return String(task.updated || "");
+      if (key === "created") return String(task.created || "");
+      return task.order || 0;
+    }
+
+    function sortListTasks(list, sort) {
+      var key = (sort && sort.key) || "order";
+      var dir = sort && sort.dir === "desc" ? -1 : 1;
+      return list.slice().sort(function (a, b) {
+        var va = listSortValue(a, key);
+        var vb = listSortValue(b, key);
+        var diff = 0;
+        if (typeof va === "number" && typeof vb === "number") diff = va - vb;
+        else diff = String(va).localeCompare(String(vb), "ru");
+        if (diff !== 0) return diff * dir;
+        return manualColumnCompare(a, b);
+      });
+    }
+
+    function ChecklistLine(props) {
+      var check = checklistCounts(props.task);
+      if (!check.total) return null;
+      var pct = Math.round((check.done / check.total) * 100);
+      return h("div", { className: "an-checkline" + (props.small ? " an-checkline-sm" : ""), title: "Чек-лист: " + check.done + " из " + check.total },
+        h("span", { className: "an-checkbar" }, h("span", { className: "an-checkbar-fill", style: { width: pct + "%" } })),
+        h("span", { className: "an-checktext" }, check.done + "/" + check.total)
+      );
+    }
+
+    function RelationTags(props) {
+      var rel = taskRelationInfo(props.task, props.tasks || []);
+      if (!rel.parent && !rel.deps.length && !rel.blocks.length) return null;
+      return h("div", { className: "an-card-rel" },
+        rel.parent ? h("span", { className: "an-rel an-rel-parent", title: "Родительская задача" }, "↳ " + rel.parent) : null,
+        rel.deps.map(function (dep) {
+          return h("span", { key: "d" + dep.id, className: "an-rel" + (dep.done ? "" : " an-rel-blocked"), title: dep.done ? "Зависимость готова" : "Ждёт зависимость" }, (dep.done ? "✓ " : "⛔ ") + dep.key);
+        }),
+        rel.blocks.length ? h("span", { className: "an-rel an-rel-blocks", title: "Блокирует задачи" }, "⧗ " + rel.blocks.join(", ")) : null
+      );
+    }
+
+    function TaskMenu(props) {
+      var task = props.task;
+      function item(label, action, value, danger) {
+        return h("button", {
+          key: action + (value || ""),
+          type: "button",
+          className: "an-menu-item" + (danger ? " an-menu-item-danger" : ""),
+          onClick: function (e) { e.stopPropagation(); props.onAction(action, value); }
+        }, label);
+      }
+      var out = STATUSES.filter(function (status) { return status !== task.status; }).map(function (status) {
+        return item("→ " + STATUS_LABELS[status], "status", status);
+      });
+      out.push(h("div", { key: "sep", className: "an-menu-sep" }));
+      out.push(item(props.onDesktop ? "Убрать с рабочего стола" : "На рабочий стол", "desktop"));
+      out.push(item("Дублировать", "duplicate"));
+      out.push(item(task.archived ? "Вернуть из архива" : "В архив", "archive"));
+      out.push(item(props.confirmDelete ? "Точно удалить?" : "Удалить", "delete", undefined, true));
+      return h("div", { className: "an-menu", onClick: function (e) { e.stopPropagation(); } }, out);
+    }
+
     function TaskCard(props) {
       var task = props.task;
       var overdue = task.due && task.status !== "done" && task.due < todayStr();
+      var selected = !!props.selected;
+      var dropState = useState("");
+      var dropPos = dropState[0];
+      var setDropPos = dropState[1];
+
       return h("div", {
-        className: "an-card",
+        className: "an-card" + (selected ? " an-card-selected" : "") + (dropPos ? " an-card-drop-" + dropPos : ""),
         draggable: true,
         onClick: function () { props.onOpen(task); },
-        onDragStart: function (e) { e.dataTransfer.setData("text/plain", task.id); e.dataTransfer.effectAllowed = "move"; }
+        onDragStart: function (e) {
+          try { e.dataTransfer.setData("text/plain", task.id); e.dataTransfer.effectAllowed = "move"; } catch (err) {}
+        },
+        onDragOver: function (e) {
+          e.preventDefault();
+          stopEvent(e);
+          var pos = "before";
+          try {
+            if (e.currentTarget && e.currentTarget.getBoundingClientRect) {
+              var rect = e.currentTarget.getBoundingClientRect();
+              pos = e.clientY > rect.top + rect.height / 2 ? "after" : "before";
+            }
+          } catch (err) {}
+          if (dropPos !== pos) setDropPos(pos);
+        },
+        onDragLeave: function (e) {
+          if (!e.currentTarget || !e.currentTarget.contains || !e.currentTarget.contains(e.relatedTarget)) setDropPos("");
+        },
+        onDragEnd: function () { setDropPos(""); },
+        onDrop: function (e) {
+          e.preventDefault();
+          stopEvent(e);
+          var pos = dropPos || "before";
+          setDropPos("");
+          var id = "";
+          try { id = e.dataTransfer.getData("text/plain"); } catch (err) {}
+          if (id && props.onDropCard) props.onDropCard(id, task.id, pos, task.status);
+        }
       },
         h("div", { className: "an-card-top" },
+          h("input", {
+            type: "checkbox",
+            className: "an-check",
+            checked: selected,
+            title: "Выбрать задачу",
+            "aria-label": "Выбрать задачу",
+            onClick: stopEvent,
+            onChange: function (e) { if (props.onToggleSelect) props.onToggleSelect(task.id, e.target.checked); }
+          }),
           h(TypeTag, { type: task.type }),
           h("span", { className: "an-key" }, task.key),
           props.onDesktop ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 })) : null,
           h("span", { className: "an-flex" }),
-          h(PriorityTag, { priority: task.priority })
+          h(PriorityTag, { priority: task.priority }),
+          h("button", {
+            type: "button",
+            className: "an-icon-btn an-menu-btn",
+            title: "Действия с задачей",
+            "aria-label": "Действия с задачей",
+            onClick: function (e) { e.stopPropagation(); if (props.onMenuOpen) props.onMenuOpen(task.id, e.currentTarget); }
+          }, "⋯")
         ),
         h("div", { className: "an-card-title" }, task.title),
+        h(ChecklistLine, { task: task }),
+        h(RelationTags, { task: task, tasks: props.tasks }),
         (task.labels && task.labels.length) || task.due || task.assignee
           ? h("div", { className: "an-card-meta" },
             (task.labels || []).slice(0, 3).map(function (label, index) {
@@ -1009,8 +1284,9 @@ window.__ModuleLoader__.load({
         onDrop: function (e) {
           e.preventDefault();
           setOver(false);
-          var id = e.dataTransfer.getData("text/plain");
-          if (id) props.onMove(id, status);
+          var id = "";
+          try { id = e.dataTransfer.getData("text/plain"); } catch (err) {}
+          if (id && props.onMove) props.onMove(id, status);
         }
       },
         h("div", { className: "an-col-head" },
@@ -1034,8 +1310,14 @@ window.__ModuleLoader__.load({
                 return h(TaskCard, {
                   key: task.id,
                   task: task,
+                  tasks: props.allTasks,
                   onOpen: props.onOpen,
-                  onDesktop: props.desktopIds && props.desktopIds.indexOf(task.id) >= 0
+                  desktop: props.desktopIds && props.desktopIds.indexOf(task.id) >= 0,
+                  onDesktop: props.desktopIds && props.desktopIds.indexOf(task.id) >= 0,
+                  selected: props.selectedIds && props.selectedIds.indexOf(task.id) >= 0,
+                  onToggleSelect: props.onToggleSelect,
+                  onDropCard: props.onDropCard,
+                  onMenuOpen: props.onMenuOpen
                 });
               })
             )
@@ -1058,30 +1340,105 @@ window.__ModuleLoader__.load({
 
     function TaskTable(props) {
       var today = todayStr();
+      var selectedIds = props.selectedIds || [];
+      var columns = [
+        { key: "", label: "" },
+        { key: "key", label: "Ключ" },
+        { key: "type", label: "Тип" },
+        { key: "title", label: "Название" },
+        { key: "status", label: "Статус" },
+        { key: "priority", label: "Приоритет" },
+        { key: "due", label: "Срок" },
+        { key: "assignee", label: "Исполнитель" },
+        { key: "labels", label: "Метки" },
+        { key: "relations", label: "Связи" },
+        { key: "updated", label: "Обновлено" },
+        { key: "actions", label: "" }
+      ];
+      var sort = props.sort || { key: "order", dir: "asc" };
+
       return h("div", { className: "an-table-wrap" },
         h("table", { className: "an-table" },
-          h("thead", null, h("tr", null,
-            ["Ключ", "Тип", "Название", "Статус", "Приоритет", "Срок", "Метки", "Обновлено"].map(function (label) {
-              return h("th", { key: label }, label);
-            })
-          )),
+          h("thead", null, h("tr", null, columns.map(function (col) {
+            if (col.key === "") {
+              return h("th", { key: "check", className: "an-td-check" },
+                h("input", {
+                  type: "checkbox",
+                  className: "an-check",
+                  checked: !!props.allSelected,
+                  title: "Выбрать все",
+                  "aria-label": "Выбрать все",
+                  onChange: function (e) { if (props.onToggleAll) props.onToggleAll(e.target.checked); }
+                })
+              );
+            }
+            if (!col.key || col.key === "relations" || col.key === "actions") {
+              return h("th", { key: col.key || col.label, className: col.key === "actions" ? "an-td-actions" : undefined }, col.label);
+            }
+            var arrow = sort.key === col.key ? (sort.dir === "desc" ? " ▼" : " ▲") : "";
+            return h("th", { key: col.key, className: "an-th-sort" },
+              h("button", {
+                type: "button",
+                className: "an-sort-btn",
+                title: "Сортировать по этому столбцу",
+                onClick: function () { if (props.onSort) props.onSort(col.key); }
+              }, col.label + arrow)
+            );
+          }))),
           h("tbody", null, props.tasks.map(function (task) {
             var overdue = task.due && task.status !== "done" && task.due < today;
             var onDesktop = props.desktopIds && props.desktopIds.indexOf(task.id) >= 0;
-            return h("tr", { key: task.id, onClick: function () { props.onOpen(task); } },
+            var selected = selectedIds.indexOf(task.id) >= 0;
+            return h("tr", { key: task.id, className: selected ? "an-row-selected" : undefined, onClick: function () { props.onOpen(task); } },
+              h("td", { className: "an-td-check", onClick: stopEvent },
+                h("input", {
+                  type: "checkbox",
+                  className: "an-check",
+                  checked: selected,
+                  title: "Выбрать задачу",
+                  "aria-label": "Выбрать задачу",
+                  onClick: stopEvent,
+                  onChange: function (e) { if (props.onToggleSelect) props.onToggleSelect(task.id, e.target.checked); }
+                })
+              ),
               h("td", { className: "an-key" },
                 task.key,
                 onDesktop ? h("span", { className: "an-desk-mark", title: "На рабочем столе" }, h(DeskIcon, { size: 12 })) : null
               ),
               h("td", null, h(TypeTag, { type: task.type })),
-              h("td", { className: "an-table-title", title: task.title }, task.title),
-              h("td", null, h(StatusTag, { status: task.status })),
+              h("td", { className: "an-table-title-cell", title: task.title },
+                h("div", { className: "an-table-title" }, task.title),
+                h(ChecklistLine, { task: task, small: true })
+              ),
+              h("td", { onClick: stopEvent },
+                h("select", {
+                  className: "an-inline-select",
+                  value: task.status,
+                  title: "Сменить статус",
+                  "aria-label": "Статус задачи " + task.key,
+                  onClick: stopEvent,
+                  onChange: function (e) { if (props.onStatusChange) props.onStatusChange(task, e.target.value); }
+                }, STATUSES.map(function (status) {
+                  return h("option", { key: status, value: status }, STATUS_LABELS[status]);
+                }))
+              ),
               h("td", null, h(PriorityTag, { priority: task.priority })),
               h("td", { className: overdue ? "an-overdue" : "an-muted" }, task.due || "—"),
+              h("td", { className: "an-muted" }, task.assignee || "—"),
               h("td", null, h("span", { className: "an-chips" }, (task.labels || []).slice(0, 3).map(function (label, index) {
                 return h(Tag, { key: index, tone: "neutral" }, label);
               }))),
-              h("td", { className: "an-muted" }, fmtDateTime(task.updated))
+              h("td", null, h(RelationTags, { task: task, tasks: props.allTasks })),
+              h("td", { className: "an-muted" }, fmtDateTime(task.updated)),
+              h("td", { className: "an-td-actions", onClick: stopEvent },
+                h("button", {
+                  type: "button",
+                  className: "an-icon-btn an-menu-btn",
+                  title: "Действия с задачей",
+                  "aria-label": "Действия с задачей " + task.key,
+                  onClick: function (e) { e.stopPropagation(); if (props.onMenuOpen) props.onMenuOpen(task.id, e.currentTarget); }
+                }, "⋯")
+              )
             );
           }))
         )
@@ -1092,8 +1449,13 @@ window.__ModuleLoader__.load({
       var editing = props.task || null;
       var initial = editing || {
         title: "", description: "", type: "task", status: props.defaultStatus || "todo",
-        priority: "medium", labels: [], due: "", assignee: ""
+        priority: "medium", labels: [], due: "", assignee: "", checklist: [], parent: "", dependsOn: []
       };
+      function cloneChecklist(list) {
+        return (Array.isArray(list) ? list : []).map(function (item) {
+          return { id: item && item.id ? item.id : "", text: item && item.text ? item.text : "", done: !!(item && item.done) };
+        });
+      }
       var draftState = useState(function () {
         return {
           title: initial.title || "",
@@ -1103,7 +1465,10 @@ window.__ModuleLoader__.load({
           priority: initial.priority || "medium",
           labels: (initial.labels || []).join(", "),
           due: initial.due || "",
-          assignee: initial.assignee || ""
+          assignee: initial.assignee || "",
+          checklist: cloneChecklist(initial.checklist),
+          parent: initial.parent || "",
+          dependsOn: (initial.dependsOn || []).slice()
         };
       });
       var draft = draftState[0];
@@ -1114,6 +1479,9 @@ window.__ModuleLoader__.load({
       var commentState = useState("");
       var comment = commentState[0];
       var setComment = commentState[1];
+      var newItemState = useState("");
+      var newItem = newItemState[0];
+      var setNewItem = newItemState[1];
       var busyState = useState(false);
       var busy = busyState[0];
       var setBusy = busyState[1];
@@ -1132,8 +1500,37 @@ window.__ModuleLoader__.load({
         });
       }
 
+      function addChecklistItem() {
+        var text = newItem.trim();
+        if (!text) return;
+        set("checklist", draft.checklist.concat([{ id: "", text: text, done: false }]));
+        setNewItem("");
+      }
+
+      function updateChecklistItem(index, patch) {
+        set("checklist", draft.checklist.map(function (item, i) {
+          return i === index ? Object.assign({}, item, patch) : item;
+        }));
+      }
+
+      function removeChecklistItem(index) {
+        set("checklist", draft.checklist.filter(function (_item, i) { return i !== index; }));
+      }
+
+      function addDependency(id) {
+        if (!id || draft.dependsOn.indexOf(id) >= 0) return;
+        set("dependsOn", draft.dependsOn.concat([id]));
+      }
+
+      function removeDependency(id) {
+        set("dependsOn", draft.dependsOn.filter(function (x) { return x !== id; }));
+      }
+
       function save() {
         if (!draft.title.trim()) { setError("Введите название задачи."); return; }
+        var checklist = draft.checklist
+          .filter(function (item) { return String(item.text || "").trim(); })
+          .map(function (item) { return { id: item.id || "", text: item.text.trim(), done: !!item.done }; });
         var payload = {
           title: draft.title.trim(),
           description: draft.description,
@@ -1142,7 +1539,10 @@ window.__ModuleLoader__.load({
           priority: draft.priority,
           labels: draft.labels,
           due: draft.due,
-          assignee: draft.assignee
+          assignee: draft.assignee,
+          checklist: checklist,
+          parent: draft.parent || "",
+          dependsOn: draft.dependsOn || []
         };
         setBusy(true);
         setError("");
@@ -1167,6 +1567,15 @@ window.__ModuleLoader__.load({
           .catch(function (e) { setError(String((e && e.message) || e)); setBusy(false); });
       }
 
+      function toggleArchive() {
+        if (!editing) return;
+        setBusy(true);
+        setError("");
+        post(API_TASKS, { op: "update", id: editing.id, patch: { archived: !editing.archived } })
+          .then(function (d) { props.onSaved(d.task); props.onClose(); })
+          .catch(function (e) { setError(String((e && e.message) || e)); setBusy(false); });
+      }
+
       function addComment() {
         var text = comment.trim();
         if (!text || !editing) return;
@@ -1177,7 +1586,15 @@ window.__ModuleLoader__.load({
           .catch(function (e) { setError(String((e && e.message) || e)); setBusy(false); });
       }
 
+      var allTasks = props.tasks || [];
       var history = editing && Array.isArray(editing.history) ? editing.history : [];
+      var blocks = editing ? allTasks.filter(function (t) { return (t.dependsOn || []).indexOf(editing.id) >= 0; }) : [];
+      var blockers = draft.status === "done" ? draftBlockers(draft, allTasks) : [];
+      var checkCounts = checklistCounts({ checklist: draft.checklist });
+      var relationTasks = allTasks.filter(function (t) {
+        return (!editing || t.id !== editing.id) && (!t.archived || t.id === draft.parent || draft.dependsOn.indexOf(t.id) >= 0);
+      });
+      var depOptions = relationTasks.filter(function (t) { return draft.dependsOn.indexOf(t.id) < 0; });
 
       var title = editing
         ? (TYPE_ICONS[editing.type] || TYPE_ICONS.task) + " " + editing.key + " · Редактирование"
@@ -1185,6 +1602,9 @@ window.__ModuleLoader__.load({
       var footer = h(react.Fragment, null,
         editing
           ? h(Btn, { variant: "ghost", className: "an-danger-text", disabled: busy, onClick: remove }, confirm ? "Точно удалить?" : "Удалить")
+          : null,
+        editing
+          ? h(Btn, { variant: "ghost", disabled: busy, onClick: toggleArchive }, editing.archived ? "Вернуть из архива" : "В архив")
           : null,
         editing && props.onToggleDesktop
           ? h(Btn, {
@@ -1236,6 +1656,9 @@ window.__ModuleLoader__.load({
                 )
               )
             ),
+            blockers.length
+              ? h("div", { className: "an-block-warn" }, "Задача закрывается, но зависимости ещё не готовы: " + blockers.join(", ") + ".")
+              : null,
             h("div", { className: "an-row" },
               h("label", { className: "an-field" },
                 h("span", { className: "an-field-label" }, "Срок"),
@@ -1248,6 +1671,91 @@ window.__ModuleLoader__.load({
               h("label", { className: "an-field" },
                 h("span", { className: "an-field-label" }, "Метки"),
                 h("input", { className: "an-input", value: draft.labels, placeholder: "через запятую", onChange: function (e) { set("labels", e.target.value); } })
+              )
+            ),
+            h("div", { className: "an-field" },
+              h("div", { className: "an-field-row" },
+                h("span", { className: "an-field-label" }, "Чек-лист" + (checkCounts.total ? " · " + checkCounts.done + "/" + checkCounts.total : "")),
+                h(ChecklistLine, { task: { checklist: draft.checklist } })
+              ),
+              draft.checklist.length
+                ? h("div", { className: "an-checklist" }, draft.checklist.map(function (item, index) {
+                    return h("div", { key: index, className: "an-checklist-row" },
+                      h("input", {
+                        type: "checkbox",
+                        className: "an-check",
+                        checked: !!item.done,
+                        title: "Готово",
+                        "aria-label": "Готово",
+                        onChange: function (e) { updateChecklistItem(index, { done: e.target.checked }); }
+                      }),
+                      h("input", {
+                        className: "an-input an-checklist-text" + (item.done ? " an-checklist-done" : ""),
+                        value: item.text,
+                        placeholder: "Пункт чек-листа",
+                        onChange: function (e) { updateChecklistItem(index, { text: e.target.value }); }
+                      }),
+                      h("button", {
+                        type: "button",
+                        className: "an-icon-btn",
+                        title: "Удалить пункт",
+                        "aria-label": "Удалить пункт",
+                        onClick: function () { removeChecklistItem(index); }
+                      }, "✕")
+                    );
+                  }))
+                : h("div", { className: "an-muted", style: { fontSize: "12px" } }, "Пока пусто"),
+              h("div", { className: "an-comment-bar" },
+                h(SearchBox, {
+                  icon: null,
+                  placeholder: "Новый пункт чек-листа…",
+                  value: newItem,
+                  onChange: function (e) { setNewItem(e.target.value); },
+                  onKeyDown: function (e) { if (e.key === "Enter") addChecklistItem(); }
+                }),
+                h(Btn, { variant: "outline", size: "sm", disabled: !newItem.trim(), onClick: addChecklistItem }, "Добавить")
+              )
+            ),
+            h("div", { className: "an-row" },
+              h("label", { className: "an-field" },
+                h("span", { className: "an-field-label" }, "Родительская задача"),
+                h("select", { className: "an-select an-relation-select", value: draft.parent, onChange: function (e) { set("parent", e.target.value); } },
+                  h("option", { value: "" }, "— нет —"),
+                  relationTasks.map(function (t) {
+                    return h("option", { key: t.id, value: t.id }, (t.key ? t.key + " · " : "") + t.title);
+                  })
+                )
+              ),
+              h("div", { className: "an-field" },
+                h("span", { className: "an-field-label" }, "Зависит от"),
+                h("select", {
+                  className: "an-select an-relation-select",
+                  value: "",
+                  onChange: function (e) { addDependency(e.target.value); }
+                },
+                  h("option", { value: "" }, "Добавить зависимость…"),
+                  depOptions.map(function (t) {
+                    return h("option", { key: t.id, value: t.id }, (t.key ? t.key + " · " : "") + t.title);
+                  })
+                ),
+                draft.dependsOn.length
+                  ? h("div", { className: "an-chips" }, draft.dependsOn.map(function (id) {
+                      var t = allTasks.find(function (x) { return x.id === id; });
+                      return h("span", { key: id, className: "an-rel-chip" },
+                        t ? (t.key || t.id) : String(id).slice(0, 8),
+                        h("button", {
+                          type: "button",
+                          className: "an-rel-chip-x",
+                          title: "Убрать зависимость",
+                          "aria-label": "Убрать зависимость",
+                          onClick: function () { removeDependency(id); }
+                        }, "✕")
+                      );
+                    }))
+                  : null,
+                blocks.length
+                  ? h("div", { className: "an-rel-blocks-line" }, "Блокирует: " + blocks.map(function (t) { return t.key || t.id; }).join(", "))
+                  : null
               )
             ),
             h("div", { className: "an-field" },
@@ -1285,7 +1793,7 @@ window.__ModuleLoader__.load({
                         }
                         var text = entry.kind === "created"
                           ? "Задача создана"
-                          : (entry.label || entry.field) + ": " + formatFieldValue(entry.field, entry.from) + " → " + formatFieldValue(entry.field, entry.to);
+                          : (entry.label || entry.field) + ": " + formatFieldValue(entry.field, entry.from, allTasks) + " → " + formatFieldValue(entry.field, entry.to, allTasks);
                         return h("div", { key: entry.id, className: "an-event" },
                           h("span", { className: "an-event-time" }, fmtDateTime(entry.at)),
                           h("span", null, text)
@@ -1326,12 +1834,45 @@ window.__ModuleLoader__.load({
       var labelState = useState("");
       var filterLabel = labelState[0];
       var setFilterLabel = labelState[1];
+      var assigneeState = useState("");
+      var filterAssignee = assigneeState[0];
+      var setFilterAssignee = assigneeState[1];
+      var quickState = useState("");
+      var quickFilter = quickState[0];
+      var setQuickFilter = quickState[1];
+      var archivedState = useState(false);
+      var showArchived = archivedState[0];
+      var setShowArchived = archivedState[1];
+      var boardSortState = useState("");
+      var boardSort = boardSortState[0];
+      var setBoardSort = boardSortState[1];
+      var listSortState = useState({ key: "order", dir: "asc" });
+      var listSort = listSortState[0];
+      var setListSort = listSortState[1];
+      var selectedState = useState([]);
+      var selectedRaw = selectedState[0];
+      var setSelectedIds = selectedState[1];
+      var menuState = useState(null);
+      var menu = menuState[0];
+      var setMenu = menuState[1];
+      var confirmDelState = useState("");
+      var confirmDel = confirmDelState[0];
+      var setConfirmDel = confirmDelState[1];
+      var bulkLabelsState = useState("");
+      var bulkLabels = bulkLabelsState[0];
+      var setBulkLabels = bulkLabelsState[1];
+      var bulkConfirmState = useState(false);
+      var bulkConfirm = bulkConfirmState[0];
+      var setBulkConfirm = bulkConfirmState[1];
       var modalState = useState(null);
       var modal = modalState[0];
       var setModal = modalState[1];
       var errorState = useState("");
       var error = errorState[0];
       var setError = errorState[1];
+      var noticeState = useState("");
+      var notice = noticeState[0];
+      var setNotice = noticeState[1];
 
       var labels = useMemo(function () {
         var seen = {};
@@ -1339,21 +1880,72 @@ window.__ModuleLoader__.load({
         return Object.keys(seen).sort();
       }, [tasks]);
 
+      var assignees = useMemo(function () {
+        var seen = {};
+        tasks.forEach(function (task) { if (task.assignee) seen[task.assignee] = true; });
+        return Object.keys(seen).sort();
+      }, [tasks]);
+
+      var activeTasks = useMemo(function () {
+        return tasks.filter(function (task) { return !task.archived; });
+      }, [tasks]);
+
+      var archivedTasks = useMemo(function () {
+        return tasks.filter(function (task) { return !!task.archived; });
+      }, [tasks]);
+
+      var today = todayStr();
+      var soonLimit = addDaysStr(today, 3);
+
+      var stats = useMemo(function () {
+        var inProgress = 0;
+        var overdue = 0;
+        activeTasks.forEach(function (task) {
+          if (task.status === "in_progress") inProgress += 1;
+          if (task.due && task.status !== "done" && task.due < today) overdue += 1;
+        });
+        return { total: activeTasks.length, inProgress: inProgress, overdue: overdue };
+      }, [activeTasks, today]);
+
       var filtered = useMemo(function () {
         var needle = query.trim().toLowerCase();
-        return tasks.filter(function (task) {
+        var list = showArchived ? archivedTasks : activeTasks;
+        return list.filter(function (task) {
           if (filterType && task.type !== filterType) return false;
           if (filterPriority && task.priority !== filterPriority) return false;
           if (filterLabel && !(task.labels || []).some(function (l) { return l === filterLabel; })) return false;
+          if (filterAssignee && task.assignee !== filterAssignee) return false;
+          if (quickFilter === "overdue") {
+            if (!(task.due && task.status !== "done" && task.due < today)) return false;
+          } else if (quickFilter === "soon") {
+            if (!(task.due && task.status !== "done" && task.due >= today && task.due <= soonLimit)) return false;
+          } else if (quickFilter === "no-due") {
+            if (task.due) return false;
+          }
           if (!needle) return true;
-          var haystack = [task.key, task.title, task.description, (task.labels || []).join(" "), task.assignee].join(" ").toLowerCase();
+          var checklistText = (task.checklist || []).map(function (item) { return item.text || ""; }).join(" ");
+          var haystack = [task.key, task.title, task.description, (task.labels || []).join(" "), task.assignee, checklistText].join(" ").toLowerCase();
           return haystack.indexOf(needle) >= 0;
         });
-      }, [tasks, query, filterType, filterPriority, filterLabel]);
+      }, [activeTasks, archivedTasks, showArchived, query, filterType, filterPriority, filterLabel, filterAssignee, quickFilter, today, soonLimit]);
+
+      var selected = selectedRaw.filter(function (id) {
+        return tasks.some(function (t) { return t.id === id; });
+      });
+
+      var sortedList = useMemo(function () {
+        return sortListTasks(filtered, listSort);
+      }, [filtered, listSort]);
+
+      function resetMessages() {
+        setError("");
+        setNotice("");
+      }
 
       function createTask(input) {
         return post(API_TASKS, { op: "create", input: input }).then(function (d) {
           upsertTask(d.task);
+          if (d.warning) setNotice(d.warning);
           return d.task;
         });
       }
@@ -1361,6 +1953,7 @@ window.__ModuleLoader__.load({
       function patchTask(id, patch) {
         return post(API_TASKS, { op: "update", id: id, patch: patch }).then(function (d) {
           upsertTask(d.task);
+          if (d.warning) setNotice(d.warning);
           return d.task;
         });
       }
@@ -1370,17 +1963,197 @@ window.__ModuleLoader__.load({
         if (!task || task.status === status) return;
         var maxOrder = 0;
         tasks.forEach(function (t) { if (t.status === status && (t.order || 0) > maxOrder) maxOrder = t.order || 0; });
-        setError("");
+        resetMessages();
         patchTask(id, { status: status, order: maxOrder + 1 }).catch(function (e) { setError(String((e && e.message) || e)); });
       }
 
       function quickAdd(title, status) {
-        setError("");
+        resetMessages();
         createTask({ title: title, status: status }).catch(function (e) { setError(String((e && e.message) || e)); });
       }
 
       function openTask(task) { setModal({ mode: "edit", task: task }); }
       function openCreate(status) { setModal({ mode: "create", defaultStatus: status || "todo" }); }
+
+      function patchStatus(task, status) {
+        if (!status || task.status === status) return;
+        resetMessages();
+        setConfirmDel("");
+        patchTask(task.id, { status: status }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function reorderColumn(status, ids, moveId) {
+        resetMessages();
+        post(API_TASKS, { op: "reorder", ids: ids, status: status, moveId: moveId || undefined }).then(function (d) {
+          (d.tasks || []).forEach(function (t) { upsertTask(t); });
+          if (d.warning) setNotice(d.warning);
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function fullColumnIds(status) {
+        var list = (showArchived ? archivedTasks : activeTasks).filter(function (t) { return t.status === status; });
+        return sortColumnTasks(list, boardSort || "").map(function (t) { return t.id; });
+      }
+
+      function dropOnCard(dragId, targetId, pos, status) {
+        if (!dragId || dragId === targetId) return;
+        var ids = fullColumnIds(status).filter(function (id) { return id !== dragId; });
+        var index = ids.indexOf(targetId);
+        if (index < 0) index = ids.length;
+        else if (pos === "after") index += 1;
+        ids.splice(index, 0, dragId);
+        var dragged = tasks.find(function (t) { return t.id === dragId; });
+        reorderColumn(status, ids, dragged && dragged.status !== status ? dragId : "");
+      }
+
+      function duplicateTask(id) {
+        resetMessages();
+        post(API_TASKS, { op: "duplicate", id: id }).then(function (d) {
+          upsertTask(d.task);
+          setMenu(null);
+          setConfirmDel("");
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function setArchived(task, value) {
+        resetMessages();
+        patchTask(task.id, { archived: value }).then(function () {
+          setMenu(null);
+          setConfirmDel("");
+          if (value) {
+            setSelectedIds(function (prev) { return prev.filter(function (id) { return id !== task.id; }); });
+          }
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function deleteTask(task) {
+        if (confirmDel !== task.id) { setConfirmDel(task.id); return; }
+        resetMessages();
+        post(API_TASKS, { op: "delete", id: task.id }).then(function () {
+          dropTask(task.id);
+          setMenu(null);
+          setConfirmDel("");
+          setSelectedIds(function (prev) { return prev.filter(function (id) { return id !== task.id; }); });
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function onMenuAction(action, task, value) {
+        if (action === "status") {
+          resetMessages();
+          setMenu(null);
+          setConfirmDel("");
+          patchTask(task.id, { status: value }).catch(function (e) { setError(String((e && e.message) || e)); });
+        } else if (action === "desktop") {
+          if (props.toggleDesktop) props.toggleDesktop("task", task.id);
+          setMenu(null);
+          setConfirmDel("");
+        } else if (action === "duplicate") {
+          duplicateTask(task.id);
+        } else if (action === "archive") {
+          setArchived(task, !task.archived);
+        } else if (action === "delete") {
+          deleteTask(task);
+        }
+      }
+
+      function openMenu(id, el) {
+        if (menu && menu.id === id) { setMenu(null); setConfirmDel(""); return; }
+        var top = 0;
+        var left = 0;
+        try {
+          var rect = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+          if (rect) {
+            var width = 224;
+            var vw = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1200;
+            var vh = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 800;
+            left = Math.min(Math.max(8, rect.right - width), Math.max(8, vw - width - 8));
+            top = rect.bottom + 6;
+            if (top > vh - 250) top = Math.max(8, rect.top - 252);
+          }
+        } catch (e) {}
+        setMenu({ id: id, top: top, left: left });
+        setConfirmDel("");
+      }
+
+      function toggleSelect(id, checked) {
+        setSelectedIds(function (prev) {
+          var has = prev.indexOf(id) >= 0;
+          var want = checked === undefined ? !has : !!checked;
+          if (want === has) return prev;
+          return want ? prev.concat([id]) : prev.filter(function (x) { return x !== id; });
+        });
+      }
+
+      function toggleAll(checked) {
+        var visible = filtered.map(function (t) { return t.id; });
+        setSelectedIds(function (prev) {
+          if (checked) {
+            var out = prev.slice();
+            visible.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+            return out;
+          }
+          return prev.filter(function (id) { return visible.indexOf(id) < 0; });
+        });
+      }
+
+      function bulkAddLabels() {
+        var raw = bulkLabels.trim();
+        if (!raw || !selected.length) return;
+        var list = raw.split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+        if (!list.length) return;
+        resetMessages();
+        post(API_TASKS, { op: "bulk", ids: selected, addLabels: list }).then(function (d) {
+          (d.tasks || []).forEach(function (t) { upsertTask(t); });
+          if (d.warnings && d.warnings.length) setNotice(d.warnings.join(" "));
+          setBulkLabels("");
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function bulkSetStatus(status) {
+        if (!status || !selected.length) return;
+        resetMessages();
+        post(API_TASKS, { op: "bulk", ids: selected, patch: { status: status } }).then(function (d) {
+          (d.tasks || []).forEach(function (t) { upsertTask(t); });
+          if (d.warnings && d.warnings.length) setNotice(d.warnings.join(" "));
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function bulkSetArchived(value) {
+        if (!selected.length) return;
+        resetMessages();
+        post(API_TASKS, { op: "bulk", ids: selected, patch: { archived: value } }).then(function (d) {
+          (d.tasks || []).forEach(function (t) { upsertTask(t); });
+          setSelectedIds([]);
+          setBulkConfirm(false);
+        }).catch(function (e) { setError(String((e && e.message) || e)); });
+      }
+
+      function bulkDelete() {
+        if (!selected.length) return;
+        if (!bulkConfirm) { setBulkConfirm(true); return; }
+        resetMessages();
+        post(API_TASKS, { op: "bulk", ids: selected, delete: true }).then(function (d) {
+          (d.removed || []).forEach(function (t) { dropTask(t.id); });
+          setSelectedIds([]);
+          setBulkConfirm(false);
+        }).catch(function (e) { setError(String((e && e.message) || e)); setBulkConfirm(false); });
+      }
+
+      function toggleArchiveView() {
+        setShowArchived(!showArchived);
+        setSelectedIds([]);
+        setBulkConfirm(false);
+        setMenu(null);
+        setConfirmDel("");
+      }
+
+      function onSort(key) {
+        setListSort(function (prev) {
+          if (prev.key === key) return { key: key, dir: prev.dir === "asc" ? "desc" : "asc" };
+          var descByDefault = key === "priority" || key === "updated" || key === "created";
+          return { key: key, dir: descByDefault ? "desc" : "asc" };
+        });
+      }
 
       var desktopWidgets = Array.isArray(props.desktop) ? props.desktop : [];
       var desktopTaskIds = desktopWidgets.filter(function (w) { return w.kind === "task"; }).map(function (w) { return w.refId; });
@@ -1390,6 +2163,9 @@ window.__ModuleLoader__.load({
         }
         return null;
       }
+
+      var menuTask = menu ? tasks.find(function (t) { return t.id === menu.id; }) : null;
+      var allSelected = filtered.length > 0 && filtered.every(function (t) { return selected.indexOf(t.id) >= 0; });
 
       return h("div", { style: { display: "flex", flexDirection: "column", gap: "12px" } },
         h("div", { className: "an-toolbar" },
@@ -1408,6 +2184,12 @@ window.__ModuleLoader__.load({
                 labels.map(function (label) { return h("option", { key: label, value: label }, label); })
               )
             : null,
+          assignees.length
+            ? h("select", { className: "an-select", value: filterAssignee, onChange: function (e) { setFilterAssignee(e.target.value); } },
+                h("option", { value: "" }, "Все исполнители"),
+                assignees.map(function (name) { return h("option", { key: name, value: name }, name); })
+              )
+            : null,
           h(ViewSwitch, {
             id: "an-task-view",
             value: view,
@@ -1423,35 +2205,126 @@ window.__ModuleLoader__.load({
             onClick: function () { openCreate("todo"); }
           }, "Создать задачу")
         ),
+        h("div", { className: "an-toolbar an-toolbar-sub" },
+          h("div", { className: "an-chips" },
+            [["", "Все"], ["overdue", "Просроченные"], ["soon", "Сегодня/скоро"], ["no-due", "Без срока"]].map(function (item) {
+              return h("button", {
+                key: item[0] || "all",
+                type: "button",
+                className: "an-filter-chip" + (quickFilter === item[0] ? " an-filter-chip-active" : ""),
+                onClick: function () { setQuickFilter(item[0]); }
+              }, item[1]);
+            })
+          ),
+          h("span", { className: "an-stats" },
+            h("span", { className: "an-stat", title: "Активных задач" }, "Всего " + stats.total),
+            h("span", { className: "an-stat an-stat-info", title: "В работе" }, "В работе " + stats.inProgress),
+            h("span", { className: "an-stat" + (stats.overdue ? " an-stat-danger" : ""), title: "Просрочено" }, "Просрочено " + stats.overdue)
+          ),
+          h("span", { className: "an-flex" }),
+          view === "board"
+            ? h("select", { className: "an-select", value: boardSort, title: "Сортировка колонок", onChange: function (e) { setBoardSort(e.target.value); } },
+                h("option", { value: "" }, "Порядок: вручную"),
+                h("option", { value: "priority" }, "По приоритету"),
+                h("option", { value: "due" }, "По сроку")
+              )
+            : null,
+          h("button", {
+            type: "button",
+            className: "an-archive-btn" + (showArchived ? " an-archive-btn-active" : ""),
+            onClick: toggleArchiveView
+          }, "Архив (" + archivedTasks.length + ")")
+        ),
         error ? h("div", { className: "an-error" }, error) : null,
+        notice
+          ? h("div", { className: "an-notice" },
+              h("span", null, notice),
+              h("button", { type: "button", className: "an-notice-close", "aria-label": "Скрыть предупреждение", onClick: function () { setNotice(""); } }, "✕")
+            )
+          : null,
+        selected.length
+          ? h("div", { className: "an-bulk" },
+              h("span", { className: "an-bulk-count" }, "Выбрано: " + selected.length),
+              h("select", {
+                className: "an-select",
+                value: "",
+                title: "Сменить статус выбранным",
+                onChange: function (e) { bulkSetStatus(e.target.value); }
+              },
+                h("option", { value: "" }, "Сменить статус…"),
+                STATUSES.map(function (status) { return h("option", { key: status, value: status }, STATUS_LABELS[status]); })
+              ),
+              h(SearchBox, {
+                icon: null,
+                placeholder: "Добавить метки через запятую…",
+                value: bulkLabels,
+                onChange: function (e) { setBulkLabels(e.target.value); },
+                onKeyDown: function (e) { if (e.key === "Enter") bulkAddLabels(); }
+              }),
+              h(Btn, { variant: "outline", size: "sm", disabled: !bulkLabels.trim(), onClick: bulkAddLabels }, "Добавить метки"),
+              h(Btn, { variant: "outline", size: "sm", onClick: function () { bulkSetArchived(!showArchived); } }, showArchived ? "Вернуть из архива" : "В архив"),
+              h(Btn, { variant: "ghost", size: "sm", className: "an-danger-text", onClick: bulkDelete }, bulkConfirm ? "Точно удалить?" : "Удалить"),
+              h(Btn, { variant: "ghost", size: "sm", onClick: function () { setSelectedIds([]); setBulkConfirm(false); } }, "Снять выделение")
+            )
+          : null,
         tasks.length === 0
           ? h("div", { className: "an-empty" }, "Задач пока нет. Создайте первую — или попросите агента добавить задачи.")
           : view === "board"
-            ? h("div", { className: "an-board" }, STATUSES.map(function (status) {
-                var columnTasks = filtered.filter(function (task) { return task.status === status; })
-                  .sort(function (a, b) {
-                    var byOrder = (a.order || 0) - (b.order || 0);
-                    return byOrder !== 0 ? byOrder : String(a.created || "").localeCompare(String(b.created || ""));
-                  });
-                return h(BoardColumn, {
-                  key: status,
-                  status: status,
-                  tasks: columnTasks,
-                  desktopIds: desktopTaskIds,
-                  onOpen: openTask,
-                  onMove: moveTask,
-                  onQuickAdd: quickAdd,
-                  onOpenCreate: openCreate
-                });
-              }))
+            ? (showArchived && archivedTasks.length === 0
+                ? h("div", { className: "an-empty" }, "Архив пуст.")
+                : h("div", { className: "an-board" }, STATUSES.map(function (status) {
+                    var columnTasks = sortColumnTasks(filtered.filter(function (task) { return task.status === status; }), boardSort || "");
+                    return h(BoardColumn, {
+                      key: status,
+                      status: status,
+                      tasks: columnTasks,
+                      allTasks: tasks,
+                      desktopIds: desktopTaskIds,
+                      selectedIds: selected,
+                      onOpen: openTask,
+                      onMove: moveTask,
+                      onDropCard: dropOnCard,
+                      onToggleSelect: toggleSelect,
+                      onMenuOpen: openMenu,
+                      onQuickAdd: quickAdd,
+                      onOpenCreate: openCreate
+                    });
+                  })))
             : filtered.length
-              ? h(TaskTable, { tasks: filtered, onOpen: openTask, desktopIds: desktopTaskIds })
-              : h("div", { className: "an-empty" }, "Ничего не найдено."),
+              ? h(TaskTable, {
+                  tasks: sortedList,
+                  allTasks: tasks,
+                  desktopIds: desktopTaskIds,
+                  selectedIds: selected,
+                  allSelected: allSelected,
+                  sort: listSort,
+                  onSort: onSort,
+                  onOpen: openTask,
+                  onStatusChange: patchStatus,
+                  onToggleSelect: toggleSelect,
+                  onToggleAll: toggleAll,
+                  onMenuOpen: openMenu
+                })
+              : h("div", { className: "an-empty" }, showArchived ? "Архив пуст." : "Ничего не найдено."),
+        menuTask
+          ? h(react.Fragment, null,
+              h("div", { className: "an-menu-scrim", onClick: function () { setMenu(null); setConfirmDel(""); } }),
+              h("div", { className: "an-menu an-menu-floating", style: { top: (menu.top || 0) + "px", left: (menu.left || 0) + "px" } },
+                h(TaskMenu, {
+                  task: menuTask,
+                  onDesktop: desktopTaskIds.indexOf(menuTask.id) >= 0,
+                  confirmDelete: confirmDel === menuTask.id,
+                  onAction: function (action, value) { onMenuAction(action, menuTask, value); }
+                })
+              )
+            )
+          : null,
         modal
           ? (function () {
               var editingTask = modal.mode === "edit" ? (tasks.find(function (t) { return t.id === modal.task.id; }) || modal.task) : null;
               return h(TaskModal, {
                 task: editingTask,
+                tasks: tasks,
                 defaultStatus: modal.defaultStatus || "todo",
                 desktopWidget: editingTask ? desktopTaskWidget(editingTask.id) : null,
                 onToggleDesktop: editingTask && props.toggleDesktop

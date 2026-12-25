@@ -134,6 +134,22 @@
     if (task.assignee) meta.push('<span class="t-meta-item" title="Исполнитель">' + esc(task.assignee) + '</span>');
     (task.labels || []).slice(0, 4).forEach(function (label) { meta.push('<span class="w-tag">' + esc(label) + '</span>'); });
 
+    var check = Array.isArray(task.checklist) ? task.checklist : [];
+    var checkDone = 0;
+    check.forEach(function (item) { if (item && item.done) checkDone += 1; });
+    var checkHtml = '';
+    if (check.length) {
+      checkHtml = '<div class="t-check">' +
+        '<div class="t-check-head"><span>Чек-лист</span><span class="t-check-count">' + checkDone + '/' + check.length + '</span></div>' +
+        check.map(function (item) {
+          var done = !!(item && item.done);
+          return '<div class="t-check-item' + (done ? ' t-check-done' : '') + '">' +
+            '<span class="t-check-box' + (done ? ' t-check-box-done' : '') + '">' + (done ? '✓' : '') + '</span>' +
+            '<span>' + esc(item && item.text ? item.text : '') + '</span></div>';
+        }).join('') +
+        '</div>';
+    }
+
     var desc = task.description && task.description.trim()
       ? '<div class="w-md t-desc">' + Md.render(task.description) + '</div>'
       : '';
@@ -144,6 +160,7 @@
       '<div class="w-body">' +
         row +
         (meta.length ? '<div class="t-meta">' + meta.join('') + '</div>' : '') +
+        checkHtml +
         desc +
       '</div></div>';
     bind(pin);

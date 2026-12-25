@@ -12,12 +12,16 @@ import {
   applyWidgetPatch,
   normalizeLabels,
   normalizeTags,
+  normalizeChecklist,
+  checklistSummary,
+  dependencyWarning,
   defaultStoreDir,
   WIDGET_KINDS,
   cleanMediaName,
   uniqueMediaName,
   mediaMime,
 } from '../lib/store.js';
+import { applyChecklistAction, buildChecklistAction } from '../lib/task-action.js';
 
 function tempStore() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'amadeus-notes-'));
@@ -132,6 +136,176 @@ test('deleting a task removes it and keeps the key counter', () => {
   const third = store.createTask({ title: 'Три' });
   assert.equal(third.key, 'NT-3');
   assert.throws(() => store.deleteTask('NT-1'), /не найдена/);
+});
+
+test('checklists normalize from lines or objects and record progress in history', () => {
+  const fromText = normalizeChecklist('- [x] База\n[ ] Домены\n\nпросто пункт\n- [X] Финал');
+  assert.deepEqual(fromText.map((i) => [i.text, i.done]), [['База', true], ['Домены', false], ['просто пункт', false], ['Финал', true]]);
+  assert.ok(fromText.every((i) => typeof i.id === 'string' && i.id.length > 0));
+  assert.equal(checklistSummary(fromText), '2/4');
+  assert.equal(checklistSummary([]), '0/0');
+
+  const { store } = tempStore();
+  const task = store.createTask({ title: 'С чек-листом', checklist: '- [x] один\n- [ ] два' });
+  assert.equal(task.checklist.length, 2);
+  assert.equal(task.checklist[0].done, true);
+  const updated = store.updateTask(task.id, { checklist: [{ text: 'один', done: true }, { text: 'два', done: true }] });
+  const event = updated.history.find((e) => e.field === 'checklist');
+  assert.equal(event.from, '1/2');
+  assert.equal(event.to, '2/2');
+  assert.equal(event.label, 'чек-лист');
+  // same checklist again is not a change
+  const same = store.updateTask(task.id, { checklist: updated.checklist });
+  assert.equal(same.history.length, updated.history.length);
+});
+
+test('checklist actions validate args and edit one item at a time', () => {
+  const empty = normalizeTask({ title: 'x' });
+  assert.match(buildChecklistAction({ action: 'nope' }).error, /toggle, add, remove, set, clear/);
+  assert.match(buildChecklistAction({ action: 'toggle' }).error, /index/);
+  assert.match(buildChecklistAction({ action: 'toggle', index: -1 }).error, /целым/);
+  assert.match(buildChecklistAction({ action: 'add' }).error, /text/);
+  assert.match(buildChecklistAction({ action: 'set', index: 0 }).error, /done/);
+
+  assert.match(applyChecklistAction(empty, { type: 'toggle', index: 0 }).error, /нет пунктов/);
+  const added = applyChecklistAction(empty, buildChecklistAction({ action: 'add', text: 'Первый' }).action);
+  assert.equal(added.ok, true);
+  assert.equal(added.checklist[0].done, false);
+  const toggled = applyChecklistAction({ checklist: added.checklist }, { type: 'toggle', index: 0 });
+  assert.equal(toggled.checklist[0].done, true);
+  const set = applyChecklistAction({ checklist: toggled.checklist }, { type: 'set', index: 0, done: false });
+  assert.equal(set.checklist[0].done, false);
+  const again = applyChecklistAction({ checklist: set.checklist }, { type: 'set', index: 0, done: false });
+  assert.equal(again.changed, false);
+  assert.match(applyChecklistAction({ checklist: set.checklist }, { type: 'remove', index: 5 }).error, /не найден/);
+  assert.deepEqual(applyChecklistAction({ checklist: set.checklist }, { type: 'remove', index: 0 }).checklist, []);
+  assert.deepEqual(applyChecklistAction({ checklist: added.checklist }, { type: 'clear' }).checklist, []);
+});
+
+test('task relations resolve keys to ids, avoid self and cycles, and warn on close', () => {
+  const { store } = tempStore();
+  const a = store.createTask({ title: 'A' });
+  const b = store.createTask({ title: 'B' });
+  const c = store.createTask({ title: 'C' });
+
+  const b2 = store.updateTask(b.id, { parent: a.key, dependsOn: `${a.key}, ${c.id}, ${a.key}, NT-404, ${b.key}` });
+  assert.equal(b2.parent, a.id);
+  assert.deepEqual(b2.dependsOn, [a.id, c.id]);
+  assert.equal(b2.history.find((e) => e.field === 'parent').to, a.id);
+  assert.deepEqual(b2.history.find((e) => e.field === 'dependsOn').to, [a.id, c.id]);
+
+  // b already depends on c, so c depending on b would close a loop and is dropped
+  const c2 = store.updateTask(c.id, { dependsOn: b.key });
+  assert.deepEqual(c2.dependsOn, []);
+  const b3 = store.updateTask(b.id, { dependsOn: a.key });
+  assert.deepEqual(b3.dependsOn, [a.id]);
+
+  // closing b while a is not done warns; closing a clears the warning
+  const closed = store.updateTask(b.id, { status: 'done' });
+  assert.match(dependencyWarning(closed, store.listTasks()), /NT-1/);
+  assert.equal(dependencyWarning(closed, store.listTasks()).includes('NT-3'), false);
+  store.updateTask(a.id, { status: 'done' });
+  assert.equal(dependencyWarning(store.getTask(b.id), store.listTasks()), '');
+
+  // deleting a task clears references to it
+  const d = store.createTask({ title: 'D', parent: b.key, dependsOn: `${a.key}, ${b.key}` });
+  store.deleteTask(a.id);
+  assert.equal(store.getTask(d.id).parent, b.id);
+  assert.deepEqual(store.getTask(d.id).dependsOn, [b.id]);
+  store.deleteTask(b.id);
+  assert.equal(store.getTask(d.id).parent, '');
+  assert.deepEqual(store.getTask(d.id).dependsOn, []);
+});
+
+test('duplicating a task makes a fresh todo copy without relations or checked items', () => {
+  const { store } = tempStore();
+  const parent = store.createTask({ title: 'Родитель' });
+  const src = store.createTask({
+    title: 'Исходная', description: 'текст', type: 'bug', priority: 'high', labels: 'a, b',
+    due: '2026-12-31', assignee: 'Иван', checklist: '- [x] один\n- [ ] два', parent: parent.key,
+  });
+  store.updateTask(src.id, { status: 'done', comment: 'готово' });
+  const copy = store.duplicateTask('NT-2');
+  assert.equal(copy.key, 'NT-3');
+  assert.equal(copy.title, 'Исходная (копия)');
+  assert.equal(copy.status, 'todo');
+  assert.equal(copy.type, 'bug');
+  assert.equal(copy.priority, 'high');
+  assert.equal(copy.assignee, 'Иван');
+  assert.deepEqual(copy.labels, ['a', 'b']);
+  assert.equal(copy.due, '2026-12-31');
+  assert.equal(copy.parent, '');
+  assert.deepEqual(copy.dependsOn, []);
+  assert.equal(copy.archived, false);
+  assert.deepEqual(copy.checklist.map((i) => [i.text, i.done]), [['один', false], ['два', false]]);
+  assert.equal(copy.history.length, 1);
+  assert.equal(copy.history[0].kind, 'created');
+  assert.equal(store.listTasks().length, 3);
+  assert.equal(store.listPins().length, 0);
+  assert.throws(() => store.duplicateTask('NT-99'), /не найдена/);
+});
+
+test('archiving keeps the task with a timestamp and can be undone', () => {
+  const { store } = tempStore();
+  const task = store.createTask({ title: 'Архивная' });
+  const archived = store.updateTask(task.id, { archived: true });
+  assert.equal(archived.archived, true);
+  assert.ok(archived.archivedAt);
+  const event = archived.history.find((e) => e.field === 'archived');
+  assert.equal(event.from, false);
+  assert.equal(event.to, true);
+  assert.equal(event.label, 'архив');
+  const same = store.updateTask(task.id, { archived: true });
+  assert.equal(same.history.length, archived.history.length);
+  const restored = store.updateTask(task.id, { archived: false });
+  assert.equal(restored.archived, false);
+  assert.equal(restored.archivedAt, '');
+});
+
+test('bulk updates and deletes work on many tasks at once', () => {
+  const { store } = tempStore();
+  const a = store.createTask({ title: 'A' });
+  const b = store.createTask({ title: 'B' });
+  const c = store.createTask({ title: 'C' });
+  store.addPin({ kind: 'task', refId: b.id });
+  store.updateTask(c.id, { dependsOn: [b.id, a.id], parent: b.id });
+
+  const updated = store.bulkUpdateTasks([a.id, b.key], { priority: 'highest', labels: 'срочно' });
+  assert.deepEqual(updated.map((t) => t.priority), ['highest', 'highest']);
+  assert.deepEqual(store.getTask(a.id).labels, ['срочно']);
+  assert.equal(store.getTask(c.id).priority, 'medium');
+  assert.deepEqual(store.bulkUpdateTasks(['nope'], { priority: 'low' }), []);
+  const archived = store.bulkUpdateTasks([a.id, b.id], { archived: true });
+  assert.equal(archived.every((t) => t.archived === true), true);
+
+  const removed = store.bulkDeleteTasks([a.id, c.key]);
+  assert.deepEqual(removed.map((t) => t.id).sort(), [a.id, c.id].sort());
+  assert.deepEqual(store.listTasks().map((t) => t.id), [b.id]);
+  assert.equal(store.listPins().length, 1, 'pin of b is kept');
+  store.bulkDeleteTasks([b.id]);
+  assert.equal(store.listPins().length, 0, 'pin is dropped with its task');
+});
+
+test('reordering assigns 1..N order and moves tasks between columns with history', () => {
+  const { store } = tempStore();
+  const a = store.createTask({ title: 'A' });
+  const b = store.createTask({ title: 'B' });
+  const c = store.createTask({ title: 'C' });
+  const moved = store.reorderTasks([c.id, a.key, b.id, c.id, 'nope'], 'in_progress');
+  assert.deepEqual(moved.map((t) => t.order), [1, 2, 3]);
+  assert.ok(moved.every((t) => t.status === 'in_progress'));
+  assert.equal(store.getTask(c.id).history.filter((e) => e.field === 'status').length, 1);
+  assert.deepEqual(store.listTasks().map((t) => `${t.key}:${t.order}`).sort(), ['NT-1:2', 'NT-2:3', 'NT-3:1']);
+
+  // pure reorder (same status) still persists and does not add history events
+  const before = store.getTask(a.id).history.length;
+  store.reorderTasks([b.id, a.id], 'in_progress');
+  assert.equal(store.getTask(a.id).order, 2);
+  assert.equal(store.getTask(b.id).order, 1);
+  assert.equal(store.getTask(a.id).history.length, before);
+  // order-only update through updateTask is persisted too
+  store.updateTask(c.id, { order: 9 });
+  assert.equal(createStore(store.dir).getTask(c.id).order, 9);
 });
 
 test('widgets: create, update, persist and delete', () => {
