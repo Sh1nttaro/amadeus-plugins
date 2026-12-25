@@ -6,7 +6,7 @@ export const GLOBAL_CSS = [
   ".an-main{box-sizing:border-box;flex:1 1 auto;min-height:0;height:100%;width:100%;overflow-y:auto;padding:22px 32px 56px}",
 
   // markdown view
-  ".an-md{min-height:160px;padding:16px 18px;border-radius:12px;border:1px solid var(--dsw-alias-border-l3,#ffffff29);background:var(--dsw-alias-bg-layer-1,#1b1c20);overflow-y:auto;overflow-wrap:anywhere}",
+  ".an-md{min-height:160px;padding:16px 18px;border-radius:10px;border:1px solid var(--dsw-alias-border-l3,#ffffff29);background:var(--dsw-alias-bg-layer-1,#1b1c20);overflow-y:auto;overflow-wrap:anywhere}",
   ".an-md-modal{min-height:150px;max-height:320px}",
   ".an-md-empty{color:var(--dsw-alias-label-caption,#81858c);font-size:13px;display:flex;align-items:center;justify-content:center}",
   ".an-md-fallback{font-size:14px;line-height:1.65}",
@@ -44,7 +44,7 @@ export const GLOBAL_CSS = [
   ".an-mermaid-msg{margin-top:6px;font-size:12px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
 
   // widget cards (widgetbox.js reads the --aw-* palette from this container)
-  ".an-widget{--aw-panel:var(--dsw-alias-bg-layer-1,#1b1c21);--aw-ink:var(--dsw-alias-label-primary,#ededf0);--aw-ink2:var(--dsw-alias-label-secondary,#b9b8c2);--aw-muted:var(--dsw-alias-label-caption,#8a8f9d);--aw-line:var(--dsw-alias-border-l3,#ffffff29);--aw-chip:var(--dsw-alias-interactive-bg-hover,#ffffff14);--aw-chip2:color-mix(in srgb,var(--dsw-alias-label-primary,#fff) 14%,transparent);border-radius:16px}",
+  ".an-widget{--aw-panel:var(--dsw-alias-bg-layer-1,#1b1c21);--aw-ink:var(--dsw-alias-label-primary,#ededf0);--aw-ink2:var(--dsw-alias-label-secondary,#b9b8c2);--aw-muted:var(--dsw-alias-label-caption,#8a8f9d);--aw-line:var(--dsw-alias-border-l3,#ffffff29);--aw-chip:var(--dsw-alias-interactive-bg-hover,#ffffff14);--aw-chip2:color-mix(in srgb,var(--dsw-alias-label-primary,#fff) 14%,transparent);border-radius:12px}",
   ".an-widget-error{padding:11px 13px;border-radius:12px;border:1px dashed color-mix(in srgb,var(--dsw-alias-state-error-primary,#ef4444) 45%,transparent);font-size:12px;color:var(--dsw-alias-state-error-primary,#ef4444)}",
   ".an-widget-msg{font-weight:600;margin-bottom:6px}",
   ".an-widget-error pre{margin:0;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,#000 18%,transparent);color:var(--dsw-alias-label-secondary,#b9b8c2);overflow:auto;font-size:11.5px}",
@@ -52,8 +52,8 @@ export const GLOBAL_CSS = [
 
   // live markdown field
   ".an-live-field{display:flex;flex-direction:column;gap:8px;min-width:0;font-size:14px;line-height:1.65}",
-  ".an-live-surface{min-height:420px;max-height:640px;overflow-y:auto;padding:10px;border-radius:12px;border:1px solid var(--dsw-alias-border-l3,#ffffff29);background:var(--dsw-alias-bg-base,#151517);overflow-wrap:anywhere}",
-  ".an-live-block{position:relative;padding:6px 12px;margin:2px 0;border-radius:10px;cursor:text;transition:background .12s,box-shadow .12s}",
+  ".an-live-surface{min-height:420px;max-height:640px;overflow-y:auto;padding:10px;border-radius:10px;border:1px solid var(--dsw-alias-border-l3,#ffffff29);background:var(--dsw-alias-bg-base,#151517);overflow-wrap:anywhere}",
+  ".an-live-block{position:relative;padding:6px 12px;margin:2px 0;border-radius:8px;cursor:text;transition:background .12s,box-shadow .12s}",
   ".an-live-block:hover{background:var(--dsw-alias-interactive-bg-hover,#ffffff0d);box-shadow:inset 0 0 0 1px var(--dsw-alias-border-l3,#ffffff29)}",
   ".an-live-block::after{content:\"✎\";position:absolute;right:9px;top:5px;font-size:12px;line-height:1;color:var(--dsw-alias-label-caption,#8a8f9d);opacity:0;transition:opacity .12s;pointer-events:none}",
   ".an-live-block:hover::after{opacity:.85}",

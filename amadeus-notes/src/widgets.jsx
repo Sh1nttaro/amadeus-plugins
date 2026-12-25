@@ -40,16 +40,16 @@ export function WidgetsSidebar(props) {
     <Paper
       sx={{
         ...panelSx,
-        width: { xs: "100%", md: 312 },
-        flex: { xs: "1 1 auto", md: "0 0 312px" },
-        p: 1.25,
+        width: { xs: "100%", md: 300 },
+        flex: { xs: "1 1 auto", md: "0 0 300px" },
+        p: "10px",
         display: "flex",
         flexDirection: "column",
-        gap: 1.25,
+        gap: "8px",
         minWidth: 0,
       }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: "6px" }}>
         <SearchField
           placeholder="Поиск виджетов…"
           value={props.query}
@@ -61,7 +61,7 @@ export function WidgetsSidebar(props) {
             variant="contained"
             aria-label="Новый виджет"
             onClick={props.onCreate}
-            sx={{ minWidth: 36, width: 36, height: 36, p: 0, borderRadius: 2, flex: "none" }}
+            sx={{ minWidth: 34, width: 34, height: 34, p: 0, borderRadius: "8px", flex: "none" }}
           >
             <AddRounded sx={{ fontSize: 19 }} />
           </Button>
@@ -69,7 +69,7 @@ export function WidgetsSidebar(props) {
       </Box>
 
       {widgets.length ? (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, maxHeight: 640, overflowY: "auto", pr: 0.25 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: "4px", maxHeight: "calc(100vh - 240px)", minHeight: 180, overflowY: "auto", pr: "2px" }}>
           {widgets.map((widget) => {
             const preview = widgetPreview(widget.body);
             const active = widget.id === selectedId;
@@ -82,18 +82,18 @@ export function WidgetsSidebar(props) {
                   position: "relative",
                   alignItems: "flex-start",
                   flexDirection: "column",
-                  gap: 0.4,
-                  borderRadius: 2,
-                  pl: 1.75,
-                  pr: 1.1,
-                  py: 1,
+                  gap: "2px",
+                  borderRadius: "8px",
+                  pl: "12px",
+                  pr: "8px",
+                  py: "7px",
                   overflow: "hidden",
                   border: "1px solid",
-                  borderColor: active ? alpha(primary, 0.32) : "transparent",
-                  bgcolor: active ? alpha(primary, 0.09) : "transparent",
-                  "&.Mui-selected": { bgcolor: alpha(primary, 0.11) },
-                  "&.Mui-selected:hover": { bgcolor: alpha(primary, 0.15) },
-                  "&:hover": { bgcolor: active ? alpha(primary, 0.15) : "custom.hover" },
+                  borderColor: active ? alpha(primary, 0.38) : "transparent",
+                  bgcolor: active ? alpha(primary, 0.1) : "transparent",
+                  "&.Mui-selected": { bgcolor: alpha(primary, 0.1) },
+                  "&.Mui-selected:hover": { bgcolor: alpha(primary, 0.14) },
+                  "&:hover": { bgcolor: active ? alpha(primary, 0.14) : "custom.hover" },
                 }}
               >
                 {widget.color ? (
@@ -101,15 +101,15 @@ export function WidgetsSidebar(props) {
                     sx={{
                       position: "absolute",
                       left: 0,
-                      top: 10,
-                      bottom: 10,
+                      top: 8,
+                      bottom: 8,
                       width: 3,
-                      borderRadius: 999,
+                      borderRadius: "2px",
                       bgcolor: colorOf(widget),
                     }}
                   />
                 ) : null}
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.6, width: "100%", minWidth: 0 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: "5px", width: "100%", minWidth: 0 }}>
                   {widget.pinned ? (
                     <Tooltip title="Закреплено">
                       <PushPinRounded sx={{ fontSize: 13, color: "primary.main", flex: "none" }} />
@@ -118,7 +118,7 @@ export function WidgetsSidebar(props) {
                   <Typography
                     component="span"
                     variant="body2"
-                    sx={{ fontWeight: 600, fontSize: 13, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: active ? "text.primary" : "text.primary" }}
+                    sx={{ fontWeight: active ? 700 : 600, fontSize: 13, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "text.primary" }}
                   >
                     {widget.title || "Без названия"}
                   </Typography>
@@ -128,19 +128,19 @@ export function WidgetsSidebar(props) {
                   variant="caption"
                   sx={{
                     display: "-webkit-box",
-                    WebkitLineClamp: 2,
+                    WebkitLineClamp: 1,
                     WebkitBoxOrient: "vertical",
                     overflow: "hidden",
                     color: "text.tertiary",
                     fontSize: 11.5,
-                    lineHeight: 1.45,
+                    lineHeight: 1.4,
                     width: "100%",
                   }}
                 >
                   {preview || "Пустой виджет"}
                 </Typography>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, width: "100%", flexWrap: "wrap" }}>
-                  <Typography component="span" variant="caption" sx={{ color: "text.caption", fontSize: 10.5, mr: 0.25 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: "4px", width: "100%", flexWrap: "wrap", mt: "1px" }}>
+                  <Typography component="span" variant="caption" sx={{ color: "text.caption", fontSize: 10.5, mr: "2px" }}>
                     {fmtShortDate(widget.updated)}
                   </Typography>
                   {(widget.tags || []).slice(0, 2).map((tag, index) => (
@@ -148,7 +148,7 @@ export function WidgetsSidebar(props) {
                       key={index}
                       label={tag}
                       size="small"
-                      sx={{ height: 18, fontSize: 10, fontWeight: 600, borderRadius: 1, bgcolor: "custom.hover", color: "text.secondary", "& .MuiChip-label": { px: 0.75 } }}
+                      sx={{ height: 17, fontSize: 10, fontWeight: 600, borderRadius: "4px", bgcolor: "custom.hover", color: "text.secondary", "& .MuiChip-label": { px: "5px" } }}
                     />
                   ))}
                 </Box>
@@ -190,14 +190,14 @@ export function WidgetEditor(props) {
         ...panelSx,
         flex: "1 1 0",
         minWidth: 0,
-        p: 1.75,
+        p: "14px",
         display: "flex",
         flexDirection: "column",
-        gap: 1.5,
+        gap: "12px",
       }}
     >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
           <TextField
             variant="standard"
             value={draft.title}
@@ -210,14 +210,14 @@ export function WidgetEditor(props) {
             sx={{
               flex: "1 1 220px",
               minWidth: 0,
-              "& .MuiInputBase-input": { fontSize: 19, fontWeight: 700, letterSpacing: "-0.01em", py: 0.5 },
+              "& .MuiInputBase-input": { fontSize: 18, fontWeight: 750, letterSpacing: "-0.01em", py: "4px" },
             }}
           />
           <Button
             size="small"
             startIcon={draft.pinned ? <PushPinRounded sx={{ fontSize: 15 }} /> : <PushPinOutlined sx={{ fontSize: 15 }} />}
             onClick={() => props.onChange({ pinned: !draft.pinned })}
-            sx={{ color: draft.pinned ? "primary.main" : "text.secondary", height: 32 }}
+            sx={{ color: draft.pinned ? "primary.main" : "text.secondary", height: 30, px: "8px", fontSize: 12.5 }}
           >
             {draft.pinned ? "Закреплена" : "Закрепить"}
           </Button>
@@ -227,7 +227,9 @@ export function WidgetEditor(props) {
               startIcon={<DesktopWindowsRounded sx={{ fontSize: 15 }} />}
               onClick={props.onToggleDesktop}
               sx={{
-                height: 32,
+                height: 30,
+                px: "8px",
+                fontSize: 12.5,
                 color: props.desktopWidget ? "primary.main" : "text.secondary",
                 bgcolor: props.desktopWidget ? alpha(primary, 0.1) : "transparent",
               }}
@@ -239,21 +241,21 @@ export function WidgetEditor(props) {
             size="small"
             startIcon={<DeleteOutlineRounded sx={{ fontSize: 16 }} />}
             onClick={props.onDelete}
-            sx={{ height: 32, color: confirm ? "error.main" : "text.secondary", "&:hover": { color: "error.main" } }}
+            sx={{ height: 30, px: "8px", fontSize: 12.5, color: confirm ? "error.main" : "text.secondary", "&:hover": { color: "error.main" } }}
           >
             {confirm ? "Точно удалить?" : "Удалить"}
           </Button>
         </Box>
 
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
           <TextField
             placeholder="Теги через запятую"
             value={draft.tags}
             onChange={(e) => props.onChange({ tags: e.target.value })}
             slotProps={{ htmlInput: { "aria-label": "Теги через запятую" } }}
-            sx={{ flex: "1 1 180px", maxWidth: 320, "& .MuiInputBase-input": { fontSize: 12.5 } }}
+            sx={{ flex: "1 1 180px", maxWidth: 280, "& .MuiInputBase-input": { fontSize: 12.5 } }}
           />
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }} role="group" aria-label="Цвет виджета">
+          <Box sx={{ display: "flex", alignItems: "center", gap: "6px" }} role="group" aria-label="Цвет виджета">
             <Tooltip title="Без цвета">
               <Box
                 component="button"
@@ -261,8 +263,8 @@ export function WidgetEditor(props) {
                 aria-label="Без цвета"
                 onClick={() => props.onChange({ color: "" })}
                 sx={{
-                  width: 18,
-                  height: 18,
+                  width: 16,
+                  height: 16,
                   p: 0,
                   borderRadius: "50%",
                   cursor: "pointer",
@@ -284,8 +286,8 @@ export function WidgetEditor(props) {
                     aria-label={color}
                     onClick={() => props.onChange({ color })}
                     sx={{
-                      width: 18,
-                      height: 18,
+                      width: 16,
+                      height: 16,
                       p: 0,
                       borderRadius: "50%",
                       cursor: "pointer",
@@ -293,7 +295,7 @@ export function WidgetEditor(props) {
                       bgcolor: value,
                       boxShadow: active ? `0 0 0 2px ${theme.palette.background.paper}, 0 0 0 3.5px ${value}` : "none",
                       transition: "transform .1s",
-                      "&:hover": { transform: "scale(1.12)" },
+                      "&:hover": { transform: "scale(1.14)" },
                     }}
                   />
                 </Tooltip>
@@ -302,9 +304,25 @@ export function WidgetEditor(props) {
           </Box>
           <Box sx={{ flex: 1 }} />
           {saveLabel ? (
-            <Typography component="span" variant="caption" sx={{ color: saveColor, fontWeight: 600, fontSize: 11.5, whiteSpace: "nowrap" }}>
+            <Box
+              component="span"
+              sx={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                height: 22,
+                px: "8px",
+                borderRadius: "6px",
+                bgcolor: alpha(saveColor, 0.1),
+                color: saveColor,
+                fontSize: 11.5,
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+              }}
+            >
+              <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: saveColor, flex: "none" }} />
               {saveLabel}
-            </Typography>
+            </Box>
           ) : null}
         </Box>
 

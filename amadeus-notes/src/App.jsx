@@ -26,9 +26,9 @@ function PageTabs({ items, value, onChange, label }) {
       sx={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 0.5,
-        p: 0.5,
-        borderRadius: 2.75,
+        gap: "2px",
+        p: "3px",
+        borderRadius: "10px",
         border: "1px solid",
         borderColor: "custom.panelBorder",
         bgcolor: "custom.panel",
@@ -47,24 +47,24 @@ function PageTabs({ items, value, onChange, label }) {
             sx={{
               display: "inline-flex",
               alignItems: "center",
-              gap: 0.75,
-              height: 32,
-              px: 1.6,
+              gap: "6px",
+              height: 30,
+              px: "11px",
               border: "none",
-              borderRadius: 2,
+              borderRadius: "8px",
               cursor: "pointer",
               font: "inherit",
-              fontSize: 13,
-              fontWeight: 600,
+              fontSize: 12.5,
+              fontWeight: 650,
               whiteSpace: "nowrap",
               bgcolor: active ? "background.paper" : "transparent",
               color: active ? "text.primary" : "text.secondary",
               boxShadow: active
-                ? theme.palette.custom.dark ? "0 1px 3px rgba(0,0,0,.45)" : "0 1px 3px rgba(15,17,21,.14)"
+                ? theme.palette.custom.dark ? "0 1px 3px rgba(0,0,0,.45)" : "0 1px 3px rgba(9,30,66,.16)"
                 : "none",
               transition: "background-color .14s, color .14s, box-shadow .14s",
-              "&:hover": { color: "text.primary" },
-              "& svg": { fontSize: 16, color: active ? primary : "text.tertiary" },
+              "&:hover": { color: "text.primary", bgcolor: active ? "background.paper" : "custom.hover" },
+              "& svg": { fontSize: 15, color: active ? primary : "text.tertiary" },
             }}
           >
             {item.icon}
@@ -73,16 +73,16 @@ function PageTabs({ items, value, onChange, label }) {
               component="span"
               aria-hidden="true"
               sx={{
-                ml: 0.25,
-                minWidth: 18,
-                px: 0.6,
-                py: 0.1,
-                borderRadius: 999,
-                fontSize: 10.5,
-                fontWeight: 700,
+                ml: "1px",
+                minWidth: 19,
+                px: "5px",
+                py: "1px",
+                borderRadius: "5px",
+                fontSize: 11,
+                fontWeight: 800,
                 textAlign: "center",
                 fontVariantNumeric: "tabular-nums",
-                bgcolor: active ? alpha(primary, 0.13) : "custom.hover",
+                bgcolor: active ? alpha(primary, 0.14) : "custom.hover",
                 color: active ? "primary.main" : "text.tertiary",
               }}
             >
@@ -274,13 +274,14 @@ function Workspace({ compact }) {
       onClick={() => setDrawerOpen(!drawerOpen)}
       startIcon={<DesktopWindowsRounded sx={{ fontSize: 16 }} />}
       sx={{
-        height: 36,
-        px: 1.4,
-        borderColor: drawerOpen ? alpha(primary, 0.5) : "custom.borderStrong",
+        height: 32,
+        px: "10px",
+        fontSize: 12.5,
+        borderColor: drawerOpen ? alpha(primary, 0.55) : "custom.borderStrong",
         bgcolor: drawerOpen ? alpha(primary, 0.1) : "background.paper",
         color: drawerOpen ? "primary.main" : "text.primary",
         opacity: data.deskHidden ? 0.62 : 1,
-        "&:hover": { borderColor: alpha(primary, 0.5), bgcolor: alpha(primary, 0.07) },
+        "&:hover": { borderColor: alpha(primary, 0.55), bgcolor: alpha(primary, 0.07) },
       }}
     >
       Рабочий стол
@@ -289,13 +290,15 @@ function Workspace({ compact }) {
           component="span"
           aria-hidden="true"
           sx={{
-            ml: 0.85,
-            minWidth: 18,
-            px: 0.6,
-            py: 0.1,
-            borderRadius: 999,
-            fontSize: 10.5,
-            fontWeight: 700,
+            ml: "6px",
+            minWidth: 19,
+            px: "5px",
+            py: "1px",
+            borderRadius: "5px",
+            fontSize: 11,
+            fontWeight: 800,
+            textAlign: "center",
+            fontVariantNumeric: "tabular-nums",
             bgcolor: alpha(primary, 0.14),
             color: "primary.main",
           }}
@@ -311,7 +314,7 @@ function Workspace({ compact }) {
       sx={{
         display: "flex",
         flexDirection: "column",
-        gap: 2,
+        gap: 1.5,
         width: "100%",
         maxWidth: 1240,
         mx: "auto",
@@ -329,47 +332,43 @@ function Workspace({ compact }) {
       ) : (
         <Paper
           sx={{
-            position: "relative",
-            overflow: "hidden",
-            p: "18px 22px",
-            borderRadius: 4,
+            p: "10px 14px",
+            borderRadius: "14px",
             border: "1px solid",
             borderColor: "custom.panelBorder",
             bgcolor: "background.paper",
-            backgroundImage: `radial-gradient(130% 170% at 0% 0%, ${alpha(primary, 0.15)} 0%, transparent 55%), linear-gradient(120deg, ${alpha(primary, 0.04)}, transparent 60%)`,
-            boxShadow: theme.palette.custom.dark ? "0 1px 2px rgba(0,0,0,.3)" : "0 1px 2px rgba(15,17,21,.05)",
+            boxShadow: "custom.cardShadow",
             display: "flex",
             alignItems: "center",
-            gap: 2,
+            gap: "12px",
             flexWrap: "wrap",
           }}
         >
           <Box
             sx={{
-              width: 48,
-              height: 48,
-              borderRadius: 3.25,
+              width: 36,
+              height: 36,
+              borderRadius: "10px",
               flex: "none",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               color: "#fff",
-              background: `linear-gradient(140deg, ${primary}, #7c6cf6)`,
-              boxShadow: `0 8px 22px ${alpha(primary, 0.35)}`,
-              "& svg": { fontSize: 25 },
+              background: `linear-gradient(140deg, ${primary}, #6d5df6)`,
+              "& svg": { fontSize: 20 },
             }}
           >
             <ChecklistRtlRounded />
           </Box>
-          <Box sx={{ minWidth: 0, flex: "1 1 260px" }}>
-            <Typography variant="h2" sx={{ fontSize: 21, fontWeight: 800, letterSpacing: "-0.015em", lineHeight: 1.25, color: "text.primary" }}>
+          <Box sx={{ minWidth: 0, flex: "1 1 220px" }}>
+            <Typography variant="h2" sx={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.015em", lineHeight: 1.2, color: "text.primary" }}>
               Задачи и виджеты
             </Typography>
-            <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5, fontSize: 12.5, lineHeight: 1.5 }}>
-              Канбан-доска в духе Jira и виджеты с разметкой — доступны и агенту через инструменты.
+            <Typography variant="body2" sx={{ color: "text.secondary", mt: "2px", fontSize: 12, lineHeight: 1.4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              Канбан-доска в духе Jira и виджеты с разметкой — для вас и агента.
             </Typography>
           </Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", ml: "auto" }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", ml: "auto" }}>
             {deskButton}
             <PageTabs items={tabs} value={tab} onChange={pickTab} label="Разделы" />
           </Box>

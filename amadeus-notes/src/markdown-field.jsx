@@ -470,10 +470,10 @@ export function MarkdownField(props) {
   const fmtIconSx = {
     width: 28,
     height: 28,
-    borderRadius: 1.25,
+    borderRadius: "6px",
     color: "text.secondary",
     "& svg": { fontSize: 17 },
-    "&:hover": { color: "primary.main", bgcolor: alpha(theme.palette.primary.main, 0.1) },
+    "&:hover": { color: "primary.main", bgcolor: alpha(theme.palette.primary.main, 0.12) },
   };
 
   return (
@@ -496,9 +496,9 @@ export function MarkdownField(props) {
           display: "flex",
           flexWrap: "wrap",
           alignItems: "center",
-          gap: 0.25,
-          p: 0.5,
-          borderRadius: 2.5,
+          gap: "1px",
+          p: "3px",
+          borderRadius: "8px",
           border: "1px solid",
           borderColor: "custom.panelBorder",
           bgcolor: "custom.panel",
@@ -513,7 +513,7 @@ export function MarkdownField(props) {
               <Box
                 key={"sep" + index}
                 component="span"
-                sx={{ width: "1px", height: 18, bgcolor: "custom.borderStrong", mx: 0.5, flex: "none" }}
+                sx={{ width: "1px", height: 18, bgcolor: "custom.borderStrong", mx: "3px", flex: "none" }}
               />
             );
           }

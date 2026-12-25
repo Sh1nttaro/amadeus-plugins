@@ -43,7 +43,7 @@ export function SelectField({ value, onChange, options, ariaLabel, title, sx, mi
       title={title}
       onChange={(e) => onChange(e.target.value)}
       inputProps={{ "aria-label": ariaLabel }}
-      sx={{ minWidth, borderRadius: 2, bgcolor: "background.paper", fontSize: 13, ...sx }}
+      sx={{ minWidth, borderRadius: "8px", bgcolor: "background.paper", fontSize: 12.5, height: 34, ...sx }}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>{option.label}</option>
@@ -82,22 +82,20 @@ function StatPill({ label, value, tone, title }) {
       sx={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 0.75,
-        height: 28,
-        px: 1.25,
-        borderRadius: 999,
-        border: "1px solid",
-        borderColor: tone === "danger" ? alpha(color, 0.35) : "custom.panelBorder",
-        bgcolor: tone === "danger" ? alpha(color, 0.09) : "background.paper",
+        gap: "5px",
+        height: 26,
+        px: "9px",
+        borderRadius: "7px",
+        bgcolor: tone === "danger" ? alpha(color, 0.1) : tone === "info" ? alpha(color, 0.1) : "custom.panel",
       }}
     >
-      <Typography component="span" variant="caption" sx={{ color: "text.secondary", fontWeight: 600 }}>
+      <Typography component="span" variant="caption" sx={{ color: tone === "danger" ? color : "text.secondary", fontWeight: 600, fontSize: 11.5 }}>
         {label}
       </Typography>
       <Typography
         component="span"
         variant="body2"
-        sx={{ fontWeight: 700, color, fontVariantNumeric: "tabular-nums" }}
+        sx={{ fontWeight: 800, color, fontSize: 12.5, fontVariantNumeric: "tabular-nums" }}
       >
         {value}
       </Typography>
@@ -155,39 +153,40 @@ export function TaskCard(props) {
         if (id && props.onDropCard) props.onDropCard(id, task.id, pos, task.status);
       }}
       sx={{
-        p: 1.25,
-        borderRadius: 2.5,
+        p: "9px 8px 10px 11px",
+        borderRadius: "10px",
         border: "1px solid",
-        borderColor: selected ? alpha(primary, 0.45) : "custom.panelBorder",
+        borderColor: selected ? alpha(primary, 0.5) : "custom.panelBorder",
         bgcolor: selected ? alpha(primary, 0.05) : "background.paper",
         cursor: "pointer",
         transition: "box-shadow .14s, border-color .14s, background-color .14s",
-        boxShadow: "none",
+        boxShadow: "custom.cardShadow",
         "&:hover": {
-          borderColor: selected ? alpha(primary, 0.55) : "custom.borderStrong",
-          boxShadow: theme.palette.custom.dark
-            ? "0 6px 18px rgba(0,0,0,.32)"
-            : "0 6px 18px rgba(15,17,21,.09)",
+          borderColor: selected ? alpha(primary, 0.6) : "custom.borderStrong",
+          boxShadow: "custom.cardShadowHover",
+          "& .an-card-check": { opacity: 1 },
         },
+        "&:focus-within .an-card-check": { opacity: 1 },
         ...(dropPos === "before" ? { boxShadow: `inset 0 3px 0 0 ${primary}` } : {}),
         ...(dropPos === "after" ? { boxShadow: `inset 0 -3px 0 0 ${primary}` } : {}),
       }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0 }}>
         <Checkbox
           size="small"
+          className="an-card-check"
           checked={selected}
           title="Выбрать задачу"
           onClick={stopEvent}
           onChange={(e) => { if (props.onToggleSelect) props.onToggleSelect(task.id, e.target.checked); }}
           inputProps={{ "aria-label": "Выбрать задачу" }}
-          sx={{ p: 0.25, ml: -0.5 }}
+          sx={{ p: "2px", ml: "-4px", opacity: selected ? 1 : 0, transition: "opacity .12s" }}
         />
         <TypeChip type={task.type} />
         <Typography
           component="span"
           variant="caption"
-          sx={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontWeight: 700, color: "text.secondary", fontSize: 11.5 }}
+          sx={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontWeight: 700, color: "text.tertiary", fontSize: 11.5 }}
         >
           {task.key}
         </Typography>
@@ -207,22 +206,22 @@ export function TaskCard(props) {
       </Box>
 
       <Typography
-        sx={{ mt: 0.75, fontSize: 13.5, fontWeight: 600, lineHeight: 1.4, color: "text.primary", overflowWrap: "anywhere" }}
+        sx={{ mt: "6px", fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: "text.primary", overflowWrap: "anywhere" }}
       >
         {task.title}
       </Typography>
 
-      <ChecklistProgress task={task} sx={{ mt: 0.9 }} />
-      <RelationChips task={task} tasks={props.tasks} sx={{ mt: 0.75 }} />
+      <ChecklistProgress task={task} sx={{ mt: "7px" }} />
+      <RelationChips task={task} tasks={props.tasks} sx={{ mt: "6px" }} />
 
       {(task.labels && task.labels.length) || task.due || task.assignee ? (
-        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 0.5, mt: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "4px", mt: "8px" }}>
           {(task.labels || []).slice(0, 3).map((label, index) => (
             <Chip
               key={"l" + index}
               label={label}
               size="small"
-              sx={{ height: 20, fontSize: 10.5, fontWeight: 600, borderRadius: 1.25, bgcolor: "custom.hover", color: "text.secondary" }}
+              sx={{ height: 19, fontSize: 10.5, fontWeight: 600, borderRadius: "5px", bgcolor: "custom.hover", color: "text.secondary" }}
             />
           ))}
           <Box sx={{ flex: 1 }} />
@@ -279,29 +278,42 @@ export function BoardColumn(props) {
         display: "flex",
         flexDirection: "column",
         minWidth: 0,
-        borderRadius: 3,
+        borderRadius: "12px",
         border: "1px solid",
         borderColor: over ? alpha(primary, 0.5) : "custom.panelBorder",
-        bgcolor: over ? alpha(primary, 0.05) : "custom.panel",
+        borderTop: `3px solid ${color}`,
+        bgcolor: over ? alpha(primary, 0.05) : "custom.columnBg",
         transition: "background-color .15s, border-color .15s",
       }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.9, px: 1.5, pt: 1.25, pb: 0.75 }}>
-        <StatusDot status={status} size={9} />
-        <Typography component="span" variant="subtitle2" sx={{ fontWeight: 700, flex: 1, letterSpacing: 0.1 }}>
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: "7px",
+          px: "12px",
+          py: "8px",
+          bgcolor: alpha(color, 0.1),
+          borderBottom: "1px solid",
+          borderColor: alpha(color, 0.16),
+          borderRadius: "8px 8px 0 0",
+        }}
+      >
+        <StatusDot status={status} size={8} />
+        <Typography component="span" variant="subtitle2" sx={{ fontWeight: 800, fontSize: 12.5, flex: 1, letterSpacing: "0.01em", color: "text.primary" }}>
           {STATUS_LABELS[status]}
         </Typography>
         <Box
           component="span"
           sx={{
-            minWidth: 22,
-            px: 0.75,
-            py: 0.1,
-            borderRadius: 999,
-            bgcolor: alpha(color, 0.14),
+            minWidth: 20,
+            px: "6px",
+            py: "1px",
+            borderRadius: "6px",
+            bgcolor: alpha(color, 0.16),
             color,
             fontSize: 11,
-            fontWeight: 700,
+            fontWeight: 800,
             textAlign: "center",
             fontVariantNumeric: "tabular-nums",
           }}
@@ -313,14 +325,14 @@ export function BoardColumn(props) {
             size="small"
             aria-label="Новая задача в этой колонке"
             onClick={() => props.onOpenCreate(status)}
-            sx={{ p: 0.35, color: "text.secondary", "&:hover": { color: "primary.main", bgcolor: alpha(primary, 0.1) } }}
+            sx={{ p: "3px", color: "text.secondary", "&:hover": { color: "primary.main", bgcolor: alpha(primary, 0.12) } }}
           >
             <AddRounded sx={{ fontSize: 18 }} />
           </IconButton>
         </Tooltip>
       </Box>
 
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1, px: 1, pb: 1, flex: 1, minHeight: 72 }}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: "8px", p: "8px", flex: 1, minHeight: 62 }}>
         {props.tasks.length ? (
           props.tasks.map((task) => (
             <TaskCard
@@ -337,23 +349,13 @@ export function BoardColumn(props) {
             />
           ))
         ) : (
-          <Box
-            sx={{
-              py: 3,
-              textAlign: "center",
-              fontSize: 12.5,
-              color: "text.tertiary",
-              border: "1px dashed",
-              borderColor: "custom.border",
-              borderRadius: 2,
-            }}
-          >
-            Пусто
+          <Box sx={{ py: "14px", textAlign: "center", fontSize: 12, color: "text.tertiary" }}>
+            Нет задач
           </Box>
         )}
       </Box>
 
-      <Box sx={{ px: 1, pb: 1 }}>
+      <Box sx={{ px: "8px", pb: "8px" }}>
         <TextField
           fullWidth
           placeholder="Быстро добавить…"
@@ -368,8 +370,8 @@ export function BoardColumn(props) {
           }}
           slotProps={{ htmlInput: { "aria-label": "Быстро добавить…" } }}
           sx={{
-            "& .MuiOutlinedInput-root": { bgcolor: "background.paper", borderRadius: 2 },
-            "& .MuiInputBase-input": { fontSize: 12.5, py: 0.9 },
+            "& .MuiOutlinedInput-root": { bgcolor: "background.paper", borderRadius: "8px" },
+            "& .MuiInputBase-input": { fontSize: 12.5, py: "6px" },
           }}
         />
       </Box>
@@ -455,8 +457,9 @@ export function TaskTable(props) {
                   onClick={() => props.onOpen(task)}
                   sx={{
                     cursor: "pointer",
-                    "&.Mui-selected": { bgcolor: alpha(primary, 0.07) },
-                    "&.Mui-selected:hover": { bgcolor: alpha(primary, 0.1) },
+                    "&.Mui-selected": { bgcolor: alpha(primary, 0.08) },
+                    "&.Mui-selected:hover": { bgcolor: alpha(primary, 0.12) },
+                    "&:last-child td": { borderBottom: 0 },
                   }}
                 >
                   <TableCell padding="checkbox" onClick={stopEvent}>
@@ -482,8 +485,8 @@ export function TaskTable(props) {
                     </Box>
                   </TableCell>
                   <TableCell><TypeChip type={task.type} /></TableCell>
-                  <TableCell sx={{ maxWidth: 320 }}>
-                    <Typography sx={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={task.title}>
+                  <TableCell sx={{ maxWidth: 280 }}>
+                    <Typography sx={{ fontSize: 13.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={task.title}>
                       {task.title}
                     </Typography>
                     <ChecklistProgress task={task} small sx={{ mt: 0.5, maxWidth: 170 }} />
@@ -495,7 +498,7 @@ export function TaskTable(props) {
                       options={STATUSES.map((status) => ({ value: status, label: STATUS_LABELS[status] }))}
                       ariaLabel={"Статус задачи " + task.key}
                       title="Сменить статус"
-                      minWidth={140}
+                      minWidth={118}
                       sx={{ height: 30, fontSize: 12.5 }}
                     />
                   </TableCell>
@@ -517,7 +520,7 @@ export function TaskTable(props) {
                           key={index}
                           label={label}
                           size="small"
-                          sx={{ height: 20, fontSize: 10.5, fontWeight: 600, borderRadius: 1.25, bgcolor: "custom.hover", color: "text.secondary" }}
+                          sx={{ height: 19, fontSize: 10.5, fontWeight: 600, borderRadius: "5px", bgcolor: "custom.hover", color: "text.secondary" }}
                         />
                       ))}
                     </Box>
@@ -723,9 +726,25 @@ export function TaskModal(props) {
       aria-labelledby="an-task-dialog-title"
       slotProps={{ paper: { sx: { maxHeight: "92vh", bgcolor: "background.paper" } } }}
     >
-      <DialogTitle id="an-task-dialog-title" sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1.25 }}>
-        {editing ? <TypeIcon type={editing.type} size={20} /> : null}
-        <Box component="span" sx={{ fontWeight: 700, fontSize: 17, flex: 1, letterSpacing: "-0.01em" }}>
+      <DialogTitle id="an-task-dialog-title" sx={{ display: "flex", alignItems: "center", gap: "10px", pb: "10px" }}>
+        {editing ? (
+          <Box
+            sx={{
+              width: 28,
+              height: 28,
+              borderRadius: "8px",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              bgcolor: alpha(typeColor(theme, editing.type), 0.13),
+              color: typeColor(theme, editing.type),
+              flex: "none",
+            }}
+          >
+            <TypeIcon type={editing.type} size={17} />
+          </Box>
+        ) : null}
+        <Box component="span" sx={{ fontWeight: 750, fontSize: 16, flex: 1, letterSpacing: "-0.01em" }}>
           {editing ? editing.key + " · Редактирование" : "Новая задача"}
         </Box>
         <IconButton size="small" aria-label="Закрыть" onClick={props.onClose} disabled={busy} sx={{ color: "text.secondary" }}>
@@ -1380,26 +1399,26 @@ export function TasksTab(props) {
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       {/* main toolbar */}
-      <Paper sx={{ ...panelSx, p: 1.25, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+      <Paper sx={{ ...panelSx, p: "10px 12px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px" }}>
         <SearchField
           placeholder="Поиск по задачам…"
           value={query}
           onChange={(value) => setQuery(value)}
-          sx={{ flex: "1 1 220px", maxWidth: 320 }}
+          sx={{ flex: "1 1 220px", maxWidth: 300 }}
         />
         <SelectField
           value={filterType}
           onChange={setFilterType}
           options={[{ value: "", label: "Все типы" }].concat(TYPES.map((type) => ({ value: type, label: TYPE_LABELS[type] })))}
           ariaLabel="Фильтр по типу"
-          sx={{ minWidth: 122 }}
+          sx={{ minWidth: 116 }}
         />
         <SelectField
           value={filterPriority}
           onChange={setFilterPriority}
           options={[{ value: "", label: "Любой приоритет" }].concat(PRIORITIES.map((priority) => ({ value: priority, label: PRIORITY_LABELS[priority] })))}
           ariaLabel="Фильтр по приоритету"
-          sx={{ minWidth: 148 }}
+          sx={{ minWidth: 140 }}
         />
         {labels.length ? (
           <SelectField
@@ -1407,7 +1426,7 @@ export function TasksTab(props) {
             onChange={setFilterLabel}
             options={[{ value: "", label: "Все метки" }].concat(labels.map((label) => ({ value: label, label })))}
             ariaLabel="Фильтр по метке"
-            sx={{ minWidth: 120 }}
+            sx={{ minWidth: 112 }}
           />
         ) : null}
         {assignees.length ? (
@@ -1416,7 +1435,7 @@ export function TasksTab(props) {
             onChange={setFilterAssignee}
             options={[{ value: "", label: "Все исполнители" }].concat(assignees.map((name) => ({ value: name, label: name })))}
             ariaLabel="Фильтр по исполнителю"
-            sx={{ minWidth: 140 }}
+            sx={{ minWidth: 130 }}
           />
         ) : null}
         <Box sx={{ flex: 1 }} />
@@ -1426,11 +1445,12 @@ export function TasksTab(props) {
           value={view}
           onChange={(e, value) => { if (value) setView(value); }}
           aria-label="Вид задач"
+          sx={{ height: 34 }}
         >
-          <ToggleButton value="board" aria-label="Доска" title="Доска">
+          <ToggleButton value="board" aria-label="Доска" title="Доска" sx={{ px: "9px" }}>
             <ViewKanbanRounded sx={{ fontSize: 18 }} />
           </ToggleButton>
-          <ToggleButton value="list" aria-label="Список" title="Список">
+          <ToggleButton value="list" aria-label="Список" title="Список" sx={{ px: "9px" }}>
             <TableRowsRounded sx={{ fontSize: 18 }} />
           </ToggleButton>
         </ToggleButtonGroup>
@@ -1439,15 +1459,15 @@ export function TasksTab(props) {
           size="small"
           startIcon={<AddRounded sx={{ fontSize: 18 }} />}
           onClick={() => openCreate("todo")}
-          sx={{ height: 34 }}
+          sx={{ height: 34, px: "13px", fontWeight: 700 }}
         >
           Создать задачу
         </Button>
       </Paper>
 
       {/* quick filters, stats, sorting */}
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, rowGap: 1 }}>
-        <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "8px", rowGap: "8px" }}>
+        <Box sx={{ display: "flex", gap: "4px", flexWrap: "wrap", p: "3px", borderRadius: "10px", bgcolor: "custom.panel" }}>
           {QUICK_FILTERS.map((item) => {
             const active = quickFilter === item.value;
             return (
@@ -1458,21 +1478,20 @@ export function TasksTab(props) {
                 onClick={() => setQuickFilter(item.value)}
                 sx={{
                   height: 28,
-                  borderRadius: 999,
-                  fontWeight: 600,
+                  borderRadius: "8px",
+                  fontWeight: active ? 750 : 600,
                   fontSize: 12,
-                  border: "1px solid",
-                  borderColor: active ? alpha(primary, 0.4) : "custom.borderStrong",
-                  bgcolor: active ? alpha(primary, 0.13) : "transparent",
+                  bgcolor: active ? "background.paper" : "transparent",
                   color: active ? "primary.main" : "text.secondary",
-                  "&:hover": { bgcolor: active ? alpha(primary, 0.18) : "custom.hover" },
+                  boxShadow: active ? "0 1px 2px rgba(9,30,66,.16)" : "none",
+                  "&:hover": { bgcolor: active ? "background.paper" : "custom.hover" },
                 }}
               />
             );
           })}
         </Box>
         <Box sx={{ flex: 1 }} />
-        <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", alignItems: "center" }}>
+        <Box sx={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
           <StatPill label="Всего" value={stats.total} title="Активных задач" />
           <StatPill label="В работе" value={stats.inProgress} tone="info" title="В работе" />
           <StatPill label="Просрочено" value={stats.overdue} tone={stats.overdue ? "danger" : "neutral"} title="Просрочено" />
@@ -1488,7 +1507,7 @@ export function TasksTab(props) {
             ]}
             ariaLabel="Сортировка колонок"
             title="Сортировка колонок"
-            sx={{ minWidth: 166 }}
+            sx={{ minWidth: 156 }}
           />
         ) : null}
         <Button
@@ -1496,7 +1515,7 @@ export function TasksTab(props) {
           variant={showArchived ? "contained" : "outlined"}
           startIcon={<Inventory2Outlined sx={{ fontSize: 16 }} />}
           onClick={toggleArchiveView}
-          sx={{ height: 32 }}
+          sx={{ height: 34, px: "10px" }}
         >
           {"Архив (" + archivedTasks.length + ")"}
         </Button>
@@ -1508,14 +1527,14 @@ export function TasksTab(props) {
       {selected.length ? (
         <Paper
           sx={{
-            p: 1.25,
+            p: "8px 12px",
             display: "flex",
             flexWrap: "wrap",
             alignItems: "center",
-            gap: 1,
-            borderRadius: 2.5,
+            gap: "8px",
+            borderRadius: "10px",
             border: "1px solid",
-            borderColor: alpha(primary, 0.32),
+            borderColor: alpha(primary, 0.38),
             bgcolor: alpha(primary, 0.07),
             boxShadow: "none",
           }}
@@ -1537,21 +1556,21 @@ export function TasksTab(props) {
             onChange={(e) => setBulkLabels(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") bulkAddLabels(); }}
             slotProps={{ htmlInput: { "aria-label": "Добавить метки через запятую…" } }}
-            sx={{ flex: "1 1 200px", maxWidth: 280, bgcolor: "background.paper", borderRadius: 2 }}
+            sx={{ flex: "1 1 200px", maxWidth: 280, bgcolor: "background.paper", borderRadius: "8px" }}
           />
-          <Button variant="outlined" size="small" disabled={!bulkLabels.trim()} onClick={bulkAddLabels} sx={{ height: 36 }}>
+          <Button variant="outlined" size="small" disabled={!bulkLabels.trim()} onClick={bulkAddLabels} sx={{ height: 32 }}>
             Добавить метки
           </Button>
-          <Button variant="outlined" size="small" onClick={() => bulkSetArchived(!showArchived)} sx={{ height: 36 }}>
+          <Button variant="outlined" size="small" onClick={() => bulkSetArchived(!showArchived)} sx={{ height: 32 }}>
             {showArchived ? "Вернуть из архива" : "В архив"}
           </Button>
-          <Button color="error" size="small" onClick={bulkDelete} sx={{ height: 36 }}>
+          <Button color="error" size="small" onClick={bulkDelete} sx={{ height: 32 }}>
             {bulkConfirm ? "Точно удалить?" : "Удалить"}
           </Button>
           <Button
             size="small"
             onClick={() => { setSelectedIds([]); setBulkConfirm(false); }}
-            sx={{ height: 36, color: "text.secondary" }}
+            sx={{ height: 32, color: "text.secondary" }}
           >
             Снять выделение
           </Button>

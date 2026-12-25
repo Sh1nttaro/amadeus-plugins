@@ -56,17 +56,17 @@ export function ToneChip({ color, icon, label, title, sx }) {
       label={label}
       title={title}
       sx={{
-        height: 22,
-        fontSize: 11,
-        fontWeight: 600,
-        borderRadius: 1.5,
-        bgcolor: alpha(color, 0.13),
+        height: 20,
+        fontSize: 10.5,
+        fontWeight: 700,
+        borderRadius: "6px",
+        bgcolor: alpha(color, 0.12),
         color,
-        border: "1px solid " + alpha(color, 0.24),
-        "& .MuiChip-icon": { color: "inherit", fontSize: 14, marginLeft: "6px", marginRight: "-3px" },
+        border: "1px solid " + alpha(color, 0.26),
+        "& .MuiChip-icon": { color: "inherit", fontSize: 13, marginLeft: "5px", marginRight: "-2px" },
         "& .MuiChip-label": {
-          paddingLeft: icon ? "4px" : "8px",
-          paddingRight: "8px",
+          paddingLeft: icon ? "3px" : "6px",
+          paddingRight: "6px",
           display: "inline-flex",
           alignItems: "center",
           gap: "3px",
@@ -117,14 +117,14 @@ export function StatusChip({ status }) {
         </Box>
       }
       sx={{
-        height: 22,
-        fontSize: 11,
-        fontWeight: 600,
-        borderRadius: 1.5,
+        height: 20,
+        fontSize: 10.5,
+        fontWeight: 700,
+        borderRadius: "6px",
         bgcolor: alpha(color, 0.12),
         color,
-        border: "1px solid " + alpha(color, 0.24),
-        "& .MuiChip-label": { paddingLeft: "8px", paddingRight: "8px" },
+        border: "1px solid " + alpha(color, 0.26),
+        "& .MuiChip-label": { paddingLeft: "6px", paddingRight: "6px" },
       }}
     />
   );
@@ -215,7 +215,7 @@ export function DesktopMark({ sx }) {
           justifyContent: "center",
           width: 18,
           height: 18,
-          borderRadius: 1.25,
+          borderRadius: "5px",
           color: "primary.main",
           bgcolor: (t) => alpha(t.palette.primary.main, 0.13),
           flex: "none",
@@ -233,9 +233,9 @@ export function EmptyState({ icon, title, hint, action }) {
   return (
     <Box
       sx={{
-        py: 7,
+        py: 6,
         px: 3,
-        borderRadius: 3,
+        borderRadius: "12px",
         border: "1px dashed",
         borderColor: "custom.borderStrong",
         bgcolor: "custom.panel",
@@ -319,9 +319,9 @@ export function SearchField({ value, onChange, placeholder, startIcon, sx, input
 
 /** Soft raised surface used for panels (toolbar, sidebar, editor). */
 export const panelSx = {
-  borderRadius: 3,
+  borderRadius: "12px",
   border: "1px solid",
   borderColor: "custom.panelBorder",
   bgcolor: "background.paper",
-  boxShadow: "0 1px 2px rgba(15,17,21,0.04)",
+  boxShadow: "custom.cardShadow",
 };

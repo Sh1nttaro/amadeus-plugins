@@ -140,18 +140,21 @@ export function buildTheme(mode) {
 
   const custom = {
     dark,
-    panel: dark ? "#1c1d20" : "#f6f8fb",
+    panel: dark ? "#1f2023" : "#f4f5f7",
     panelRaised: dark ? "#242529" : "#ffffff",
-    panelBorder: dark ? "rgba(255,255,255,0.085)" : "rgba(15,17,21,0.085)",
+    panelBorder: dark ? "rgba(255,255,255,0.09)" : "rgba(9,30,66,0.14)",
+    columnBg: dark ? "#1a1b1e" : "#eef0f3",
+    cardShadow: dark ? "0 1px 2px rgba(0,0,0,0.35)" : "0 1px 2px rgba(9,30,66,0.10)",
+    cardShadowHover: dark ? "0 6px 16px rgba(0,0,0,0.5)" : "0 4px 12px rgba(9,30,66,0.16)",
     border,
-    borderStrong,
+    borderStrong: dark ? "rgba(255,255,255,0.22)" : "rgba(9,30,66,0.25)",
     hover,
     inkPrimary,
     inkSecondary,
     inkTertiary,
     inkCaption,
     mask,
-    statusTodo: dark ? "#a3a9b4" : "#8b93a7",
+    statusTodo: dark ? "#9aa3b2" : "#6b778c",
     statusInProgress: primary,
     statusReview: warning,
     statusDone: success,
@@ -228,7 +231,10 @@ export function buildTheme(mode) {
         styleOverrides: { root: { fontSize: 13 }, input: { "&::placeholder": { color: inkCaption, opacity: 1 } } },
       },
       MuiOutlinedInput: {
-        styleOverrides: { root: { borderRadius: 8, backgroundColor: dark ? "rgba(255,255,255,0.02)" : "#ffffff" } },
+        styleOverrides: {
+          root: { borderRadius: 8, backgroundColor: dark ? "rgba(255,255,255,0.02)" : "#ffffff" },
+          sizeSmall: { "& .MuiOutlinedInput-input": { paddingTop: 7, paddingBottom: 7 } },
+        },
       },
       MuiInputLabel: { styleOverrides: { root: { fontSize: 13 } } },
       MuiSelect: { styleOverrides: { select: { fontSize: 13 } } },
@@ -264,12 +270,12 @@ export function buildTheme(mode) {
       },
       MuiDialog: {
         styleOverrides: {
-          paper: { borderRadius: 18, border: "1px solid " + border, boxShadow: "0 24px 64px rgba(0,0,0,.38)" },
+          paper: { borderRadius: 14, border: "1px solid " + border, boxShadow: "0 24px 64px rgba(0,0,0,.38)" },
         },
       },
-      MuiDialogTitle: { styleOverrides: { root: { padding: "18px 22px 10px" } } },
-      MuiDialogContent: { styleOverrides: { root: { padding: "6px 22px 8px" } } },
-      MuiDialogActions: { styleOverrides: { root: { padding: "12px 22px 18px", gap: 8 } } },
+      MuiDialogTitle: { styleOverrides: { root: { padding: "14px 20px 10px" } } },
+      MuiDialogContent: { styleOverrides: { root: { padding: "8px 20px 8px" } } },
+      MuiDialogActions: { styleOverrides: { root: { padding: "10px 20px 14px", gap: 8 } } },
       MuiMenu: {
         styleOverrides: {
           paper: {
@@ -303,16 +309,16 @@ export function buildTheme(mode) {
       MuiTable: { defaultProps: { size: "small" } },
       MuiTableCell: {
         styleOverrides: {
-          root: { borderColor: border, padding: "9px 12px" },
-          sizeSmall: { padding: "9px 12px" },
+          root: { borderColor: border, padding: "8px 10px" },
+          sizeSmall: { padding: "8px 10px" },
           head: {
             fontSize: 11,
             fontWeight: 700,
             letterSpacing: "0.045em",
             textTransform: "uppercase",
-            color: inkCaption,
+            color: inkTertiary,
             borderColor: border,
-            backgroundColor: dark ? "#1d1e21" : "#f7f8fa",
+            backgroundColor: dark ? "#1d1e21" : "#f4f5f7",
             whiteSpace: "nowrap",
           },
           body: { fontSize: 13 },
@@ -349,7 +355,7 @@ export function buildTheme(mode) {
         },
       },
       MuiToggleButtonGroup: {
-        styleOverrides: { root: { backgroundColor: dark ? "rgba(255,255,255,0.03)" : "#f7f8fa" } },
+        styleOverrides: { root: { backgroundColor: dark ? "rgba(255,255,255,0.03)" : "#f4f5f7", borderRadius: 8 } },
       },
       MuiListItemButton: {
         styleOverrides: {

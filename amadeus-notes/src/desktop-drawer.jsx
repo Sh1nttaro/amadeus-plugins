@@ -46,7 +46,7 @@ export function DesktopDrawer(props) {
       slotProps={{
         paper: {
           sx: {
-            width: 392,
+            width: 388,
             maxWidth: "94vw",
             bgcolor: "background.paper",
             borderLeft: "1px solid",
@@ -65,9 +65,9 @@ export function DesktopDrawer(props) {
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: 2.25, pt: 2, pb: 1.5 }}>
         <Box
           sx={{
-            width: 34,
-            height: 34,
-            borderRadius: 2,
+            width: 32,
+            height: 32,
+            borderRadius: "8px",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -78,7 +78,7 @@ export function DesktopDrawer(props) {
         >
           <DesktopWindowsRounded />
         </Box>
-        <Typography component="div" variant="h4" sx={{ fontWeight: 700, fontSize: 16, flex: 1, letterSpacing: "-0.01em" }}>
+        <Typography component="div" variant="h4" sx={{ fontWeight: 750, fontSize: 15.5, flex: 1, letterSpacing: "-0.01em" }}>
           Рабочий стол
         </Typography>
         <Tooltip title="Закрыть">
@@ -91,16 +91,16 @@ export function DesktopDrawer(props) {
       {/* master switch */}
       <Paper
         sx={{
-          mx: 2.25,
-          mb: 1.5,
-          p: 1.5,
+          mx: "18px",
+          mb: "10px",
+          p: "12px",
           display: "flex",
           alignItems: "center",
-          gap: 1.5,
-          borderRadius: 2.5,
+          gap: "12px",
+          borderRadius: "10px",
           border: "1px solid",
-          borderColor: "custom.panelBorder",
-          bgcolor: hidden ? "custom.panel" : alpha(primary, 0.06),
+          borderColor: hidden ? "custom.panelBorder" : alpha(primary, 0.32),
+          bgcolor: hidden ? "custom.panel" : alpha(primary, 0.07),
           boxShadow: "none",
         }}
       >
@@ -158,13 +158,13 @@ export function DesktopDrawer(props) {
                 sx={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 1.25,
-                  p: 1.25,
-                  borderRadius: 2.5,
+                  gap: "10px",
+                  p: "10px",
+                  borderRadius: "10px",
                   border: "1px solid",
                   borderColor: "custom.panelBorder",
                   bgcolor: off ? "custom.panel" : "background.paper",
-                  boxShadow: "none",
+                  boxShadow: "custom.cardShadow",
                   opacity: off ? 0.62 : 1,
                   transition: "opacity .15s, background-color .15s",
                 }}
@@ -174,7 +174,7 @@ export function DesktopDrawer(props) {
                     width: 32,
                     height: 32,
                     flex: "none",
-                    borderRadius: 2,
+                    borderRadius: "8px",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
