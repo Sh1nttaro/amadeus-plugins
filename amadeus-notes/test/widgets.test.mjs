@@ -54,7 +54,7 @@ const checklistSpec = {
 test('every widget example is a valid block of its declared type', () => {
   assert.deepEqual(WIDGET_TYPES, [
     'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
-    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'rating', 'steps',
+    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps',
   ]);
   assert.equal(WIDGET_EXAMPLES.length, WIDGET_TYPES.length);
   assert.deepEqual(WIDGET_EXAMPLES.map((example) => example.type), WIDGET_TYPES);
@@ -222,6 +222,70 @@ test('display types normalize their data (pie, links, heatmap, steps)', () => {
     { text: 'два', status: 'active' },
     { text: 'три', status: 'todo' },
   ]);
+});
+
+test('video links become embed URLs and unsafe sources are rejected', () => {
+  const nv = (spec) => WidgetBox.normalizeVideo(spec);
+  assert.deepEqual(nv({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }), {
+    mode: 'embed', src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0', provider: 'youtube', start: 0,
+  });
+  assert.equal(nv({ url: 'https://youtu.be/dQw4w9WgXcQ?t=10' }).src, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0');
+  assert.equal(nv({ url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ' }).provider, 'youtube');
+  assert.equal(nv({ url: 'https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=abc' }).src, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0');
+  assert.equal(nv({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', start: 42 }).src, 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&start=42');
+  assert.deepEqual(nv({ url: 'https://vimeo.com/123456789' }), {
+    mode: 'embed', src: 'https://player.vimeo.com/video/123456789', provider: 'vimeo', start: 0,
+  });
+  assert.equal(nv({ url: 'https://rutube.ru/video/0123456789abcdef0123456789abcdef/' }).src, 'https://rutube.ru/play/embed/0123456789abcdef0123456789abcdef/');
+  assert.equal(nv({ url: 'https://vk.com/video-22822305_456239017' }).src, 'https://vk.com/video_ext.php?oid=-22822305&id=456239017&hd=2');
+  assert.equal(nv({ url: 'https://vkvideo.ru/video-22822305_456239017' }).provider, 'vk');
+  assert.equal(nv({ url: 'https://ok.ru/video/1234567890' }).src, 'https://ok.ru/videoembed/1234567890');
+  assert.equal(nv({ url: 'https://dzen.ru/video/watch/abcdef123' }).src, 'https://dzen.ru/embed/abcdef123');
+
+  // a direct file plays in <video>; an explicit "file" flag forces file mode
+  assert.deepEqual(nv({ url: 'https://cdn.example.com/clip.webm?token=1' }), {
+    mode: 'file', src: 'https://cdn.example.com/clip.webm?token=1', provider: 'file', start: 0,
+  });
+  assert.equal(nv({ url: 'https://cdn.example.com/stream', file: true }).mode, 'file');
+
+  // explicit embed only for whitelisted hosts
+  assert.equal(nv({ embed: 'https://player.vimeo.com/video/123456' }).mode, 'embed');
+  assert.equal(nv({ embed: 'https://www.youtube.com/embed/dQw4w9WgXcQ' }).provider, 'embed');
+  assert.equal(nv({ embed: 'https://evil.example.com/embed/x' }).mode, '', 'foreign iframe hosts are rejected');
+  assert.equal(nv({ embed: 'https://youtube.com.evil.example/embed/x' }).mode, '');
+  assert.equal(nv({ embed: 'javascript:alert(1)' }).mode, '');
+
+  // javascript:, ftp and unknown pages never produce a player
+  assert.equal(nv({ url: 'javascript:alert(1)' }).mode, '');
+  assert.equal(nv({ url: 'ftp://example.com/a.mp4' }).mode, '');
+  assert.equal(nv({ url: 'https://example.com/not-a-video-page' }).mode, '');
+  assert.equal(nv({ url: 'https://www.youtube.com/' }).mode, '');
+  assert.equal(nv(null).mode, '');
+});
+
+test('audio tracks normalize from a single url or a playlist', () => {
+  const na = (spec) => WidgetBox.normalizeAudio(spec);
+  assert.deepEqual(na({ title: 'Трек', url: 'https://example.com/a.mp3', artist: 'Я', cover: 'https://example.com/c.jpg' }), [
+    { src: 'https://example.com/a.mp3', title: 'Трек', artist: 'Я', cover: 'https://example.com/c.jpg' },
+  ]);
+  assert.deepEqual(na({
+    items: [
+      { title: 'Один', artist: 'A', url: 'https://example.com/1.mp3' },
+      'https://example.com/2.ogg',
+      { url: 'javascript:alert(1)', title: 'Зло' },
+      { url: 'ftp://example.com/3.mp3' },
+      { url: 'data:audio/mpeg;base64,AAAA', title: 'Данные', cover: 'javascript:x' },
+    ],
+  }), [
+    { src: 'https://example.com/1.mp3', title: 'Один', artist: 'A', cover: '' },
+    { src: 'https://example.com/2.ogg', title: 'Трек 2', artist: '', cover: '' },
+    { src: 'data:audio/mpeg;base64,AAAA', title: 'Данные', artist: '', cover: '' },
+  ]);
+  assert.deepEqual(na({ tracks: [{ src: 'https://example.com/x.mp3', label: 'X' }] }), [
+    { src: 'https://example.com/x.mp3', title: 'X', artist: '', cover: '' },
+  ]);
+  assert.deepEqual(na({ url: 'javascript:alert(1)' }), []);
+  assert.deepEqual(na(null), []);
 });
 
 test('rating "set" action writes the value and clamps to min/max', () => {

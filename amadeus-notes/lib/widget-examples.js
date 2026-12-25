@@ -5,7 +5,7 @@
 
 export const WIDGET_TYPES = [
   'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
-  'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'rating', 'steps',
+  'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps',
 ];
 
 export const WIDGET_EXAMPLES = [
@@ -245,6 +245,30 @@ export const WIDGET_EXAMPLES = [
     },
   },
   {
+    type: 'video',
+    name: 'Видео',
+    hint: 'Плеер: YouTube, Vimeo, Rutube, VK Видео или файл .mp4',
+    spec: {
+      type: 'video',
+      title: 'Видео',
+      url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+      caption: 'Замените url на своё видео (или прямой файл .mp4/.webm)',
+    },
+  },
+  {
+    type: 'audio',
+    name: 'Аудио',
+    hint: 'Плеер: один трек или плейлист',
+    spec: {
+      type: 'audio',
+      title: 'Плейлист',
+      items: [
+        { title: 'Трек 1', artist: 'SoundHelix', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3' },
+        { title: 'Трек 2', artist: 'SoundHelix', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3' },
+      ],
+    },
+  },
+  {
     type: 'rating',
     name: 'Оценка',
     hint: 'Звёзды: клик ставит оценку',
@@ -317,6 +341,8 @@ function guideHeader() {
     '- table — columns: ["A", "B"], rows: [["a", "b"], …] или [{ "A": "a", "B": "b" }]',
     '- links — items: [{ "label": "Документация", "url": "https://...", "note"?: "..." }] (только http/https/mailto)',
     '- image — url (или src), caption, alt, href (ссылка по клику)',
+    '- video — url (или src): ссылка YouTube / Vimeo / Rutube / VK Видео / Ok.ru / Дзен или прямой файл .mp4/.webm/.ogv/.mov; poster, caption, ratio ("16:9"), loop, muted, autoplay (всегда без звука), start (секунды), embed (явный iframe-URL с разрешённого хоста), file (true — считать url файлом)',
+    '- audio — url (или src) — один трек, или items/tracks: [{ "title": "…", "artist": "…", "url": "https://….mp3", "cover"?: "https://…" }] — плейлист (mp3/ogg/wav/m4a/… или поток); title, artist, cover, loop (повторять плейлист)',
     '- rating — value, max (5), min (0), label (клик по звезде ставит оценку)',
     '- steps — items: [{ "text": "...", "status": "done"|"active"|"todo" }], active (номер текущего шага с 0)',
     '',

@@ -1,7 +1,7 @@
 // amadeus-notes widget box: turns a ```widget fenced block inside a widget card
 // into a small interactive visual (progress, checklist, counter, countdown, bars,
 // stat, quote) or a display of some data (line, pie, gauge, heatmap, clock, table,
-// links, image, rating, steps). One renderer for both places a widget is shown:
+// links, image, video, audio, rating, steps). One renderer for both places a widget is shown:
 // the live field in DSH (served at /amadeus-notes/assets/widgetbox.js) and the
 // desktop companion.
 //
@@ -20,7 +20,7 @@
 
   var TYPES = [
     'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
-    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'rating', 'steps'
+    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps'
   ];
   var ACCENTS = { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#06b6d4', green: '#22c55e', amber: '#f59e0b', rose: '#f43f5e' };
   var DEFAULT_ACCENT = '#4d6bfe';
@@ -323,6 +323,192 @@
     });
   }
 
+  // ---------------------------------------------------------------- media helpers
+  // Hosts whose pages may be embedded via an explicit "embed" URL. A widget can
+  // only ever create an iframe pointing at one of these (never an arbitrary host).
+  var EMBED_HOSTS = [
+    'youtube.com', 'youtube-nocookie.com', 'youtu.be', 'vimeo.com',
+    'rutube.ru', 'vk.com', 'vkvideo.ru', 'ok.ru', 'dzen.ru',
+    'twitch.tv', 'clips.twitch.tv', 'kick.com',
+    'w.soundcloud.com', 'soundcloud.com', 'open.spotify.com', 'music.yandex.ru', 'music.yandex.com'
+  ];
+  var VIDEO_FILE_RE = /\.(mp4|webm|ogv|mov|m4v)(?:[?#].*)?$/i;
+  var VIDEO_URL_RE = /^https?:\/\//i;
+  var IMAGE_URL_RE = /^(https?:\/\/|data:image\/)/i;
+  var MEDIA_URL_RE = /^(https?:\/\/|data:audio\/)/i;
+
+  function hostAllowed(host, list) {
+    var h = String(host || '').toLowerCase().replace(/^www\./, '');
+    if (!h) return false;
+    for (var i = 0; i < list.length; i += 1) {
+      var allowed = list[i];
+      if (h === allowed || h.slice(-(allowed.length + 1)) === '.' + allowed) return true;
+    }
+    return false;
+  }
+
+  function parseUrlParts(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!VIDEO_URL_RE.test(s)) return null;
+    var Ctor = typeof URL === 'function' ? URL : null;
+    if (!Ctor && global && typeof global.URL === 'function') Ctor = global.URL;
+    if (Ctor) {
+      try {
+        var u = new Ctor(s);
+        return { host: String(u.hostname || '').toLowerCase(), path: String(u.pathname || ''), query: String(u.search || '') };
+      } catch (e) { /* fall through to the regex */ }
+    }
+    var m = s.match(/^https?:\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?/i);
+    if (!m) return null;
+    return { host: m[1].toLowerCase().replace(/:\d+$/, ''), path: m[2] || '/', query: m[3] || '' };
+  }
+
+  function isYouTubeHost(host) {
+    return /^(?:(?:www|m|music)\.)?youtube(?:-nocookie)?\.com$/.test(host) || host === 'youtu.be';
+  }
+
+  function youtubeId(parts) {
+    var id = '';
+    var m;
+    if (parts.host === 'youtu.be') {
+      m = parts.path.match(/^\/([A-Za-z0-9_-]{6,})/);
+      if (m) id = m[1];
+    } else {
+      m = parts.query.match(/[?&]v=([A-Za-z0-9_-]{6,})/);
+      if (m) id = m[1];
+      if (!id) {
+        m = parts.path.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{6,})/);
+        if (m) id = m[1];
+      }
+    }
+    return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : '';
+  }
+
+  /**
+   * Video source resolution: YouTube / Vimeo / Rutube / VK Видео / Ok.ru / Дзен
+   * pages become embed URLs, an explicit "embed" is accepted only for EMBED_HOSTS,
+   * and direct .mp4/.webm/.ogv/... links play in a <video> element.
+   * Returns { mode: 'embed' | 'file' | '', src, provider, start }.
+   */
+  function normalizeVideo(spec) {
+    var src = spec && typeof spec === 'object' ? spec : {};
+    var startRaw = finiteNumber(src.start);
+    var start = startRaw !== null && startRaw > 0 ? Math.round(startRaw) : 0;
+
+    var rawEmbed = src.embed != null ? src.embed : src.iframe != null ? src.iframe : '';
+    var embedUrl = typeof rawEmbed === 'string' ? rawEmbed.trim() : '';
+    var embedParts = embedUrl ? parseUrlParts(embedUrl) : null;
+    if (embedParts && hostAllowed(embedParts.host, EMBED_HOSTS)) {
+      return { mode: 'embed', src: embedUrl, provider: 'embed', start: start };
+    }
+
+    var rawUrl = src.url != null ? src.url : src.src != null ? src.src : src.video != null ? src.video : '';
+    var url = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+    var parts = url ? parseUrlParts(url) : null;
+    if (!parts) return { mode: '', src: '', provider: '', start: start };
+    var host = parts.host;
+    var m;
+
+    if (isYouTubeHost(host)) {
+      var yt = youtubeId(parts);
+      if (yt) {
+        return {
+          mode: 'embed',
+          src: 'https://www.youtube-nocookie.com/embed/' + yt + '?rel=0' + (start ? '&start=' + start : ''),
+          provider: 'youtube',
+          start: start
+        };
+      }
+    }
+    if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+      m = parts.path.match(/^\/(?:video\/)?(\d{4,})/);
+      if (m) return { mode: 'embed', src: 'https://player.vimeo.com/video/' + m[1], provider: 'vimeo', start: start };
+    }
+    if (host === 'rutube.ru') {
+      m = parts.path.match(/^\/(?:video(?:\/private)?|play\/embed)\/([0-9a-f]{32})/i);
+      if (m) return { mode: 'embed', src: 'https://rutube.ru/play/embed/' + m[1].toLowerCase() + '/', provider: 'rutube', start: start };
+    }
+    if (host === 'vk.com' || host === 'm.vk.com' || host === 'vkvideo.ru' || host === 'm.vkvideo.ru') {
+      m = (parts.path + parts.query).match(/video(-?\d+)_(\d+)/);
+      if (m) {
+        return {
+          mode: 'embed',
+          src: 'https://vk.com/video_ext.php?oid=' + m[1] + '&id=' + m[2] + '&hd=2',
+          provider: 'vk',
+          start: start
+        };
+      }
+    }
+    if (host === 'ok.ru' || host === 'm.ok.ru') {
+      m = parts.path.match(/^\/video\/(\d+)/);
+      if (m) return { mode: 'embed', src: 'https://ok.ru/videoembed/' + m[1], provider: 'ok', start: start };
+    }
+    if (host === 'dzen.ru' || host === 'zen.yandex.ru') {
+      m = parts.path.match(/^\/video\/watch\/([A-Za-z0-9_-]+)/);
+      if (m) return { mode: 'embed', src: 'https://dzen.ru/embed/' + m[1], provider: 'dzen', start: start };
+    }
+    if (VIDEO_FILE_RE.test(parts.path) || src.file === true) {
+      return { mode: 'file', src: url, provider: 'file', start: start };
+    }
+    return { mode: '', src: '', provider: '', start: start };
+  }
+
+  /**
+   * Audio tracks from either "url"/"src" (one track) or "items"/"tracks" (a playlist).
+   * Returns [{ src, title, artist, cover }] — only http(s)/data:audio sources and
+   * http(s)/data:image covers get through, at most 50 tracks.
+   */
+  function normalizeAudio(spec) {
+    var src = spec && typeof spec === 'object' ? spec : {};
+    var out = [];
+
+    function mediaUrl(raw) {
+      var s = typeof raw === 'string' ? raw.trim() : '';
+      if (!s || !MEDIA_URL_RE.test(s)) return '';
+      if (/^https?:\/\//i.test(s)) return parseUrlParts(s) ? s : '';
+      return s;
+    }
+
+    function imageUrl(raw) {
+      var s = typeof raw === 'string' ? raw.trim() : '';
+      if (!s || !IMAGE_URL_RE.test(s)) return '';
+      if (/^https?:\/\//i.test(s)) return parseUrlParts(s) ? s : '';
+      return s;
+    }
+
+    function push(srcRaw, titleRaw, artistRaw, coverRaw, fallbackTitle) {
+      if (out.length >= 50) return;
+      var media = mediaUrl(srcRaw);
+      if (!media) return;
+      var title = String(titleRaw == null ? '' : titleRaw).trim();
+      out.push({
+        src: media,
+        title: title || fallbackTitle || '',
+        artist: String(artistRaw == null ? '' : artistRaw).trim(),
+        cover: imageUrl(coverRaw)
+      });
+    }
+
+    var list = Array.isArray(src.items) ? src.items : Array.isArray(src.tracks) ? src.tracks : null;
+    if (list) {
+      list.forEach(function (item, index) {
+        var fallback = 'Трек ' + (index + 1);
+        if (typeof item === 'string') {
+          push(item, '', '', '', fallback);
+        } else if (item && typeof item === 'object') {
+          var url = item.url != null ? item.url : item.src != null ? item.src : item.file != null ? item.file : '';
+          push(url, item.title != null ? item.title : item.label, item.artist != null ? item.artist : item.author,
+            item.cover != null ? item.cover : item.poster, fallback);
+        }
+      });
+    }
+    if (!out.length) {
+      var single = src.url != null ? src.url : src.src != null ? src.src : src.audio != null ? src.audio : '';
+      push(single, src.track != null ? src.track : src.title, src.artist, src.cover != null ? src.cover : src.poster, 'Аудио');
+    }
+    return out;
+  }
+
   function ratioOf(items) {
     var total = items.length;
     var done = 0;
@@ -592,6 +778,8 @@
   var HINT_NO_ROWS = 'Нет строк. Добавьте в JSON: "rows": [["Иван", 12]]';
   var HINT_NO_LINKS = 'Добавьте ссылки: "items": [{ "label": "Документация", "url": "https://..." }]';
   var HINT_NO_IMAGE = 'Укажите ссылку: "url": "https://..."';
+  var HINT_NO_VIDEO = 'Укажите видео: "url": "https://www.youtube.com/watch?v=..." или прямой файл .mp4/.webm';
+  var HINT_NO_AUDIO = 'Укажите трек: "url": "https://...mp3" или плейлист "items": [{ "title": "…", "url": "https://…" }]';
   var HINT_NO_STEPS = 'Добавьте шаги: "items": [{ "text": "Первый шаг", "status": "done" }]';
 
   // Colour palette for pie slices: derived from the accent via colour-mix so it
@@ -798,6 +986,35 @@
     '.aw-image-err{display:none;padding:14px;border-radius:12px;border:.5px dashed color-mix(in srgb,var(--aw-a,#4d6bfe) 30%,var(--aw-line,rgba(15,17,21,.10)));font-size:11.5px;color:var(--aw-muted,#8b909e);text-align:center}',
     '.aw-image-wrap.is-broken .aw-image-err{display:block}',
     '.aw-image-wrap.is-broken .aw-image-link{display:none}',
+    // video
+    '.aw-video-body{display:flex;flex-direction:column}',
+    '.aw-video-wrap{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 16%,var(--aw-line,rgba(15,17,21,.10)));background:#000}',
+    '.aw-video-iframe,.aw-video-el{display:block;width:100%;height:100%;border:0;background:#000}',
+    '.aw-video-cap{font-size:11.5px;color:var(--aw-muted,#8b909e);margin-top:7px;line-height:1.4;overflow-wrap:anywhere}',
+    '.aw-video-cap:empty{display:none}',
+    '.aw-video-err{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:14px;background:color-mix(in srgb,var(--aw-panel,#fff) 92%,transparent);font-size:11.5px;color:var(--aw-muted,#8b909e);text-align:center}',
+    '.aw-video-wrap.is-broken .aw-video-err{display:flex}',
+    // audio
+    '.aw-audio-card{display:flex;flex-direction:column;gap:10px}',
+    '.aw-audio-head{display:flex;align-items:center;gap:11px;min-width:0}',
+    '.aw-audio-cover{flex:none;width:46px;height:46px;border-radius:11px;object-fit:cover;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 20%,var(--aw-line,rgba(15,17,21,.10)));background:var(--aw-chip,rgba(15,17,21,.055))}',
+    '.aw-audio-meta{display:flex;flex-direction:column;gap:1px;min-width:0}',
+    '.aw-audio-nowtitle{font-size:13px;font-weight:650;line-height:1.3;color:var(--aw-ink,#15171c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.aw-audio-nowartist{font-size:11.5px;line-height:1.35;color:var(--aw-muted,#8b909e);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.aw-audio-nowartist:empty{display:none}',
+    '.aw-audio-el{display:block;width:100%;height:38px;border-radius:10px}',
+    '.aw-audio-list{display:flex;flex-direction:column;gap:4px}',
+    '.aw-audio-trk{display:flex;align-items:center;gap:9px;width:100%;padding:7px 9px;margin:0;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 16%,var(--aw-line,rgba(15,17,21,.10)));border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .14s,border-color .14s}',
+    '.aw-audio-trk:hover{background:color-mix(in srgb,var(--aw-a,#4d6bfe) 8%,var(--aw-panel,#fff))}',
+    '.aw-audio-trk:focus-visible{outline:2px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 55%,transparent);outline-offset:1px}',
+    '.aw-audio-trk.is-on{border-color:color-mix(in srgb,var(--aw-a,#4d6bfe) 46%,var(--aw-line,rgba(15,17,21,.10)));background:color-mix(in srgb,var(--aw-a,#4d6bfe) 11%,var(--aw-panel,#fff))}',
+    '.aw-audio-num{flex:none;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:var(--aw-muted,#8b909e);background:var(--aw-chip,rgba(15,17,21,.055))}',
+    '.aw-audio-trk.is-on .aw-audio-num{background:var(--aw-a,#4d6bfe);color:#fff}',
+    '.aw-audio-txt{display:flex;flex-direction:column;gap:1px;min-width:0}',
+    '.aw-audio-tname{font-size:12.5px;font-weight:600;line-height:1.3;color:var(--aw-ink,#15171c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.aw-audio-tartist{font-size:11px;line-height:1.3;color:var(--aw-muted,#8b909e);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.aw-audio-err{font-size:11.5px;color:#dc2626}',
+    '.aw-audio-err:empty{display:none}',
     // rating
     '.aw-rating-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
     '.aw-rating-stars{display:flex;align-items:center;gap:2px;margin-left:-5px}',
@@ -2182,6 +2399,329 @@
     };
   }
 
+  function createVideo(spec, state, prev) {
+    var root = el('div', 'aw aw-video');
+    root.dataset.type = 'video';
+    root.style.setProperty('--aw-a', resolveAccent(spec, state.opts));
+    var titleNode = el('div', 'aw-title');
+    root.appendChild(titleNode);
+    var body = el('div', 'aw-video-body');
+    root.appendChild(body);
+
+    var curKey = '';
+    var capNode = null;
+
+    function stop(ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); }
+    root.addEventListener('click', stop);
+
+    function ratioOfSpec(nextSpec) {
+      var raw = typeof nextSpec.ratio === 'string' ? nextSpec.ratio.trim() : '';
+      var m = raw.match(/^(\d+(?:\.\d+)?)\s*[:\/]\s*(\d+(?:\.\d+)?)$/);
+      if (!m) return '16 / 9';
+      var w = Number(m[1]), h = Number(m[2]);
+      if (!(w > 0) || !(h > 0) || w > 10 || h > 10) return '16 / 9';
+      return w + ' / ' + h;
+    }
+
+    function posterOf(nextSpec) {
+      var raw = nextSpec.poster != null ? nextSpec.poster : '';
+      var s = typeof raw === 'string' ? raw.trim() : '';
+      return s && IMAGE_URL_RE.test(s) ? s : '';
+    }
+
+    function captionOf(nextSpec) {
+      return nextSpec.caption != null ? String(nextSpec.caption) : '';
+    }
+
+    function paint(nextSpec) {
+      root.style.setProperty('--aw-a', resolveAccent(nextSpec, state.opts));
+      titleNode.textContent = nextSpec.title ? String(nextSpec.title) : '';
+      var info = normalizeVideo(nextSpec);
+      var ratio = ratioOfSpec(nextSpec);
+      var key = [
+        info.mode, info.src, String(info.start || 0), ratio, posterOf(nextSpec),
+        nextSpec.loop === true ? 'l' : '', (nextSpec.muted === true || nextSpec.autoplay === true) ? 'm' : '',
+        nextSpec.autoplay === true ? 'a' : ''
+      ].join('\n');
+      // Same media: leave the player alone so its playback is not restarted.
+      if (key === curKey) {
+        if (capNode) capNode.textContent = captionOf(nextSpec);
+        return;
+      }
+      curKey = key;
+      body.textContent = '';
+      capNode = null;
+      if (!info.mode) {
+        body.appendChild(el('div', 'aw-empty', HINT_NO_VIDEO));
+        return;
+      }
+      var wrap = el('div', 'aw-video-wrap');
+      wrap.style.aspectRatio = ratio;
+      var errNode = el('div', 'aw-video-err');
+      if (info.mode === 'embed') {
+        var frame = el('iframe', 'aw-video-iframe');
+        frame.setAttribute('src', info.src);
+        frame.setAttribute('title', nextSpec.title ? String(nextSpec.title) : 'Видео');
+        frame.setAttribute('loading', 'lazy');
+        // "allow" already carries fullscreen; an extra allowfullscreen attribute only logs a warning.
+        frame.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen');
+        frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+        wrap.appendChild(frame);
+      } else {
+        var video = el('video', 'aw-video-el');
+        video.setAttribute('controls', '');
+        video.setAttribute('playsinline', '');
+        video.setAttribute('preload', 'metadata');
+        var poster = posterOf(nextSpec);
+        if (poster) video.setAttribute('poster', poster);
+        if (nextSpec.loop === true) video.setAttribute('loop', '');
+        if (nextSpec.muted === true || nextSpec.autoplay === true) video.setAttribute('muted', '');
+        if (nextSpec.autoplay === true) video.setAttribute('autoplay', '');
+        if (info.start > 0) {
+          video.addEventListener('loadedmetadata', function () {
+            if (!state.alive) return;
+            try {
+              if (isFinite(video.duration) && info.start < video.duration) video.currentTime = info.start;
+            } catch (e) { /* ignore */ }
+          });
+        }
+        video.addEventListener('error', function () {
+          if (!state.alive) return;
+          wrap.classList.add('is-broken');
+          errNode.textContent = 'Не удалось загрузить видео';
+        });
+        video.setAttribute('src', info.src);
+        wrap.appendChild(video);
+      }
+      wrap.appendChild(errNode);
+      body.appendChild(wrap);
+      capNode = el('div', 'aw-video-cap', captionOf(nextSpec));
+      body.appendChild(capNode);
+    }
+
+    paint(spec);
+
+    return {
+      type: 'video',
+      el: root,
+      canUpdate: function () { return true; },
+      update: function (nextSpec) { paint(nextSpec); },
+      destroy: function () {}
+    };
+  }
+
+  function createAudio(spec, state, prev) {
+    var root = el('div', 'aw aw-audio');
+    root.dataset.type = 'audio';
+    root.style.setProperty('--aw-a', resolveAccent(spec, state.opts));
+    var titleNode = el('div', 'aw-title');
+    root.appendChild(titleNode);
+    var body = el('div', 'aw-audio-body');
+    root.appendChild(body);
+
+    var curSpec = spec;
+    var curKey = '';
+    var curTracks = [];
+    var curIndex = 0;
+    var curAudio = null;
+    var curCover = null;
+    var curNowTitle = null;
+    var curNowArtist = null;
+    var curList = null;
+    var curErr = null;
+
+    function stop(ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); }
+    root.addEventListener('click', stop);
+
+    function trackTitle(track, index) {
+      return track.title || 'Трек ' + (index + 1);
+    }
+
+    function tryPlay(audio) {
+      if (!audio) return;
+      try {
+        var p = audio.play();
+        if (p && typeof p.then === 'function') p.then(function () {}, function () { /* blocked or broken src */ });
+      } catch (e) { /* ignore */ }
+    }
+
+    function playIndex(index, shouldPlay) {
+      if (!curAudio || !curTracks.length) return;
+      if (index < 0 || index >= curTracks.length) return;
+      curIndex = index;
+      var track = curTracks[index];
+      curAudio.setAttribute('src', track.src);
+      if (curNowTitle) curNowTitle.textContent = trackTitle(track, index);
+      if (curNowArtist) curNowArtist.textContent = track.artist || '';
+      if (curCover) {
+        if (track.cover) {
+          curCover.setAttribute('src', track.cover);
+          curCover.style.display = '';
+        } else {
+          curCover.removeAttribute('src');
+          curCover.style.display = 'none';
+        }
+      }
+      if (curList) {
+        var rows = curList.querySelectorAll('.aw-audio-trk');
+        for (var i = 0; i < rows.length; i += 1) {
+          if (i === index) rows[i].classList.add('is-on');
+          else rows[i].classList.remove('is-on');
+          rows[i].setAttribute('aria-current', i === index ? 'true' : 'false');
+        }
+      }
+      if (curErr) curErr.textContent = '';
+      if (shouldPlay) tryPlay(curAudio);
+    }
+
+    function build(nextSpec, tracks) {
+      body.textContent = '';
+      curTracks = tracks;
+      curIndex = 0;
+      curAudio = null;
+      curCover = null;
+      curNowTitle = null;
+      curNowArtist = null;
+      curList = null;
+      curErr = null;
+
+      var card = el('div', 'aw-audio-card');
+      var head = el('div', 'aw-audio-head');
+      var cover = el('img', 'aw-audio-cover');
+      cover.setAttribute('alt', '');
+      cover.setAttribute('loading', 'lazy');
+      cover.style.display = 'none';
+      cover.addEventListener('error', function () { cover.style.display = 'none'; });
+      curCover = cover;
+      head.appendChild(cover);
+      var meta = el('div', 'aw-audio-meta');
+      var nowTitle = el('div', 'aw-audio-nowtitle');
+      var nowArtist = el('div', 'aw-audio-nowartist');
+      meta.appendChild(nowTitle);
+      meta.appendChild(nowArtist);
+      head.appendChild(meta);
+      card.appendChild(head);
+      curNowTitle = nowTitle;
+      curNowArtist = nowArtist;
+
+      var audio = el('audio', 'aw-audio-el');
+      audio.setAttribute('controls', '');
+      audio.setAttribute('preload', 'metadata');
+      if (nextSpec.loop === true && tracks.length === 1) audio.setAttribute('loop', '');
+      audio.addEventListener('error', function () {
+        if (!state.alive || !curErr) return;
+        curErr.textContent = 'Не удалось загрузить аудио';
+      });
+      audio.addEventListener('ended', function () {
+        if (!state.alive || !curAudio) return;
+        if (curTracks.length > 1) {
+          var nextIndex = curIndex + 1;
+          if (nextIndex >= curTracks.length) {
+            if (curSpec.loop !== true) return;
+            nextIndex = 0;
+          }
+          playIndex(nextIndex, true);
+        } else if (curSpec.loop === true) {
+          try { curAudio.currentTime = 0; } catch (e) { /* ignore */ }
+          tryPlay(curAudio);
+        }
+      });
+      curAudio = audio;
+      card.appendChild(audio);
+
+      if (tracks.length > 1) {
+        var list = el('div', 'aw-audio-list');
+        list.setAttribute('role', 'list');
+        tracks.forEach(function (track, index) {
+          var row = el('button', 'aw-audio-trk');
+          row.type = 'button';
+          row.setAttribute('aria-current', 'false');
+          var num = el('span', 'aw-audio-num', String(index + 1));
+          num.setAttribute('aria-hidden', 'true');
+          row.appendChild(num);
+          var txt = el('span', 'aw-audio-txt');
+          txt.appendChild(el('span', 'aw-audio-tname', trackTitle(track, index)));
+          if (track.artist) txt.appendChild(el('span', 'aw-audio-tartist', track.artist));
+          row.appendChild(txt);
+          row.addEventListener('click', function (ev) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            playIndex(index, true);
+          });
+          list.appendChild(row);
+        });
+        card.appendChild(list);
+        curList = list;
+      }
+
+      var err = el('div', 'aw-audio-err');
+      card.appendChild(err);
+      curErr = err;
+      body.appendChild(card);
+      playIndex(0, false);
+    }
+
+    function tracksKey(nextSpec, tracks) {
+      var key = tracks.map(function (t) { return t.src; }).join('\n');
+      return key + '\n' + (nextSpec.loop === true ? '1' : '0');
+    }
+
+    function paint(nextSpec) {
+      curSpec = nextSpec;
+      root.style.setProperty('--aw-a', resolveAccent(nextSpec, state.opts));
+      titleNode.textContent = nextSpec.title ? String(nextSpec.title) : '';
+      var tracks = normalizeAudio(nextSpec);
+      var key = tracksKey(nextSpec, tracks);
+      if (key === curKey) {
+        // Same tracks: refresh the labels, but keep the <audio> element (and playback) running.
+        curTracks = tracks;
+        var current = curTracks[curIndex];
+        if (current) {
+          if (curNowTitle) curNowTitle.textContent = trackTitle(current, curIndex);
+          if (curNowArtist) curNowArtist.textContent = current.artist || '';
+        }
+        if (curList) {
+          var rows = curList.querySelectorAll('.aw-audio-trk');
+          for (var i = 0; i < rows.length && i < tracks.length; i += 1) {
+            var nameNode = rows[i].querySelector('.aw-audio-tname');
+            if (nameNode) nameNode.textContent = trackTitle(tracks[i], i);
+            var artistNode = rows[i].querySelector('.aw-audio-tartist');
+            if (artistNode) artistNode.textContent = tracks[i].artist || '';
+          }
+        }
+        return;
+      }
+      curKey = key;
+      if (!tracks.length) {
+        curTracks = [];
+        curAudio = null;
+        curList = null;
+        curCover = null;
+        curNowTitle = null;
+        curNowArtist = null;
+        curErr = null;
+        body.textContent = '';
+        body.appendChild(el('div', 'aw-empty', HINT_NO_AUDIO));
+        return;
+      }
+      build(nextSpec, tracks);
+    }
+
+    paint(spec);
+
+    return {
+      type: 'audio',
+      el: root,
+      canUpdate: function () { return true; },
+      update: function (nextSpec) { paint(nextSpec); },
+      destroy: function () {
+        if (curAudio) {
+          try { curAudio.pause(); curAudio.removeAttribute('src'); curAudio.load(); } catch (e) { /* ignore */ }
+        }
+        curAudio = null;
+      }
+    };
+  }
+
   var STAR_PATH = 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z';
 
   function createRating(spec, state, prev) {
@@ -2336,6 +2876,8 @@
     table: createTable,
     links: createLinks,
     image: createImage,
+    video: createVideo,
+    audio: createAudio,
     rating: createRating,
     steps: createSteps
   };
@@ -2474,6 +3016,8 @@
     normalizeLinks: normalizeLinks,
     normalizeHeatmap: normalizeHeatmap,
     normalizeSteps: normalizeSteps,
+    normalizeVideo: normalizeVideo,
+    normalizeAudio: normalizeAudio,
     resolveAccent: resolveAccent,
     summarize: summarize,
     applyAction: applyAction,

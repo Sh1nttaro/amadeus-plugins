@@ -1705,7 +1705,7 @@ window.__ModuleLoader__.load({
       function onBlockClick(index, e) {
         var target = e.target;
         if (target && target.closest && target.closest("a")) return;
-        if (target && target.closest && target.closest(".aw button,.aw-item,.aw-cbtn")) return;
+        if (target && target.closest && target.closest(".aw button,.aw-item,.aw-cbtn,.aw-video,.aw-audio")) return;
         var check = target && target.closest ? target.closest(".an-check") : null;
         if (check) {
           var li = check.closest ? check.closest("[data-task]") : null;
