@@ -7,10 +7,10 @@ Task manager «как в Jira» и виджеты — карточки, кото
 Один плагин из трёх частей:
 
 - **Host (`lib/index.js`)** — same-origin HTTP-маршруты для страницы и 25 инструментов агенту (14 новых имён `widgets_*` и 11 старых `notes_*` как алиасы); данные лежат в `~/.dsh/storages/amadeus-notes/{tasks,widgets,desktop}.json`, локальные медиафайлы — в `~/.dsh/storages/amadeus-notes/media/`.
-- **Client (`lib/client.js`)** — интерфейс на UI-ките приложения (`@deepseek-ai/dsh-client-ui-primitives` + токены `--dsw-alias-*`):
+- **Client (`lib/client.js`)** — интерфейс на **MUI 7** (React 18 поставляет shell DSH как seed-модуль, MUI/Emotion собраны в бандл esbuild из `src/`); цвета берутся из токенов `--dsw-alias-*` и следуют светлой/тёмной теме приложения:
   - **пункт «Задачи и виджеты»** в сайдбаре сразу под **Plugins** (`sidebar.panellist` → панель `main` с ключом `amadeus-notes`);
   - та же страница доступна карточкой **«Задачи и виджеты»** в разделе **Plugins** (группа Official);
-  - внутри две вкладки — **Задачи** и **Виджеты**.
+  - внутри две вкладки — **Задачи** и **Виджеты**; в шапке — кнопка **«Рабочий стол»**, открывающая шторку закреплённых окон.
 - **Companion (`companion/`)** — отдельное Electron-приложение, которое рисует закреплённые элементы как маленькие окна без рамки на рабочем столе (запускается хостом из того же runtime, что и live2d/live3d).
 
 ## Вкладка «Задачи»
@@ -142,21 +142,43 @@ POST к `/tasks`, `/widgets`, `/desktop` принимает только `applic
 
 **Миграция со старых версий:** при первом чтении `notes.json` (`{ notes: [...] }`) переписывается в `widgets.json` (`{ widgets: [...] }`), а сам `notes.json` сохраняется рядом как `notes.json.migrated`; в `desktop.json` `kind: "note"` заменяется на `"widget"`. Companion тоже читает оба варианта, если запущен раньше хоста.
 
+## Сборка клиента
+
+Исходники интерфейса лежат в `src/` (`main.jsx` — точка входа, `App.jsx`, `tasks.jsx`, `widgets.jsx`, `desktop-drawer.jsx`, `markdown-field.jsx`, `markdown.jsx`, `theme.js`, `styles.js`, `components.jsx`, `utils.js`, `api.js`, `constants.js`). В репозитории уже лежит собранный `lib/client.js`, поэтому DSH и копия профиля работают без сборки; пересобирать нужно только после правок `src/`.
+
+```powershell
+cd amadeus-notes
+npm install          # devDependencies: esbuild, @mui/material, @mui/icons-material, @emotion/*, react, react-dom, jsdom
+npm run build:client # scripts/build-client.mjs -> lib/client.js
+```
+
+`scripts/build-client.mjs` собирает один браузерный CJS-бандл (`format: "cjs"`, `platform: "browser"`, `jsx: "automatic"`) в обёртке `window.__ModuleLoader__.load({ id: "amadeus-notes", factory })`; `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` оставлены внешними — DSH передаёт их в `factory(require)` как seed-модули.
+
+Тема строится в `src/theme.js` из CSS-токенов shell (`--dsw-alias-*` на `body`, значения светлой и тёмной темы продублированы как fallback) и пересобирается при переключении `body[data-ds-dark-theme]` через `MutationObserver`; `CssBaseline` не используется, шрифт наследуется от приложения.
+
+`node_modules/` не коммитится и не копируется в профиль DSH: при синхронизации профиля исключайте его (`/XD node_modules`), а при обновлении копии используйте `/MIR`:
+
+```powershell
+robocopy amadeus-notes "$env:USERPROFILE\.dsh\profiles\desktop\plugins\amadeus-notes" /MIR /XD node_modules
+```
+
 ## Установка в профиль
 
 ```powershell
-# 1) скопировать плагин в профиль (или сделать junction)
-Copy-Item -Recurse amadeus-notes "$env:USERPROFILE\.dsh\profiles\desktop\plugins\amadeus-notes"
+# 1) скопировать плагин в профиль (без node_modules; или сделать junction)
+robocopy amadeus-notes "$env:USERPROFILE\.dsh\profiles\desktop\plugins\amadeus-notes" /MIR /XD node_modules
 # 2) junction в node_modules профиля
 New-Item -ItemType Junction -Path "$env:USERPROFILE\.dsh\profiles\desktop\node_modules\amadeus-notes" -Target "$env:USERPROFILE\.dsh\profiles\desktop\plugins\amadeus-notes"
 ```
 
-В `.dsh/profiles/desktop/package.json`: добавить `"amadeus-notes": "link:./plugins/amadeus-notes"` в `dependencies` и `"amadeus-notes"` в `dsh.profile.bundles`. После перезапуска DSH в сайдбаре (под **Plugins**) появится пункт «Задачи и виджеты», а в разделе **Plugins** — карточка плагина.
+В `.dsh/profiles/desktop/package.json`: добавить `"amadeus-notes": "link:./plugins/amadeus-notes"` в `dependencies` и `"amadeus-notes"` в `dsh.profile.bundles`. После перезапуска DSH в сайдбаре (под **Plugins**) появится пункт «Задачи и виджеты», а в разделе **Plugins** — карточка плагина. Для `robocopy` коды возврата 0–7 — норма (не ошибка).
 
 ## Тесты
 
 ```powershell
-node --test amadeus-notes/test/store.test.mjs amadeus-notes/test/widgets.test.mjs
+cd amadeus-notes
+npm test
+# или: node --test test/store.test.mjs test/widgets.test.mjs test/client-dom.test.cjs
 ```
 
-`test/store.test.mjs` — хранилище, чек-лист (`lib/task-action.js`), связи и циклы, дубликаты, архив, массовые действия, порядок в колонках, медиатека (имена, MIME, список), окна рабочего стола и миграция старых файлов; `test/widgets.test.mjs` — формат ```widget (разбор, клики, действия агента `widgets_action`, примеры, справка агента, локальные медиа-ссылки, рендер Markdown в companion).
+`test/store.test.mjs` — хранилище, чек-лист (`lib/task-action.js`), связи и циклы, дубликаты, архив, массовые действия, порядок в колонках, медиатека (имена, MIME, список), окна рабочего стола и миграция старых файлов; `test/widgets.test.mjs` — формат ```widget (разбор, клики, действия агента `widgets_action`, примеры, справка агента, локальные медиа-ссылки, рендер Markdown в companion); `test/client-dom.test.cjs` — DOM-стенд клиента на jsdom с настоящими React 18 и MUI: вкладка «Задачи» (доска, фильтры, меню карточки, массовые действия, архив, диалог задачи с историей/чек-листом/связями, таблица, шторка «Рабочий стол»), редактор виджетов (живое поле, блоки ```widget, форматирование, чек-листы, меню примеров, автосохранение 650 мс, закрепление, создание/удаление) и медиатека (📎 и drag-and-drop). DOM-тесту нужны установленные devDependencies (`npm install`).
