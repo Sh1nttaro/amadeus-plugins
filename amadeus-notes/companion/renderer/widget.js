@@ -77,6 +77,17 @@
     });
   }
 
+  /** Read-only access to text media files for "document" widgets (CSP blocks fetch file://). */
+  function docRead(url) {
+    return api.readMedia ? api.readMedia(url) : { ok: false, error: 'Документ только для чтения' };
+  }
+
+  /** Click inside a Markdown document: main rewrites the ```widget block in the file. */
+  function docAction(url, blockIndex, action) {
+    if (!api.documentAction) return Promise.resolve({ ok: false, error: 'Документ только для чтения' });
+    return api.documentAction({ url: url, blockIndex: blockIndex, action: action });
+  }
+
   function renderWidget(card, pin, media) {
     var accent = WIDGET_COLORS[card.color] || DEFAULT_ACCENT;
     var sub = [];
@@ -103,6 +114,8 @@
         keyPrefix: 'widget:' + card.id,
         accent: accent,
         media: media,
+        readDocument: docRead,
+        onDocumentAction: docAction,
         onAction: function (action, blockIndex) {
           if (api.action) api.action({ blockIndex: blockIndex, action: action });
         }
@@ -165,7 +178,7 @@
       '</div></div>';
     bind(pin);
     if (desc && Md.hasWidgets && Md.hasWidgets(task.description) && Md.hydrateWidgets) {
-      Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false, media: media });
+      Md.hydrateWidgets(root, { keyPrefix: 'task:' + task.id, accent: accent, interactive: false, media: media, readDocument: docRead });
     }
     var changed = Md.hydrateMermaid(root);
     watchImages();
@@ -180,6 +193,10 @@
     else renderWidget(state.item, widget, state.media);
   }
 
+  // Document widgets load their text (and Mermaid drawings) asynchronously: grow the window then.
+  if (typeof MutationObserver === 'function') {
+    try { new MutationObserver(reportHeight).observe(root, { childList: true, subtree: true }); } catch (e) { /* ignore */ }
+  }
   if (api.onState) api.onState(render);
   if (api.refresh) api.refresh();
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) document.fonts.ready.then(reportHeight);

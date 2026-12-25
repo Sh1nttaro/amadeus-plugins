@@ -15,4 +15,8 @@ contextBridge.exposeInMainWorld('amadeusNotes', {
   refresh: () => ipcRenderer.send('desktop:refresh'),
   // Interactive widget cards: { blockIndex, action } is applied to widgets.json by main.
   action: (payload) => ipcRenderer.send('desktop:action', payload || {}),
+  // Document widgets: read a text file from the media folder and click a ```widget
+  // block inside it ({ url, blockIndex, action }) — main does the file I/O over IPC.
+  readMedia: (url) => ipcRenderer.invoke('media:read', url),
+  documentAction: (payload) => ipcRenderer.invoke('media:action', payload || {}),
 });

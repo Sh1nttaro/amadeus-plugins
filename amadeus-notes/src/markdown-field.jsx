@@ -155,7 +155,7 @@ const FORMAT_ITEMS = [
   { kind: "pre", icon: DataObjectRounded, title: "Блок кода" },
   { kind: "mermaid", icon: AccountTreeRounded, title: "Диаграмма Mermaid" },
   { kind: "widget", icon: WidgetsRounded, title: "Виджет: вставить пример", menu: "widget" },
-  { kind: "attach", icon: AttachFileRounded, title: "Прикрепить файл в медиатеку (картинка, видео, музыка)" },
+  { kind: "attach", icon: AttachFileRounded, title: "Прикрепить файл в медиатеку (медиа, документы, .md, .svg, .pdf…)" },
   { kind: "link", icon: LinkRounded, title: "Ссылка" },
   { kind: "table", icon: TableChartRounded, title: "Таблица" },
   { kind: "hr", icon: HorizontalRuleRounded, title: "Разделитель" },
@@ -174,7 +174,9 @@ function mediaKindOf(name, mime) {
 }
 
 function mediaSnippet(name, mime) {
-  const type = mediaKindOf(name, mime) || "video";
+  // Images, video and audio keep their own types; any other file becomes a document
+  // widget (Markdown, Mermaid, text/code, SVG, PDF, generic download card).
+  const type = mediaKindOf(name, mime) || "document";
   const spec = { type, title: String(name).replace(/\.[A-Za-z0-9]+$/, ""), url: "local:" + name };
   return "```widget\n" + JSON.stringify(spec, null, 2) + "\n```";
 }
@@ -274,10 +276,29 @@ export function MarkdownField(props) {
     props.onChange({ body: joinBlocks(list) });
   }
 
+  /**
+   * A widget click inside a `document` (.md file from the media library): the file
+   * itself is rewritten through POST /amadeus-notes/media/<name>; widgetbox then
+   * redraws the document from the returned body.
+   */
+  function onDocumentAction(url, widgetIndex, action) {
+    const match = /^local:(.+)$/i.exec(String(url || "").trim());
+    const name = match ? match[1].trim() : "";
+    if (!name) return Promise.resolve({ ok: false, error: "Документ только для чтения" });
+    return fetch(API_MEDIA + "/" + encodeURIComponent(name), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "widget-action", block: widgetIndex, action }),
+    }).then((r) => r.json()).then((d) => {
+      if (d && d.ok) return { ok: true, body: d.body };
+      return { ok: false, error: (d && d.error) || "Не удалось изменить файл" };
+    }, (err) => ({ ok: false, error: String((err && err.message) || err) }));
+  }
+
   function onBlockClick(index, e) {
     const target = e.target;
     if (target && target.closest && target.closest("a")) return;
-    if (target && target.closest && target.closest(".aw button,.aw-item,.aw-cbtn,.aw-video,.aw-audio")) return;
+    if (target && target.closest && target.closest(".aw button,.aw-item,.aw-cbtn,.aw-video,.aw-audio,.aw-doc")) return;
     const check = target && target.closest ? target.closest(".an-check") : null;
     if (check) {
       const li = check.closest ? check.closest("[data-task]") : null;
@@ -437,6 +458,7 @@ export function MarkdownField(props) {
         {renderMarkdown(raw, {
           accent,
           onWidgetAction: (widgetIndex, action) => onWidgetAction(index, widgetIndex, action),
+          onDocumentAction,
         })}
       </div>
     );
@@ -538,7 +560,6 @@ export function MarkdownField(props) {
                   ref={fileRef}
                   type="file"
                   multiple
-                  accept="image/*,video/*,audio/*,.mp4,.webm,.mov,.mp3,.wav,.ogg,.flac,.m4a"
                   style={{ display: "none" }}
                   onChange={(e) => {
                     const files = e.target.files;
@@ -627,7 +648,7 @@ export function MarkdownField(props) {
           ? "Файл не прикреплён: " + attach.error
           : attach.busy
             ? "Загрузка файла в медиатеку…"
-            : "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить · клик по виджету — отметить/изменить · 📎 или перетащите файл — медиатека"}
+            : "Клик по блоку — правка Markdown · Enter — следующий блок · Shift+Enter — перенос · Esc — готово · клик по чекбоксу — переключить · клик по виджету — отметить/изменить · 📎 или перетащите файл — медиатека и документы"}
       </div>
     </div>
   );

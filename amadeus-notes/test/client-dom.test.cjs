@@ -365,6 +365,17 @@ function createBackend() {
       const name = decodeURIComponent(headers["x-media-name"] || "file");
       return json({ ok: true, name, url: "local:" + name, size: 123 });
     }
+    if (method === "POST" && target.indexOf("/amadeus-notes/media/") === 0) {
+      const name = decodeURIComponent(target.slice("/amadeus-notes/media/".length));
+      const body = JSON.parse(raw || "{}");
+      calls.push({ route: "media", op: body.op, body, name });
+      return json({
+        ok: true,
+        name,
+        block: body.block,
+        body: '```widget\n{\n  "type": "checklist",\n  "items": [\n    { "text": "Раз", "done": true }\n  ]\n}\n```\n',
+      });
+    }
     if (target === "/amadeus-notes/state") {
       return json({
         ok: true,
@@ -887,7 +898,7 @@ test("widgets tab: media library upload via attach button and drag-and-drop", as
     assert.ok(attachButton, "attach button missing in the format bar");
     const fileInput = q('input[type="file"]');
     assert.ok(fileInput, "hidden file input missing");
-    assert.match(String(fileInput.getAttribute("accept") || ""), /video\//);
+    assert.equal(fileInput.getAttribute("accept"), null, "file input must not restrict file types");
 
     const clip = new w.File(["binary"], "clip 1.mp4", { type: "video/mp4" });
     Object.defineProperty(fileInput, "files", { value: [clip], configurable: true });
@@ -928,6 +939,49 @@ test("widgets tab: media library upload via attach button and drag-and-drop", as
     await flush(40);
     await flush(100);
     assert.ok(app.widgetCalls.some((c) => String(c.source).includes('"url": "local:song.mp3"')), "dropped media widget is not rendered");
+  } finally {
+    await app.unmount();
+  }
+});
+
+test("widgets tab: attaching a document file inserts a document widget and posts document actions", async () => {
+  const app = await mountApp("widgets");
+  try {
+    const fileInput = q('input[type="file"]');
+    assert.ok(fileInput, "hidden file input missing");
+    assert.equal(fileInput.getAttribute("accept"), null, "file input must not restrict file types");
+
+    const doc = new w.File(["# Заметки\n\n- [ ] Раз"], "notes.md", { type: "text/markdown" });
+    Object.defineProperty(fileInput, "files", { value: [doc], configurable: true });
+    await act(async () => { fileInput.dispatchEvent(new w.Event("change", { bubbles: true })); });
+    await flush(80);
+    const textarea = q("textarea");
+    assert.ok(textarea, "document upload must activate the inserted block");
+    assert.match(textarea.value, /"type": "document"/);
+    assert.match(textarea.value, /"url": "local:notes\.md"/);
+    await pressEscape(textarea);
+    await flush(40);
+    await flush(100);
+
+    const call = app.widgetCalls.filter((c) => String(c.source).includes('"type": "document"')).pop();
+    assert.ok(call, "document widget is not rendered");
+    assert.equal(typeof call.opts.onDocumentAction, "function");
+    assert.match(String(call.opts.mermaidSrc || ""), /mermaid\.min\.js$/);
+
+    // a click inside a widget nested in the .md file rewrites that file through the media route
+    const res = await call.opts.onDocumentAction("local:notes.md", 0, { type: "toggle", index: 0 });
+    assert.equal(res.ok, true);
+    assert.match(res.body, /"done": true/);
+    const post = app.backend.requests.filter((r) => r.url === "/amadeus-notes/media/notes.md" && r.method === "POST").pop();
+    assert.ok(post, "document action POST missing");
+    assert.equal(post.headers["content-type"], "application/json");
+    assert.deepEqual(JSON.parse(post.body), { op: "widget-action", block: 0, action: { type: "toggle", index: 0 } });
+    assert.ok(app.backend.calls.some((c) => c.route === "media" && c.op === "widget-action"));
+
+    // remote documents are read-only
+    const readOnly = await call.opts.onDocumentAction("https://example.com/notes.md", 0, { type: "toggle", index: 0 });
+    assert.equal(readOnly.ok, false);
+    assert.match(readOnly.error, /только для чтения/);
   } finally {
     await app.unmount();
   }

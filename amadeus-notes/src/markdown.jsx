@@ -114,12 +114,14 @@ export function loadWidgetExamples() {
 }
 
 /** One ```widget block: draws the card, sends clicks back through onAction. */
-export function WidgetCard({ source, onAction, accent, interactive }) {
+export function WidgetCard({ source, onAction, onDocumentAction, accent, interactive }) {
   const hostRef = useRef(null);
   const sourceRef = useRef(source || "");
   sourceRef.current = source || "";
   const actionRef = useRef(onAction);
   actionRef.current = onAction;
+  const docActionRef = useRef(onDocumentAction);
+  docActionRef.current = onDocumentAction;
   const interactiveRef = useRef(interactive !== false);
   interactiveRef.current = interactive !== false;
   const accentRef = useRef(accent);
@@ -131,7 +133,13 @@ export function WidgetCard({ source, onAction, accent, interactive }) {
     interactive: interactiveRef.current,
     // local:<name> media is served by the plugin route; raw file paths stay desktop-only.
     media: { base: API_MEDIA + "/", files: false },
+    // Diagrams inside Markdown documents load the same vendored mermaid as the page.
+    mermaidSrc: MERMAID_SRC,
     onAction: (action) => { if (actionRef.current) actionRef.current(action); },
+    onDocumentAction: (url, blockIndex, action) => {
+      if (!docActionRef.current) return Promise.resolve({ ok: false, error: "Документ только для чтения" });
+      return docActionRef.current(url, blockIndex, action);
+    },
   });
 
   useEffect(() => {
@@ -243,6 +251,7 @@ export function renderMarkdown(source, opts) {
             accent={opts && opts.accent ? opts.accent : undefined}
             interactive={!!(opts && opts.onWidgetAction)}
             onAction={opts && opts.onWidgetAction ? (action) => opts.onWidgetAction(wIndex, action) : null}
+            onDocumentAction={opts && opts.onDocumentAction ? opts.onDocumentAction : null}
           />
         );
       } else {

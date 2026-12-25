@@ -30,6 +30,9 @@ const WidgetBox = require(path.join(RENDERER_DIR, 'widgetbox.js'));
 const MIN_H = 72;
 const MAX_H = 560;
 const POLL_MS = 600;
+// Text documents (Markdown notes, Mermaid, logs…) a "document" widget shows / edits.
+const DOC_TEXT_MAX = 2 * 1024 * 1024;
+const DOC_TEXT_EXT = /\.(md|markdown|mmd|mermaid|txt|text|log|json|jsonc|csv|tsv|ya?ml|xml|html?|ini|cfg|conf|toml|env|css|scss|less|js|mjs|cjs|jsx|tsx?|py|rb|go|rs|java|kt|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1|bat|cmd|sql|graphql|gql|vue|svelte)$/i;
 const DEBUG = !!process.env.AMADEUS_NOTES_DEBUG;
 const dbg = (msg) => { if (DEBUG) process.stderr.write('[notes-desktop] ' + msg + '\n'); };
 
@@ -123,6 +126,57 @@ function applyWidgetAction(pin, payload) {
   if (!result.changed) return false;
   widgets[index] = Object.assign({}, widget, { body: result.body, updated: new Date().toISOString() });
   return writeWidgetsData(data);
+}
+
+// ---------------------------------------------------------------- documents
+// A "document" widget reads a media file: the window is file:// with a CSP that
+// blocks fetch(), so the text is read over IPC by main. Only "local:<name>" text
+// files inside <DIR>/media are readable/writable — never arbitrary paths.
+function documentFile(url) {
+  if (!MEDIA_DIR) return '';
+  const m = /^local:(.+)$/i.exec(String(url || '').trim());
+  const name = m ? m[1].trim() : '';
+  if (!name || name.length > 160) return '';
+  if (/[\\/\x00-\x1f]/.test(name)) return '';
+  if (name.charAt(0) === '.' || name.indexOf('..') >= 0) return '';
+  if (!DOC_TEXT_EXT.test(name)) return '';
+  return path.join(MEDIA_DIR, name);
+}
+
+function readDocumentText(url) {
+  const file = documentFile(url);
+  if (!file) return { ok: false, error: 'Документ только для чтения' };
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) return { ok: false, error: 'Файл не найден' };
+    if (stat.size > DOC_TEXT_MAX) return { ok: false, error: 'Файл больше 2 МБ' };
+    return { ok: true, text: fs.readFileSync(file, 'utf8') };
+  } catch (e) {
+    return { ok: false, error: 'Файл не найден: ' + path.basename(file) };
+  }
+}
+
+/** Clicks a ```widget block inside a Markdown document and writes the file back atomically. */
+function applyDocumentAction(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  const file = documentFile(p.url);
+  if (!file) return { ok: false, error: 'Документ только для чтения' };
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile()) return { ok: false, error: 'Файл не найден' };
+    if (stat.size > DOC_TEXT_MAX) return { ok: false, error: 'Файл больше 2 МБ' };
+    const text = fs.readFileSync(file, 'utf8');
+    const blockIndex = p.blockIndex != null ? p.blockIndex : p.block;
+    const result = WidgetBox.applyActionToBody(text, blockIndex, p.action);
+    if (!result.changed) return { ok: false, error: 'Блок не изменился' };
+    if (Buffer.byteLength(result.body, 'utf8') > DOC_TEXT_MAX) return { ok: false, error: 'Файл больше 2 МБ' };
+    const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp';
+    fs.writeFileSync(tmp, result.body, 'utf8');
+    fs.renameSync(tmp, file);
+    return { ok: true, body: result.body };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
 }
 
 /** Changes a single widget on disk without clobbering concurrent edits from the plugin. */
@@ -313,6 +367,10 @@ function registerIpc() {
     dbg('action ' + found.id + ' ' + JSON.stringify(payload.action));
     sendState(found.id, widget, readItems(), true);
   });
+
+  // "document" widget: read a text media file, and rewrite a ```widget block in it.
+  ipcMain.handle('media:read', (_e, url) => readDocumentText(url));
+  ipcMain.handle('media:action', (_e, payload) => applyDocumentAction(payload));
 }
 
 function sendState(id, widget, items, force) {

@@ -56,6 +56,7 @@ test('every widget example is a valid block of its declared type', () => {
   assert.deepEqual(WIDGET_TYPES, [
     'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
     'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps',
+    'document',
   ]);
   assert.equal(WIDGET_EXAMPLES.length, WIDGET_TYPES.length);
   assert.deepEqual(WIDGET_EXAMPLES.map((example) => example.type), WIDGET_TYPES);
@@ -336,6 +337,73 @@ test('media refs: local: names, file paths and per-host resolution', () => {
   assert.equal(WidgetBox.toFileUrl('\\\\srv\\share\\x.mp4'), 'file://srv/share/x.mp4');
   assert.equal(WidgetBox.toFileUrl('nope'), '');
   assert.equal(WidgetBox.localMediaName('local:a b.mp3'), 'a b.mp3');
+});
+
+test('documents: file kinds, limits and normalizing the document widget spec', () => {
+  const kind = (url) => WidgetBox.documentKindOf(url);
+  assert.equal(kind('local:notes.md'), 'markdown');
+  assert.equal(kind('local:README.MARKDOWN'), 'markdown');
+  assert.equal(kind('local:flow.mmd'), 'mermaid');
+  assert.equal(kind('local:flow.mermaid'), 'mermaid');
+  assert.equal(kind('local:pic.svg'), 'image');
+  assert.equal(kind('local:photo.jpg'), 'image');
+  assert.equal(kind('local:diagram.png?v=2'), 'image');
+  assert.equal(kind('local:app.log'), 'code');
+  assert.equal(kind('local:data.json'), 'code');
+  assert.equal(kind('local:script.py'), 'code');
+  assert.equal(kind('local:doc.pdf'), 'pdf');
+  assert.equal(kind('local:archive.zip'), 'file');
+  assert.equal(kind('local:noext'), 'file');
+  assert.equal(kind('https://example.com/notes.md'), 'markdown');
+  assert.equal(kind('https://example.com/file.pdf#page=2'), 'pdf');
+  assert.equal(kind('data:image/png;base64,AAAA'), 'image');
+  assert.equal(WidgetBox.documentExtension('local:a.tar.gz'), 'gz');
+
+  const nd = (spec) => WidgetBox.normalizeDocument(spec);
+  assert.deepEqual(nd({ url: 'local:notes.md' }), {
+    url: 'local:notes.md',
+    kind: 'markdown',
+    maxHeight: 420,
+    source: { kind: 'local', name: 'notes.md', src: 'local:notes.md' },
+  });
+  assert.equal(nd({ src: 'https://example.com/flow.mmd', maxHeight: 9999 }).kind, 'mermaid');
+  assert.equal(nd({ src: 'https://example.com/flow.mmd', maxHeight: 9999 }).maxHeight, 2000);
+  assert.equal(nd({ url: 'local:notes.md', maxHeight: 10 }).maxHeight, 120);
+  assert.equal(nd({ url: 'javascript:alert(1)' }).url, '');
+  assert.equal(nd({ url: 'local:../secret.md' }).url, '');
+  assert.equal(nd({}).url, '');
+  assert.equal(nd(null).kind, '');
+  assert.deepEqual(nd({ url: 'data:image/png;base64,AAAA' }), {
+    url: 'data:image/png;base64,AAAA', kind: 'image', maxHeight: 420,
+  });
+});
+
+test('widgets_action finds blocks inside a Markdown document among mermaid fences', () => {
+  const body = [
+    '# Заметки',
+    '',
+    '```mermaid',
+    'graph TD',
+    '  A --> B',
+    '```',
+    '',
+    '```widget',
+    JSON.stringify({ type: 'checklist', title: 'Дела', items: [{ text: 'Раз', done: false }] }, null, 2),
+    '```',
+    '',
+    '```widget',
+    JSON.stringify({ type: 'counter', title: 'Счёт', value: 1 }, null, 2),
+    '```',
+  ].join('\n');
+  assert.deepEqual(summarizeBlocks(WidgetBox, body).map((b) => b.type), ['checklist', 'counter']);
+  const res = applyWidgetAction(WidgetBox, body, 1, { type: 'inc', delta: 2 });
+  assert.equal(res.ok, true);
+  assert.equal(parseSpec(widgetSources(res.body)[1]).spec.value, 3);
+  assert.ok(res.body.includes('graph TD'), 'mermaid source must stay untouched');
+  const bad = applyWidgetAction(WidgetBox, body, 5, { type: 'inc', delta: 1 });
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /Блок 5 не найден/);
+  assert.equal(bad.blocks.length, 2);
 });
 
 test('rating "set" action writes the value and clamps to min/max', () => {

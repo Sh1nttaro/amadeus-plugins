@@ -6,6 +6,7 @@
 export const WIDGET_TYPES = [
   'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
   'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps',
+  'document',
 ];
 
 export const WIDGET_EXAMPLES = [
@@ -297,6 +298,17 @@ export const WIDGET_EXAMPLES = [
       ],
     },
   },
+  {
+    type: 'document',
+    name: 'Документ',
+    hint: 'Файл из медиатеки: Markdown, Mermaid, текст/код, SVG, PDF или ссылка',
+    spec: {
+      type: 'document',
+      title: 'Заметки',
+      url: 'local:notes.md',
+      maxHeight: 420,
+    },
+  },
 ];
 
 /** The ```widget block for an example, ready to paste into a widget body. */
@@ -343,9 +355,10 @@ function guideHeader() {
     '- image — url (или src): https://…, data:image/… или local:имя.png; caption, alt, href (ссылка по клику)',
     '- video — url (или src): ссылка YouTube / Vimeo / Rutube / VK Видео / Ok.ru / Дзен, прямой файл .mp4/.webm/.ogv/.mov или local:имя.mp4; poster, caption, ratio ("16:9"), loop, muted, autoplay (всегда без звука), start (секунды), embed (явный iframe-URL с разрешённого хоста), file (true — считать url файлом)',
     '- audio — url (или src) — один трек, или items/tracks: [{ "title": "…", "artist": "…", "url": "https://….mp3", "cover"?: "https://…" }] — плейлист (mp3/ogg/wav/m4a/…, поток или local:имя.mp3); title, artist, cover, loop (повторять плейлист)',
+    '- document — url (или src): файл из медиатеки local:имя.md / .mmd / .txt / .json / .svg / .pdf … или https://…; файл показывается по типу: .md/.markdown — Markdown с диаграммами и вложенными блоками ```widget (их можно нажимать — меняется сам файл в медиатеке), .mmd/.mermaid — диаграмма, .svg и картинки — изображение, .txt/.log/.json/.csv/.yml/.xml и код — блок кода, .pdf — ссылка-карточка, остальное — карточка файла со «Скачать»; title, caption, maxHeight (420)',
     '',
     'Локальные медиафайлы:',
-    '- local:<имя> — файл из медиатеки плагина (папка ~/.dsh/storages/amadeus-notes/media/). В редакторе это кнопка 📎 или перетаскивание файла: файл загружается в медиатеку и в тело вставляется готовый блок ```widget с "url": "local:<имя>". Работает и в DSH, и в окне на рабочем столе.',
+    '- local:<имя> — файл из медиатеки плагина (папка ~/.dsh/storages/amadeus-notes/media/). В редакторе это кнопка 📎 или перетаскивание файла: файл загружается в медиатеку и в тело вставляется готовый блок ```widget с "url": "local:<имя>" — картинки, видео и аудио получают свои типы (image/video/audio), остальные файлы — тип document (.md, .mermaid, .txt, .json, .svg, .pdf, код…). Работает в DSH, в окне на рабочем столе и с телефона.',
     '- В окне на рабочем столе можно указать и обычный локальный путь ("url": "C:\\\\видео\\\\клип.mp4" или "file:///C:/видео/клип.mp4"); в DSH такая карточка покажет подсказку. Ссылки file:// из DSH намеренно не читаются.',
     '- rating — value, max (5), min (0), label (клик по звезде ставит оценку)',
     '- steps — items: [{ "text": "...", "status": "done"|"active"|"todo" }], active (номер текущего шага с 0)',

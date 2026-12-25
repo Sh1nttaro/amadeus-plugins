@@ -1,7 +1,7 @@
 // amadeus-notes widget box: turns a ```widget fenced block inside a widget card
 // into a small interactive visual (progress, checklist, counter, countdown, bars,
 // stat, quote) or a display of some data (line, pie, gauge, heatmap, clock, table,
-// links, image, video, audio, rating, steps). One renderer for both places a widget is shown:
+// links, image, video, audio, rating, steps, document). One renderer for both places a widget is shown:
 // the live field in DSH (served at /amadeus-notes/assets/widgetbox.js) and the
 // desktop companion.
 //
@@ -20,7 +20,7 @@
 
   var TYPES = [
     'progress', 'checklist', 'counter', 'countdown', 'bars', 'stat', 'quote',
-    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps'
+    'line', 'pie', 'gauge', 'heatmap', 'clock', 'table', 'links', 'image', 'video', 'audio', 'rating', 'steps', 'document'
   ];
   var ACCENTS = { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#06b6d4', green: '#22c55e', amber: '#f59e0b', rose: '#f43f5e' };
   var DEFAULT_ACCENT = '#4d6bfe';
@@ -439,6 +439,63 @@
     return { url: '', state: 'companion' };
   }
 
+  // ---------------------------------------------------------------- document helpers
+  // A "document" widget shows a file from the media library (local:<name>) or an
+  // http(s) URL: Markdown (with mermaid + nested ```widget blocks), a Mermaid diagram,
+  // an image, a text/code block, a PDF link or a generic file card. The kind comes
+  // from the file extension, so one <input type=file> can attach any file.
+  var DOC_TEXT_MAX = 2 * 1024 * 1024;
+  var DOC_DEFAULT_MAX_HEIGHT = 420;
+  var DOC_MARKDOWN_RE = /^(md|markdown)$/i;
+  var DOC_MERMAID_RE = /^(mmd|mermaid)$/i;
+  var DOC_PDF_RE = /^pdf$/i;
+  var DOC_IMAGE_RE = /^(png|jpe?g|gif|webp|avif|bmp|svg|ico)$/i;
+  var DOC_TEXT_RE = /^(txt|log|text|json|jsonc|csv|tsv|ya?ml|xml|html?|ini|cfg|conf|toml|env|css|scss|less|js|mjs|cjs|jsx|tsx?|py|rb|go|rs|java|kt|c|h|cc|cpp|hpp|cs|php|sh|bash|zsh|ps1|bat|cmd|sql|graphql|gql|vue|svelte)$/i;
+
+  /** Lower-case extension of a file ref (local:name, URL, path), '' when there is none. */
+  function documentExtension(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return '';
+    s = s.replace(/[?#].*$/, '').replace(/\\/g, '/');
+    var base = s.slice(s.lastIndexOf('/') + 1);
+    var dot = base.lastIndexOf('.');
+    if (dot <= 0 || dot === base.length - 1) return '';
+    return base.slice(dot + 1).toLowerCase();
+  }
+
+  /**
+   * How a document is displayed:
+   *   'markdown' | 'mermaid' | 'image' | 'code' | 'pdf' | 'file'
+   */
+  function documentKindOf(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (/^data:image\//i.test(s)) return 'image';
+    var ext = documentExtension(s);
+    if (!ext) return 'file';
+    if (DOC_MARKDOWN_RE.test(ext)) return 'markdown';
+    if (DOC_MERMAID_RE.test(ext)) return 'mermaid';
+    if (DOC_IMAGE_RE.test(ext)) return 'image';
+    if (DOC_PDF_RE.test(ext)) return 'pdf';
+    if (DOC_TEXT_RE.test(ext)) return 'code';
+    return 'file';
+  }
+
+  /** Normalised document spec: { url, kind, maxHeight, source? } (source = classifyMediaSrc). */
+  function normalizeDocument(spec) {
+    var src = spec && typeof spec === 'object' ? spec : {};
+    var raw = src.url != null ? src.url : src.src != null ? src.src : src.file != null ? src.file : '';
+    var url = typeof raw === 'string' ? raw.trim() : '';
+    var maxRaw = finiteNumber(src.maxHeight);
+    var maxHeight = maxRaw !== null && maxRaw > 0
+      ? Math.min(2000, Math.max(120, Math.round(maxRaw)))
+      : DOC_DEFAULT_MAX_HEIGHT;
+    if (!url) return { url: '', kind: '', maxHeight: maxHeight };
+    if (/^data:image\//i.test(url)) return { url: url, kind: 'image', maxHeight: maxHeight };
+    var info = classifyMediaSrc(url);
+    if (!info.kind) return { url: '', kind: '', maxHeight: maxHeight };
+    return { url: url, kind: documentKindOf(url), maxHeight: maxHeight, source: info };
+  }
+
   function hostAllowed(host, list) {
     var h = String(host || '').toLowerCase().replace(/^www\./, '');
     if (!h) return false;
@@ -747,6 +804,121 @@
     return setTimeout(fn, 16);
   }
 
+  // ---------------------------------------------------------------- mermaid (documents)
+  var mermaidLoading = null;
+  var mermaidInited = false;
+  var mermaidSeq = 0;
+
+  function wantsDark() {
+    try {
+      if (document.body && document.body.hasAttribute && document.body.hasAttribute('data-ds-dark-theme')) return true;
+    } catch (e) { /* ignore */ }
+    try {
+      if (document.documentElement && document.documentElement.getAttribute && document.documentElement.getAttribute('data-an-dark') === 'true') return true;
+    } catch (e) { /* ignore */ }
+    try { return !!(global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e2) { /* ignore */ }
+    return false;
+  }
+
+  function initMermaid() {
+    if (mermaidInited || !global.mermaid || typeof global.mermaid.initialize !== 'function') return;
+    try {
+      global.mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: wantsDark() ? 'dark' : 'default',
+        fontFamily: 'inherit',
+        themeVariables: { background: 'transparent' }
+      });
+      mermaidInited = true;
+    } catch (e) { /* retry next time */ }
+  }
+
+  /**
+   * Mermaid for diagrams inside a Markdown document. The desktop window already
+   * loads vendor/mermaid.min.js; DSH/mobile pass opts.mermaidSrc to lazy-load it.
+   */
+  function ensureMermaid(src) {
+    if (global.mermaid && typeof global.mermaid.render === 'function') {
+      initMermaid();
+      return Promise.resolve(global.mermaid);
+    }
+    if (mermaidLoading) return mermaidLoading;
+    var link = typeof src === 'string' ? src.trim() : '';
+    if (!link || !hasDom()) return Promise.reject(new Error('mermaid недоступен'));
+    mermaidLoading = new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.src = link;
+      script.async = true;
+      script.dataset.pluginAsset = 'amadeus-notes-mermaid';
+      script.onload = function () {
+        try {
+          if (!global.mermaid || typeof global.mermaid.render !== 'function') throw new Error('mermaid не загрузился');
+          initMermaid();
+          resolve(global.mermaid);
+        } catch (e) { mermaidLoading = null; reject(e); }
+      };
+      script.onerror = function () { mermaidLoading = null; reject(new Error('Не удалось загрузить mermaid')); };
+      document.head.appendChild(script);
+    });
+    return mermaidLoading;
+  }
+
+  function removeStrayMermaid(id) {
+    try {
+      for (var k = 0; k < 2; k += 1) {
+        var stray = document.getElementById((k ? 'd' : '') + id);
+        if (stray && stray.parentNode) stray.parentNode.removeChild(stray);
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  /** Draws every .aw-doc-mermaid block under `root` that has not been drawn yet. */
+  function renderMermaidBlocks(root, opts) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    var nodes = root.querySelectorAll('.aw-doc-mermaid:not([data-done])');
+    if (!nodes.length) return;
+    var list = [];
+    for (var i = 0; i < nodes.length; i += 1) list.push(nodes[i]);
+    ensureMermaid(opts && opts.mermaidSrc).then(function (mermaid) {
+      var chain = Promise.resolve();
+      list.forEach(function (node) {
+        chain = chain.then(function () {
+          if (node.getAttribute('data-done')) return;
+          node.setAttribute('data-done', '1');
+          var srcNode = node.querySelector('.aw-doc-mermaid-src');
+          var text = (srcNode ? srcNode.textContent : '').trim();
+          if (!text) {
+            node.classList.add('is-error');
+            node.appendChild(el('div', 'aw-doc-mermaid-msg', 'Пустая диаграмма'));
+            return;
+          }
+          var id = 'aw-mmd-' + (++mermaidSeq) + '-' + Date.now();
+          return mermaid.render(id, text).then(function (res) {
+            var svg = res && res.svg ? res.svg : '';
+            if (!svg) throw new Error('пустая диаграмма');
+            node.innerHTML = svg;
+            node.classList.add('is-drawn');
+          }).catch(function (e) {
+            removeStrayMermaid(id);
+            node.classList.add('is-error');
+            var msg = el('div', 'aw-doc-mermaid-msg', 'Mermaid: ' + String((e && e.message) || e).split('\n')[0]);
+            node.appendChild(msg);
+          });
+        });
+      });
+      return chain;
+    }, function () {
+      for (var j = 0; j < list.length; j += 1) {
+        var node = list[j];
+        if (node.getAttribute('data-done')) continue;
+        node.setAttribute('data-done', '1');
+        node.classList.add('is-error');
+        node.appendChild(el('div', 'aw-doc-mermaid-msg', 'Не удалось загрузить Mermaid'));
+      }
+    });
+  }
+
   function fmtNum(value) {
     var n = Number(value);
     if (!Number.isFinite(n)) return String(value == null ? '' : value);
@@ -897,6 +1069,7 @@
     return box;
   }
   var HINT_NO_STEPS = 'Добавьте шаги: "items": [{ "text": "Первый шаг", "status": "done" }]';
+  var HINT_NO_DOCUMENT = 'Укажите файл: "url": "local:notes.md" или "url": "https://…/файл.md" (поддерживаются .md, .mmd, .svg, .txt, .json, .pdf и другие файлы)';
 
   // Colour palette for pie slices: derived from the accent via colour-mix so it
   // follows the theme. Custom item colors are applied inline and win over this.
@@ -1133,6 +1306,57 @@
     '.aw-audio-tartist{font-size:11px;line-height:1.3;color:var(--aw-muted,#8b909e);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.aw-audio-err{font-size:11.5px;color:#dc2626}',
     '.aw-audio-err:empty{display:none}',
+    // document
+    '.aw-doc-body{display:flex;flex-direction:column;gap:8px}',
+    '.aw-doc-note{font-size:12px;line-height:1.45;color:var(--aw-muted,#8b909e);padding:4px 0}',
+    '.aw-doc-error{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:12px;border:.5px dashed color-mix(in srgb,#dc2626 34%,transparent);background:color-mix(in srgb,#dc2626 5%,var(--aw-panel,#fff))}',
+    '.aw-doc-error-title{font-size:12.5px;font-weight:650;color:#dc2626}',
+    '.aw-doc-error-msg{font-size:11.5px;color:var(--aw-ink2,#4a4f5e);overflow-wrap:anywhere}',
+    '.aw-doc-scroll{overflow:auto;max-height:420px;border-radius:12px;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 16%,var(--aw-line,rgba(15,17,21,.10)));background:color-mix(in srgb,var(--aw-panel,#fff) 92%,var(--aw-a,#4d6bfe));-webkit-overflow-scrolling:touch}',
+    '.aw-doc-content{padding:12px 14px;font-size:12.5px;line-height:1.55;color:var(--aw-ink,#15171c);overflow-wrap:anywhere}',
+    '.aw-doc-content>:first-child{margin-top:0}',
+    '.aw-doc-content>:last-child{margin-bottom:0}',
+    '.aw-doc-content h1{font-size:17px;font-weight:700;line-height:1.3;margin:14px 0 8px;padding-bottom:5px;border-bottom:.5px solid var(--aw-line,rgba(15,17,21,.10))}',
+    '.aw-doc-content h2{font-size:15px;font-weight:680;line-height:1.3;margin:14px 0 7px}',
+    '.aw-doc-content h3{font-size:13.5px;font-weight:650;line-height:1.35;margin:12px 0 6px}',
+    '.aw-doc-content h4{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--aw-muted,#8b909e);margin:12px 0 6px}',
+    '.aw-doc-content p{margin:0 0 9px}',
+    '.aw-doc-content ul,.aw-doc-content ol{margin:0 0 9px;padding-left:20px}',
+    '.aw-doc-content li{margin:2px 0}',
+    '.aw-doc-content a{color:var(--aw-a,#4d6bfe);text-decoration:none}',
+    '.aw-doc-content a:hover{text-decoration:underline}',
+    '.aw-doc-content code{padding:1px 5px;border-radius:5px;background:var(--aw-chip,rgba(15,17,21,.055));font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px}',
+    '.aw-doc-code{margin:0 0 9px;padding:10px 12px;border-radius:10px;background:var(--aw-chip,rgba(15,17,21,.055));font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre;overflow:auto;max-width:100%}',
+    '.aw-doc-code code{padding:0;border-radius:0;background:transparent;font-size:inherit}',
+    '.aw-doc-content>pre.aw-doc-code{margin:0}',
+    '.aw-doc-content blockquote{margin:0 0 9px;padding:2px 0 2px 11px;border-left:3px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 45%,transparent);color:var(--aw-ink2,#4a4f5e)}',
+    '.aw-doc-content hr{border:none;border-top:.5px solid var(--aw-line,rgba(15,17,21,.10));margin:12px 0}',
+    '.aw-doc-table-wrap{overflow-x:auto;margin:0 0 9px}',
+    '.aw-doc-content table{width:100%;border-collapse:collapse;font-size:12px}',
+    '.aw-doc-content th{text-align:left;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--aw-muted,#8b909e);padding:3px 8px 6px;border-bottom:.5px solid var(--aw-line,rgba(15,17,21,.10));white-space:nowrap}',
+    '.aw-doc-content td{padding:6px 8px;border-bottom:.5px solid color-mix(in srgb,var(--aw-line,rgba(15,17,21,.10)) 70%,transparent);vertical-align:top}',
+    '.aw-doc-content tr:last-child td{border-bottom:none}',
+    '.aw-doc-task{display:flex;align-items:flex-start;gap:7px;list-style:none;margin-left:-16px}',
+    '.aw-doc-check{flex:none;width:15px;height:15px;margin-top:1px;border-radius:4px;border:1.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 55%,var(--aw-muted,#8b909e));display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;line-height:1;color:#fff}',
+    '.aw-doc-task.is-done .aw-doc-check{background:var(--aw-a,#4d6bfe);border-color:var(--aw-a,#4d6bfe)}',
+    '.aw-doc-task.is-done>span:last-child{color:var(--aw-muted,#8b909e);text-decoration:line-through}',
+    '.aw-doc-img{display:block;max-width:100%;height:auto;border-radius:8px}',
+    '.aw-doc-mermaid{overflow-x:auto;margin:8px 0;padding:6px 0}',
+    '.aw-doc-mermaid svg{display:block;max-width:100%;height:auto;margin:0 auto}',
+    '.aw-doc-mermaid-src{margin:0;padding:10px 12px;border-radius:10px;background:var(--aw-chip,rgba(15,17,21,.055));font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}',
+    '.aw-doc-mermaid-msg{margin-top:6px;font-size:11px;color:var(--aw-muted,#8b909e)}',
+    '.aw-doc-widget{margin:8px 0}',
+    '.aw-doc-scroll .aw{margin:8px 0}',
+    '.aw-doc-image{display:flex;flex-direction:column;gap:6px}',
+    '.aw-doc-image .aw-doc-img{width:100%;max-height:420px;object-fit:contain;border-radius:12px;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 16%,var(--aw-line,rgba(15,17,21,.10)))}',
+    '.aw-doc-file{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 20%,var(--aw-line,rgba(15,17,21,.10)));background:color-mix(in srgb,var(--aw-a,#4d6bfe) 6%,var(--aw-panel,#fff))}',
+    '.aw-doc-file-meta{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}',
+    '.aw-doc-file-name{font-size:12.5px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}',
+    '.aw-doc-file-kind{font-size:10.5px;color:var(--aw-muted,#8b909e)}',
+    '.aw-doc-dl{flex:none;display:inline-flex;align-items:center;padding:5px 10px;border-radius:9px;border:.5px solid color-mix(in srgb,var(--aw-a,#4d6bfe) 34%,transparent);background:color-mix(in srgb,var(--aw-a,#4d6bfe) 12%,var(--aw-panel,#fff));color:var(--aw-a,#4d6bfe);font-size:11.5px;font-weight:650;text-decoration:none;white-space:nowrap}',
+    '.aw-doc-dl:hover{background:color-mix(in srgb,var(--aw-a,#4d6bfe) 20%,var(--aw-panel,#fff))}',
+    '.aw-doc-cap{font-size:11.5px;color:var(--aw-muted,#8b909e);line-height:1.4;overflow-wrap:anywhere}',
+    '.aw-doc-cap:empty{display:none}',
     // rating
     '.aw-rating-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
     '.aw-rating-stars{display:flex;align-items:center;gap:2px;margin-left:-5px}',
@@ -2876,6 +3100,484 @@
     };
   }
 
+  // ---------------------------------------------------------------- document (Markdown → DOM)
+  // Small ES5 Markdown renderer that builds DOM nodes directly (no innerHTML): text
+  // stays escaped by construction. Mermaid fences and nested ```widget blocks become
+  // placeholders drawn after the content is in the document.
+  var DOC_INLINE_PATTERN = '`([^`\\n]+)`|!\\[([^\\]\\n]*)\\]\\((https?:\\/\\/[^)\\s]+|data:image\\/[^)\\s]+)\\)|\\*\\*([^*\\n]+)\\*\\*|__([^_\\n]+)__|~~([^~\\n]+)~~|\\*([^*\\n]+)\\*|_([^_\\n]+)_|\\[([^\\]\\n]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)';
+
+  function docInline(parent, text) {
+    var source = String(text == null ? '' : text);
+    var re = new RegExp(DOC_INLINE_PATTERN, 'g');
+    var last = 0;
+    var m;
+    while ((m = re.exec(source)) !== null) {
+      if (m.index > last) parent.appendChild(document.createTextNode(source.slice(last, m.index)));
+      if (m[1] !== undefined) {
+        parent.appendChild(el('code', '', m[1]));
+      } else if (m[2] !== undefined) {
+        var img = el('img', 'aw-doc-img');
+        img.setAttribute('src', m[3]);
+        img.setAttribute('alt', m[2]);
+        img.setAttribute('loading', 'lazy');
+        parent.appendChild(img);
+      } else if (m[4] !== undefined) {
+        var strong = el('strong');
+        docInline(strong, m[4]);
+        parent.appendChild(strong);
+      } else if (m[5] !== undefined) {
+        var strong2 = el('strong');
+        docInline(strong2, m[5]);
+        parent.appendChild(strong2);
+      } else if (m[6] !== undefined) {
+        var del = el('del');
+        docInline(del, m[6]);
+        parent.appendChild(del);
+      } else if (m[7] !== undefined) {
+        var em = el('em');
+        docInline(em, m[7]);
+        parent.appendChild(em);
+      } else if (m[8] !== undefined) {
+        var em2 = el('em');
+        docInline(em2, m[8]);
+        parent.appendChild(em2);
+      } else if (m[9] !== undefined) {
+        var link = el('a');
+        link.setAttribute('href', m[10]);
+        link.setAttribute('target', '_blank');
+        link.setAttribute('rel', 'noopener noreferrer');
+        docInline(link, m[9]);
+        parent.appendChild(link);
+      }
+      last = re.lastIndex;
+    }
+    if (last < source.length) parent.appendChild(document.createTextNode(source.slice(last)));
+  }
+
+  function docSplitTableRow(line) {
+    var trimmed = String(line).trim();
+    if (trimmed.charAt(0) === '|') trimmed = trimmed.slice(1);
+    if (trimmed.charAt(trimmed.length - 1) === '|') trimmed = trimmed.slice(0, -1);
+    return trimmed.split('|').map(function (cell) { return cell.trim(); });
+  }
+
+  function docMermaidBlock(text) {
+    var wrap = el('div', 'aw-doc-mermaid');
+    var pre = el('pre', 'aw-doc-mermaid-src');
+    var code = el('code');
+    code.textContent = String(text == null ? '' : text);
+    pre.appendChild(code);
+    wrap.appendChild(pre);
+    return wrap;
+  }
+
+  function docWidgetPlaceholder(codeLines) {
+    var node = el('div', 'md-widget aw-doc-widget');
+    node.setAttribute('data-src', '```widget\n' + codeLines.join('\n') + '\n```');
+    return node;
+  }
+
+  /** Markdown source → array of DOM nodes (headings, lists, tables, code, mermaid, widgets). */
+  function docRenderMarkdown(source) {
+    var text = String(source || '').replace(/\r\n/g, '\n');
+    var lines = text.split('\n');
+    var out = [];
+    var i = 0;
+    var tableSeparator = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+
+    while (i < lines.length) {
+      var trimmed = lines[i].trim();
+      if (!trimmed) { i += 1; continue; }
+
+      if (/^```/.test(trimmed)) {
+        var lang = (trimmed.match(/^```\s*([\w+#.-]*)/) || [])[1] || '';
+        var codeLines = [];
+        i += 1;
+        while (i < lines.length && !/^```/.test(lines[i].trim())) { codeLines.push(lines[i]); i += 1; }
+        i += 1;
+        var lower = lang.toLowerCase();
+        if (lower === 'widget') {
+          out.push(docWidgetPlaceholder(codeLines));
+        } else if (lower === 'mermaid') {
+          out.push(docMermaidBlock(codeLines.join('\n')));
+        } else {
+          var pre = el('pre', 'aw-doc-code');
+          if (lang) pre.setAttribute('data-lang', lang);
+          var code = el('code');
+          code.textContent = codeLines.join('\n');
+          pre.appendChild(code);
+          out.push(pre);
+        }
+        continue;
+      }
+
+      if (/^([-*_])\s*(\1\s*){2,}$/.test(trimmed)) { out.push(el('hr', 'aw-doc-hr')); i += 1; continue; }
+
+      var hm = trimmed.match(/^(#{1,4})\s+(.*)$/);
+      if (hm) {
+        var heading = el('h' + hm[1].length);
+        docInline(heading, hm[2]);
+        out.push(heading);
+        i += 1;
+        continue;
+      }
+
+      if (trimmed.indexOf('|') >= 0 && i + 1 < lines.length && tableSeparator.test(lines[i + 1])) {
+        var head = docSplitTableRow(lines[i]);
+        i += 2;
+        var rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].indexOf('|') >= 0) { rows.push(docSplitTableRow(lines[i])); i += 1; }
+        var tw = el('div', 'aw-doc-table-wrap');
+        var table = el('table');
+        var thead = el('thead');
+        var trh = el('tr');
+        head.forEach(function (cell) {
+          var th = el('th');
+          docInline(th, cell);
+          trh.appendChild(th);
+        });
+        thead.appendChild(trh);
+        table.appendChild(thead);
+        var tbody = el('tbody');
+        rows.forEach(function (row) {
+          var tr = el('tr');
+          head.forEach(function (_cell, ci) {
+            var td = el('td');
+            docInline(td, row[ci] || '');
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        tw.appendChild(table);
+        out.push(tw);
+        continue;
+      }
+
+      if (/^>\s?/.test(trimmed)) {
+        var quoteLines = [];
+        while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+          quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+          i += 1;
+        }
+        var bq = el('blockquote');
+        var inner = docRenderMarkdown(quoteLines.join('\n'));
+        for (var qi = 0; qi < inner.length; qi += 1) bq.appendChild(inner[qi]);
+        out.push(bq);
+        continue;
+      }
+
+      if (/^[-*+]\s+/.test(trimmed)) {
+        var items = [];
+        while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+          items.push(lines[i].trim().replace(/^[-*+]\s+/, ''));
+          i += 1;
+        }
+        var ul = el('ul');
+        items.forEach(function (item) {
+          var tm = item.match(/^\[([ xX])\]\s+(.*)$/);
+          var li = el('li');
+          if (tm) {
+            var done = tm[1].toLowerCase() === 'x';
+            li.className = 'aw-doc-task' + (done ? ' is-done' : '');
+            li.appendChild(el('span', 'aw-doc-check', done ? '✓' : ''));
+            var span = el('span');
+            docInline(span, tm[2]);
+            li.appendChild(span);
+          } else {
+            docInline(li, item);
+          }
+          ul.appendChild(li);
+        });
+        out.push(ul);
+        continue;
+      }
+
+      if (/^\d+[.)]\s+/.test(trimmed)) {
+        var ol = el('ol');
+        while (i < lines.length && /^\d+[.)]\s+/.test(lines[i].trim())) {
+          var oli = el('li');
+          docInline(oli, lines[i].trim().replace(/^\d+[.)]\s+/, ''));
+          ol.appendChild(oli);
+          i += 1;
+        }
+        out.push(ol);
+        continue;
+      }
+
+      var para = [];
+      while (i < lines.length) {
+        var curTrim = lines[i].trim();
+        if (!curTrim) break;
+        if (/^```/.test(curTrim)) break;
+        if (/^#{1,4}\s+/.test(curTrim)) break;
+        if (/^>\s?/.test(curTrim)) break;
+        if (/^[-*+]\s+/.test(curTrim)) break;
+        if (/^\d+[.)]\s+/.test(curTrim)) break;
+        if (/^([-*_])\s*(\1\s*){2,}$/.test(curTrim)) break;
+        if (curTrim.indexOf('|') >= 0 && i + 1 < lines.length && tableSeparator.test(lines[i + 1])) break;
+        para.push(curTrim);
+        i += 1;
+      }
+      if (para.length) {
+        var p = el('p');
+        docInline(p, para.join(' '));
+        out.push(p);
+      } else {
+        i += 1;
+      }
+    }
+    return out;
+  }
+
+  function createDocument(spec, state, prev) {
+    var root = el('div', 'aw aw-doc');
+    root.dataset.type = 'document';
+    root.style.setProperty('--aw-a', resolveAccent(spec, state.opts));
+    var titleNode = el('div', 'aw-title');
+    root.appendChild(titleNode);
+    var body = el('div', 'aw-doc-body');
+    root.appendChild(body);
+
+    var curSpec = spec;
+    var curKey = '';
+    var gen = 0;
+    var contentEl = null;
+    var capNode = null;
+    var scroll = null;
+    var lastText = '';
+
+    function stop(ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); }
+    root.addEventListener('click', stop);
+
+    function docKeyOf(doc, resolved) {
+      return [doc.kind, doc.url, resolved ? resolved.url : '', resolved ? resolved.state : ''].join('\n');
+    }
+
+    function appendCaption() {
+      if (!capNode) capNode = el('div', 'aw-doc-cap');
+      if (capNode.parentNode !== body) body.appendChild(capNode);
+      capNode.textContent = curSpec && curSpec.caption != null ? String(curSpec.caption) : '';
+    }
+
+    function paintChrome(nextSpec) {
+      root.style.setProperty('--aw-a', resolveAccent(nextSpec, state.opts));
+      titleNode.textContent = nextSpec.title ? String(nextSpec.title) : '';
+      if (capNode) capNode.textContent = nextSpec.caption != null ? String(nextSpec.caption) : '';
+      if (scroll) scroll.style.maxHeight = normalizeDocument(nextSpec).maxHeight + 'px';
+    }
+
+    function resetBody() {
+      if (contentEl) { try { release(contentEl); } catch (e) { /* ignore */ } contentEl = null; }
+      body.textContent = '';
+      scroll = null;
+    }
+
+    function showNote(message) {
+      resetBody();
+      body.appendChild(el('div', 'aw-doc-note', message));
+    }
+
+    function renderError(message) {
+      resetBody();
+      var note = el('div', 'aw-doc-note aw-doc-error');
+      note.appendChild(el('div', 'aw-doc-error-title', 'Не удалось открыть файл'));
+      if (message) note.appendChild(el('div', 'aw-doc-error-msg', message));
+      body.appendChild(note);
+      appendCaption();
+    }
+
+    function renderLoading() {
+      resetBody();
+      body.appendChild(el('div', 'aw-doc-note aw-doc-loading', 'Загрузка…'));
+      appendCaption();
+    }
+
+    function renderContent(text, doc, my) {
+      resetBody();
+      scroll = el('div', 'aw-doc-scroll');
+      scroll.style.maxHeight = normalizeDocument(curSpec).maxHeight + 'px';
+      contentEl = el('div', 'aw-doc-content aw-doc-kind-' + doc.kind);
+      scroll.appendChild(contentEl);
+      body.appendChild(scroll);
+      if (doc.kind === 'code') {
+        var pre = el('pre', 'aw-doc-code');
+        var ext = documentExtension(doc.url);
+        if (ext) pre.setAttribute('data-lang', ext);
+        var code = el('code');
+        code.textContent = text;
+        pre.appendChild(code);
+        contentEl.appendChild(pre);
+      } else if (doc.kind === 'mermaid') {
+        contentEl.appendChild(docMermaidBlock(text));
+        renderMermaidBlocks(contentEl, state.opts);
+      } else {
+        var nodes = docRenderMarkdown(text);
+        for (var i = 0; i < nodes.length; i += 1) contentEl.appendChild(nodes[i]);
+        if (contentEl.querySelectorAll('.md-widget').length) hydrate(contentEl, nestedOpts(doc, my));
+        renderMermaidBlocks(contentEl, state.opts);
+      }
+      appendCaption();
+    }
+
+    function nestedOpts(doc, my) {
+      var base = state.opts || {};
+      var isLocal = !!(doc.source && doc.source.kind === 'local');
+      var canAct = base.interactive !== false && isLocal && typeof base.onDocumentAction === 'function';
+      var opts = {
+        accent: resolveAccent(curSpec, base),
+        interactive: canAct,
+        media: base.media,
+        keyPrefix: (base.key || 'doc') + ':' + doc.url,
+        mermaidSrc: base.mermaidSrc,
+        readDocument: base.readDocument,
+        onDocumentAction: base.onDocumentAction
+      };
+      if (canAct) {
+        opts.onAction = function (action, blockIndex) {
+          var result = base.onDocumentAction(doc.url, blockIndex, action);
+          if (result && typeof result.then === 'function') {
+            result.then(function (res) {
+              if (!state.alive || gen !== my) return;
+              if (res && res.ok && typeof res.body === 'string') {
+                lastText = res.body;
+                renderContent(lastText, doc, my);
+              } else if (res && res.error) {
+                renderError(String(res.error));
+              }
+            }, function () { /* keep the current view */ });
+          }
+        };
+      }
+      return opts;
+    }
+
+    function showImage(doc, resolved) {
+      resetBody();
+      var wrap = el('div', 'aw-doc-image');
+      var errNode = el('div', 'aw-doc-note aw-doc-image-err', 'Не удалось загрузить изображение');
+      errNode.style.display = 'none';
+      var img = el('img', 'aw-doc-img');
+      img.setAttribute('loading', 'lazy');
+      img.setAttribute('decoding', 'async');
+      img.setAttribute('alt', altFor(curSpec));
+      img.addEventListener('error', function () {
+        if (!state.alive) return;
+        img.style.display = 'none';
+        errNode.style.display = '';
+      });
+      img.setAttribute('src', resolved.url);
+      wrap.appendChild(img);
+      wrap.appendChild(errNode);
+      body.appendChild(wrap);
+      appendCaption();
+    }
+
+    function baseNameOf(raw) {
+      var s = String(raw == null ? '' : raw).trim().replace(/[?#].*$/, '').replace(/^local:/i, '');
+      var slash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+      var base = slash >= 0 ? s.slice(slash + 1) : s;
+      return decodePart(base) || 'Файл';
+    }
+
+    function showFileCard(doc, resolved) {
+      resetBody();
+      var isPdf = doc.kind === 'pdf';
+      var card = el('div', 'aw-doc-file');
+      var meta = el('div', 'aw-doc-file-meta');
+      meta.appendChild(el('div', 'aw-doc-file-name', baseNameOf(doc.url)));
+      var ext = documentExtension(doc.url);
+      meta.appendChild(el('div', 'aw-doc-file-kind', isPdf ? 'PDF' : (ext ? ext.toUpperCase() + ' · файл' : 'Файл')));
+      card.appendChild(meta);
+      var link = el('a', 'aw-doc-dl');
+      link.setAttribute('href', resolved.url);
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+      link.textContent = isPdf ? 'Открыть PDF' : 'Скачать';
+      link.addEventListener('click', function (ev) { if (ev && ev.stopPropagation) ev.stopPropagation(); });
+      card.appendChild(link);
+      body.appendChild(card);
+      appendCaption();
+    }
+
+    function loadDocumentText(doc, resolved) {
+      var info = doc.source || {};
+      var base = state.opts || {};
+      if (info.kind === 'local' && typeof base.readDocument === 'function') {
+        // Desktop window: CSP has no fetch(file://), main reads the media file over IPC.
+        return Promise.resolve(base.readDocument(doc.url)).then(function (res) {
+          if (res && typeof res === 'object') {
+            if (res.ok === false) throw new Error(String(res.error || 'Файл не прочитан'));
+            return String(res.text != null ? res.text : res.body != null ? res.body : '');
+          }
+          return String(res == null ? '' : res);
+        });
+      }
+      if (typeof global.fetch !== 'function') return Promise.reject(new Error('Нет доступа к файлу'));
+      return global.fetch(resolved.url).then(function (r) {
+        if (!r) throw new Error('Нет ответа');
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        var len = NaN;
+        try { if (r.headers && typeof r.headers.get === 'function') len = Number(r.headers.get('content-length')); } catch (e) { /* ignore */ }
+        if (isFinite(len) && len > DOC_TEXT_MAX) throw new Error('Файл больше 2 МБ');
+        return r.text();
+      });
+    }
+
+    function paint(nextSpec) {
+      curSpec = nextSpec;
+      paintChrome(nextSpec);
+      var doc = normalizeDocument(nextSpec);
+      var resolved = doc.url ? resolveMedia(doc.url, state.opts) : { url: '', state: 'bad' };
+      if (/^data:/i.test(doc.url) && doc.kind !== 'image') resolved = { url: '', state: 'bad' };
+      var key = docKeyOf(doc, resolved);
+      if (key === curKey) return;
+      curKey = key;
+      gen += 1;
+      var my = gen;
+      capNode = el('div', 'aw-doc-cap');
+      lastText = '';
+      if (!doc.url || resolved.state === 'bad') {
+        showNote(HINT_NO_DOCUMENT);
+        appendCaption();
+        return;
+      }
+      if (resolved.state === 'companion') {
+        body.textContent = '';
+        body.appendChild(localOnlyNote(doc.url));
+        appendCaption();
+        return;
+      }
+      if (doc.kind === 'image') { showImage(doc, resolved); return; }
+      if (doc.kind === 'pdf' || doc.kind === 'file') { showFileCard(doc, resolved); return; }
+      renderLoading();
+      loadDocumentText(doc, resolved).then(function (text) {
+        if (!state.alive || gen !== my) return;
+        var value = String(text == null ? '' : text);
+        if (value.length > DOC_TEXT_MAX) { renderError('Файл больше 2 МБ'); return; }
+        lastText = value;
+        renderContent(lastText, doc, my);
+      }, function (err) {
+        if (!state.alive || gen !== my) return;
+        renderError(String((err && err.message) || err || ''));
+      });
+    }
+
+    paint(spec);
+
+    return {
+      type: 'document',
+      el: root,
+      canUpdate: function () { return true; },
+      update: function (nextSpec) { paint(nextSpec); },
+      destroy: function () {
+        gen += 1;
+        if (contentEl) { try { release(contentEl); } catch (e) { /* ignore */ } }
+        contentEl = null;
+      }
+    };
+  }
+
   var STAR_PATH = 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z';
 
   function createRating(spec, state, prev) {
@@ -3033,7 +3735,8 @@
     video: createVideo,
     audio: createAudio,
     rating: createRating,
-    steps: createSteps
+    steps: createSteps,
+    document: createDocument
   };
 
   // ---------------------------------------------------------------- mounting
@@ -3172,6 +3875,9 @@
     normalizeSteps: normalizeSteps,
     normalizeVideo: normalizeVideo,
     normalizeAudio: normalizeAudio,
+    normalizeDocument: normalizeDocument,
+    documentKindOf: documentKindOf,
+    documentExtension: documentExtension,
     localMediaName: localMediaName,
     classifyMediaSrc: classifyMediaSrc,
     toFileUrl: toFileUrl,

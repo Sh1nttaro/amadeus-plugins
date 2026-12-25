@@ -20,6 +20,7 @@ import {
   cleanMediaName,
   uniqueMediaName,
   mediaMime,
+  isTextMedia,
 } from '../lib/store.js';
 import { applyChecklistAction, buildChecklistAction } from '../lib/task-action.js';
 
@@ -45,7 +46,21 @@ test('media library: safe names, unique uploads, mime types and listing', () => 
   assert.equal(mediaMime('clip.MP4'), 'video/mp4');
   assert.equal(mediaMime('song.mp3'), 'audio/mpeg');
   assert.equal(mediaMime('pic.png'), 'image/png');
-  assert.equal(mediaMime('notes.txt'), 'application/octet-stream');
+  // documents: text and code are served as text, HTML as plain text (never runs scripts)
+  assert.equal(mediaMime('notes.txt'), 'text/plain');
+  assert.equal(mediaMime('notes.md'), 'text/markdown');
+  assert.equal(mediaMime('diagram.mmd'), 'text/plain');
+  assert.equal(mediaMime('page.html'), 'text/plain');
+  assert.equal(mediaMime('logo.svg'), 'image/svg+xml');
+  assert.equal(mediaMime('doc.pdf'), 'application/pdf');
+  assert.equal(mediaMime('archive.zip'), 'application/octet-stream');
+  assert.equal(isTextMedia('notes.md'), true);
+  assert.equal(isTextMedia('diagram.mermaid'), true);
+  assert.equal(isTextMedia('app.js'), true);
+  assert.equal(isTextMedia('data.json'), true);
+  assert.equal(isTextMedia('clip.mp4'), false);
+  assert.equal(isTextMedia('doc.pdf'), false);
+  assert.equal(isTextMedia('logo.svg'), false);
 
   fs.mkdirSync(store.mediaDir, { recursive: true });
   fs.writeFileSync(path.join(store.mediaDir, 'clip.mp4'), 'x');

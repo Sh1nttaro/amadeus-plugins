@@ -2,7 +2,7 @@
 // and the agent tools that work with the same tasks and widgets.
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { spawn } from 'node:child_process';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,7 @@ import {
   WIDGET_COLORS,
   cleanMediaName,
   dependencyWarning,
+  isTextMedia,
   listMedia,
   mediaMime,
   normalizeLabels,
@@ -126,6 +127,8 @@ const WIDGET_INPUT_FIELDS = ['title', 'body', 'tags', 'pinned', 'color'];
 // the media folder can ever be addressed.
 const MEDIA_ROUTE = '/amadeus-notes/media';
 const MEDIA_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+// Text documents (Markdown notes, Mermaid, logs…) a "document" widget shows and edits.
+const TEXT_MEDIA_MAX_BYTES = 2 * 1024 * 1024;
 
 function parseRange(header, size) {
   const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
@@ -234,6 +237,64 @@ function receiveMediaUpload(req, res) {
   });
 }
 
+/**
+ * POST /amadeus-notes/media/<name> with JSON { op: "widget-action", block, action }:
+ * clicks a ```widget block inside a text document (Markdown note) and writes the
+ * rewritten file back atomically. The prefix route is raw (uploads are binary), so
+ * the JSON content-type check is repeated here.
+ */
+function receiveMediaAction(req, res, name) {
+  if (!name || cleanMediaName(name) !== name) {
+    req.resume();
+    sendJson(res, 400, { ok: false, error: 'Недопустимое имя файла' });
+    return;
+  }
+  if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
+    req.resume();
+    sendJson(res, 403, { ok: false, error: 'forbidden' });
+    return;
+  }
+  const file = path.join(store.mediaDir, name);
+  readJson(req).then((body) => {
+    try {
+      if (body.op !== 'widget-action') {
+        sendJson(res, 200, { ok: false, error: 'Неизвестная операция: ' + String(body.op) });
+        return;
+      }
+      if (!isTextMedia(name)) {
+        sendJson(res, 200, { ok: false, error: 'Этот файл нельзя менять как документ: ' + name });
+        return;
+      }
+      let stat;
+      try { stat = statSync(file); } catch { stat = null; }
+      if (!stat || !stat.isFile()) { sendJson(res, 404, { ok: false, error: 'Файл не найден: ' + name }); return; }
+      if (stat.size > TEXT_MEDIA_MAX_BYTES) { sendJson(res, 200, { ok: false, error: 'Файл больше 2 МБ' }); return; }
+      const text = readFileSync(file, 'utf8');
+      const result = applyWidgetAction(WidgetBox, text, body.block, body.action);
+      if (!result.ok) {
+        sendJson(res, 200, { ok: false, error: result.error, blocks: result.blocks || [] });
+        return;
+      }
+      if (Buffer.byteLength(result.body, 'utf8') > TEXT_MEDIA_MAX_BYTES) {
+        sendJson(res, 200, { ok: false, error: 'Файл больше 2 МБ' });
+        return;
+      }
+      const tmp = path.join(store.mediaDir, `.action-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`);
+      try {
+        writeFileSync(tmp, result.body, 'utf8');
+        renameSync(tmp, file);
+      } catch (e) {
+        try { unlinkSync(tmp); } catch { /* ignore */ }
+        sendJson(res, 500, { ok: false, error: String((e && e.message) || e) });
+        return;
+      }
+      sendJson(res, 200, { ok: true, name, body: result.body, block: result.block });
+    } catch (e) {
+      sendJson(res, 200, { ok: false, error: String((e && e.message) || e) });
+    }
+  });
+}
+
 function handleMediaRequest(req, res) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname); }
@@ -246,8 +307,10 @@ function handleMediaRequest(req, res) {
     return;
   }
   if (!pathname.startsWith(MEDIA_ROUTE + '/')) { sendJson(res, 404, { ok: false, error: 'Не найдено' }); return; }
-  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
-  serveMediaFile(req, res, pathname.slice(MEDIA_ROUTE.length + 1));
+  const name = pathname.slice(MEDIA_ROUTE.length + 1);
+  if (req.method === 'POST') { receiveMediaAction(req, res, name); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { allow: 'GET, POST' }); res.end(); return; }
+  serveMediaFile(req, res, name);
 }
 
 function todayIso() {

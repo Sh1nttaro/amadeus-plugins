@@ -48,7 +48,27 @@ const MEDIA_MIME = {
   '.opus': 'audio/ogg', '.wav': 'audio/wav', '.flac': 'audio/flac', '.weba': 'audio/webm',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.avif': 'image/avif', '.bmp': 'image/bmp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+  // Documents, text and code shown by the "document" widget type. HTML is served as
+  // plain text on purpose: an uploaded page must never run scripts on the plugin origin.
+  '.md': 'text/markdown', '.markdown': 'text/markdown',
+  '.mmd': 'text/plain', '.mermaid': 'text/plain',
+  '.txt': 'text/plain', '.text': 'text/plain', '.log': 'text/plain',
+  '.json': 'application/json', '.jsonc': 'application/json',
+  '.csv': 'text/csv', '.tsv': 'text/tab-separated-values',
+  '.yml': 'text/yaml', '.yaml': 'text/yaml', '.xml': 'text/xml',
+  '.html': 'text/plain', '.htm': 'text/plain',
+  '.ini': 'text/plain', '.cfg': 'text/plain', '.conf': 'text/plain', '.toml': 'text/plain', '.env': 'text/plain',
+  '.css': 'text/plain', '.scss': 'text/plain', '.less': 'text/plain',
+  '.js': 'text/plain', '.mjs': 'text/plain', '.cjs': 'text/plain', '.jsx': 'text/plain',
+  '.ts': 'text/plain', '.tsx': 'text/plain', '.py': 'text/plain', '.rb': 'text/plain',
+  '.go': 'text/plain', '.rs': 'text/plain', '.java': 'text/plain', '.kt': 'text/plain',
+  '.c': 'text/plain', '.h': 'text/plain', '.cc': 'text/plain', '.cpp': 'text/plain', '.hpp': 'text/plain',
+  '.cs': 'text/plain', '.php': 'text/plain', '.sh': 'text/plain', '.bash': 'text/plain', '.zsh': 'text/plain',
+  '.ps1': 'text/plain', '.bat': 'text/plain', '.cmd': 'text/plain', '.sql': 'text/plain',
+  '.graphql': 'text/plain', '.gql': 'text/plain', '.vue': 'text/plain', '.svelte': 'text/plain',
+  '.pdf': 'application/pdf',
 };
+const TEXT_MEDIA_MIME = /^(text\/|application\/(json|xml|yaml|x-yaml|toml))/i;
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 
 export const mediaDirOf = (dir) => join(dir, 'media');
@@ -73,6 +93,11 @@ export function mediaMime(name) {
   const lower = String(name || '').toLowerCase();
   const dot = lower.lastIndexOf('.');
   return (dot > 0 && MEDIA_MIME[lower.slice(dot)]) || 'application/octet-stream';
+}
+
+/** True for files a document widget reads as text (Markdown, Mermaid, logs, code, …). */
+export function isTextMedia(name) {
+  return TEXT_MEDIA_MIME.test(mediaMime(name));
 }
 
 /** name, name-2, name-3… so an upload never overwrites another file. */
